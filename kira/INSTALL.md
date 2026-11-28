@@ -108,8 +108,9 @@ Answers for this server:
 | Question | Answer |
 |---|---|
 | Domain for KIRA | `kira.example.com` |
-| E-mail address for Let's Encrypt | a mailbox that is read, e.g. `kira@example.com` (expiry warnings) |
 | upstream reverse proxy | `<PROXY-IP>` |
+| upstream proxy gets the certificates | `yes` if the proxy (e.g. nginx with certbot) has the Let's Encrypt certificates – Caddy then uses an internal one; `no` = Caddy gets its own via HTTP-01 (the proxy forwards `/.well-known/acme-challenge/` on port 80) |
+| E-mail address for Let's Encrypt | only without certificates from the proxy: a mailbox that is read, e.g. `kira@example.com` (expiry warnings) |
 | internal IP of the Keycloak server | `<KEYCLOAK-IP>` |
 | Onyx / images / speech | as decided in step 1; speech output e.g. `gpt-4o-mini-tts`, leave the default voice empty (= `fable`) |
 | Code interpreter? | as decided in step 1; parallel runs empty = `4` |

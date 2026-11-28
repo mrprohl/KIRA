@@ -268,8 +268,14 @@ touch "$SETUP_ENV"; chmod 600 "$SETUP_ENV"
 # ---------------------------------------------------------------- 1. Switches and basic settings
 section "Basic settings (stored in env/setup.env)"
 ensure_text KIRA_DOMAIN "Domain for KIRA (e.g. kira.example.com)" "$DOMAIN_RE" "Host name only, without https://."
-ensure_text ACME_EMAIL "E-mail address for Let's Encrypt (certificate expiry notices, e.g. kira@example.com)" '^[^@ ]+@[^@ ]+\.[^@ ]+$'
 ensure_optional UPSTREAM_PROXY_IP "IP of an upstream reverse proxy that forwards 80/443 to this host (empty = none)" "$IPV4_RE"
+if [ -n "$(setup_get UPSTREAM_PROXY_IP)" ]; then
+  ensure_yesno UPSTREAM_PROXY_CERTS "Does the upstream proxy get the certificates (Let's Encrypt there; Caddy here then uses an internal certificate and needs no port 80 from the internet)?"
+else
+  setup_set UPSTREAM_PROXY_CERTS false
+fi
+is_true UPSTREAM_PROXY_CERTS \
+  || ensure_text ACME_EMAIL "E-mail address for Let's Encrypt (certificate expiry notices, e.g. kira@example.com)" '^[^@ ]+@[^@ ]+\.[^@ ]+$'
 ensure_optional KEYCLOAK_INTERNAL_IP "Internal IP of the Keycloak server, if KIRA should reach it directly in the LAN (empty = normal DNS)" "$IPV4_RE"
 
 section "Features"
@@ -1502,15 +1508,28 @@ HASH_CADDY_BEFORE=$(file_hash "$CADDY/config/Caddyfile" "$SITES"/*.caddy "$SITES
 # ============================================================================
 {
 	auto_https disable_redirects
+EOF
+  if is_true UPSTREAM_PROXY_CERTS; then
+    cat <<EOF
+	# The upstream proxy ($UPSTREAM_IP) gets the certificates (UPSTREAM_PROXY_CERTS) – Caddy only needs one for the
+	# connection from the proxy: from its own internal CA, no Let's Encrypt, no port 80 from the internet
+	local_certs
+	skip_install_trust
+EOF
+  else
+    cat <<EOF
 	acme_ca https://acme-v02.api.letsencrypt.org/directory
 	email $(setup_get ACME_EMAIL)
 EOF
+  fi
   if [ -n "$UPSTREAM_IP" ]; then
-    cat <<EOF
+    is_true UPSTREAM_PROXY_CERTS || cat <<EOF
 	# Port 443 terminates at the upstream proxy ($UPSTREAM_IP) – certificates here via HTTP-01 only
 	cert_issuer acme {
 		disable_tlsalpn_challenge
 	}
+EOF
+    cat <<EOF
 	servers {
 		# only the upstream proxy is trusted for the client IP from X-Forwarded-For
 		trusted_proxies static $UPSTREAM_IP/32

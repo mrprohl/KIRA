@@ -231,7 +231,9 @@ echo "== Caddy =="
 res=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/health" 2>&1 || true)
 if [ "$res" = "200" ]; then ok "https://$DOMAIN/health via Caddy (local)"
 else bad "https://$DOMAIN/health via Caddy: HTTP $res"; hint "docker logs --tail 50 caddy"; fi
-if docker logs caddy 2>&1 | grep "certificate obtained successfully" >/dev/null; then ok "Let's Encrypt certificate obtained"
+if [ "$(setup_get UPSTREAM_PROXY_CERTS)" = "true" ]; then
+  printf '  [info] certificates from the upstream proxy (UPSTREAM_PROXY_CERTS) – Caddy uses its internal certificate\n'
+elif docker logs caddy 2>&1 | grep "certificate obtained successfully" >/dev/null; then ok "Let's Encrypt certificate obtained"
 else printf '  [info] no new certificate in the log yet – check DNS and port 80 (docker logs caddy | grep -i acme)\n'; fi
 
 if [ "$(setup_get LAN_BLOCK)" = "true" ]; then
