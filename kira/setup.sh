@@ -1258,7 +1258,7 @@ if is_true CODE_INTERPRETER; then
   CODE_ENV=$CODEI/env/codeapi.env
   CODE_VERSION=$(env_get "$CODEI/env/versions.env" CODEAPI_VERSION)
   [[ $CODE_VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-    || die "CODEAPI_VERSION=$CODE_VERSION in $CODEI/env/versions.env – a release tag like v1.9.1."
+    || die "CODEAPI_VERSION=$CODE_VERSION in $CODEI/env/versions.env – a release tag like v1.10.13."
   # sources of the pinned release (built into images when starting)
   if [ ! -d "$CODEI/src/.git" ]; then
     info "Cloning ClickHouse/code-interpreter $CODE_VERSION …"

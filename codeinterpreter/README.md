@@ -34,7 +34,7 @@ bash /opt/kira/scripts/self-test.sh   # section "Code interpreter": containers, 
 
 `setup.sh` then
 
-1. clones `CODEAPI_VERSION` (`env/versions.env`, default v1.9.1) to `src/` and checks its commit (`CODEAPI_COMMIT`),
+1. clones `CODEAPI_VERSION` (`env/versions.env`, default v1.10.13) to `src/` and checks its commit (`CODEAPI_COMMIT`),
 2. generates the secrets into `env/codeapi.env` (600) and puts the public key of LibreChat there,
 3. sets the code interpreter variables in `/opt/kira/env/librechat.env` (private key, `http://codeapi:3112/v1`),
 4. switches on code execution for the agents with `CODE=true` (KIRA, Code, Textwerkstatt, Protokoll),

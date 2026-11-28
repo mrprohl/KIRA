@@ -1,7 +1,7 @@
 # KIRA – security review
 
 Review of the KIRA stack package (stacks `caddy`, `kira`, `bifrost`, `websearch`, `onyx`, `codeinterpreter`, `docs`) as of
-**28.11.2026**, versions LibreChat v0.8.9 (latest release), Bifrost v2.6.0, Firecrawl 2.11, code interpreter v1.9.1. Checked: code,
+**28.11.2026**, versions LibreChat v0.8.9 (latest release), Bifrost v2.6.0, Firecrawl 2.11, code interpreter v1.10.13. Checked: code,
 scripts, generated configuration and the network rules (firewall rules tested with real traffic in network
 namespaces). Not checked: the running server, Keycloak, the hypervisor, the upstream proxy – see "Outside the package".
 
