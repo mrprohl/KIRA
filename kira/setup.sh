@@ -403,10 +403,9 @@ ensure_optional LLM_API_DOMAIN "Domain for the LLM API (OpenAI-compatible access
 if [ -n "$(setup_get LLM_API_DOMAIN)" ]; then
   ensure_text LLM_API_ALLOWED_IPS "Allowed IPs for the LLM API (space-separated)" "$IPLIST_RE"
 fi
-ensure_optional BIFROST_UI_DOMAIN "Domain for the Bifrost web interface (empty = SSH tunnel only)" "$DOMAIN_RE"
-if [ -n "$(setup_get BIFROST_UI_DOMAIN)" ]; then
-  ensure_text BIFROST_UI_ALLOWED_IPS "Allowed IPs for the Bifrost web interface (space-separated)" "$IPLIST_RE"
-fi
+ensure_text BIFROST_UI_DOMAIN "Domain for the Bifrost web interface (admin area: logs, costs, budgets, e.g. bifrost.example.com)" "$DOMAIN_RE"
+# admin login of Bifrost behind it – only admins may reach it (the SSH tunnel to 127.0.0.1:8080 stays as a fallback)
+ensure_text BIFROST_UI_ALLOWED_IPS "Allowed IPs for the Bifrost web interface (admins only, space-separated)" "$IPLIST_RE"
 setup_has AGENT_BUILDER || setup_set AGENT_BUILDER false
 
 if is_true DOCS_ENABLED; then

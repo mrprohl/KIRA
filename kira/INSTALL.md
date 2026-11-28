@@ -129,7 +129,7 @@ Answers for this server:
 | user data / chat content in Bifrost | `no` / `no` (only with the users' knowledge) |
 | LAN block | `yes` |
 | Domain for the LLM API | `llm.example.com`, allowed IPs: `203.0.113.10 203.0.113.20` |
-| Domain for the Bifrost web interface | empty (access via SSH tunnel) – or `bifrost.example.com` with `203.0.113.10` |
+| Domain for the Bifrost web interface | `bifrost.example.com`; allowed IPs: the admins' addresses (e.g. the LAN `192.168.100.0/24`) |
 | Anthropic / OpenAI API key | from step 1 – empty if you do not have that provider |
 | Azure OpenAI endpoint, deployment names, API key | from step 1 – endpoint empty = no Azure OpenAI |
 | Replacement model for … | only if a provider is missing: for each model in use of that provider (agents, model groups of own agents, titles, embeddings, images, speech …) a model of an available provider, e.g. `anthropic/claude-sonnet-5-5` or `azure/<deployment>`; for images, speech and embeddings empty = function off |
@@ -177,8 +177,8 @@ Keycloak admin (`https://id.example.com`) → realm **kira** → Clients → **k
 3. Select agent **KIRA**: "Welche Version hat LibreChat aktuell?" → answer with sources (web search).
 4. Agent **Textwerkstatt**: upload a PDF, "Fasse das Dokument zusammen" → answer with a quote (document search).
 5. Search the sidebar for a word from the first chat → the chat is found (chat search).
-6. Check the Bifrost web interface: `ssh -L 8080:127.0.0.1:8080 root@<KIRA-IP>`, then `http://localhost:8080`
-   (login: `grep ^BIFROST_ADMIN /opt/bifrost/env/bifrost.env`) → the logs show the requests (with user, if enabled).
+6. Check the Bifrost web interface: `https://bifrost.example.com` from an allowed IP (fallback: SSH tunnel
+   `ssh -L 8080:127.0.0.1:8080 root@<host>`, then `http://localhost:8080`) (login: `grep ^BIFROST_ADMIN /opt/bifrost/env/bifrost.env`) → the logs show the requests (with user, if enabled).
 
 **Checkpoint:** all six items work.
 

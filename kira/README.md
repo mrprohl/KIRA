@@ -446,7 +446,7 @@ one, edit or delete it there and run `setup.sh` again. Embeddings, images and sp
 
 | What | How |
 |---|---|
-| Bifrost web interface (logs, costs, budgets) | `ssh -L 8080:127.0.0.1:8080 root@<host>`, then `http://localhost:8080`; login: `grep ^BIFROST_ADMIN /opt/bifrost/env/bifrost.env` |
+| Bifrost web interface (logs, costs, budgets) | `https://<BIFROST_UI_DOMAIN>` from the allowed IPs (`BIFROST_UI_ALLOWED_IPS`); fallback `ssh -L 8080:127.0.0.1:8080 root@<host>`, then `http://localhost:8080`; login: `grep ^BIFROST_ADMIN /opt/bifrost/env/bifrost.env` |
 | Models, budgets, keys | `/opt/bifrost/config/bifrost.json` (authoritative, changes in the web interface are lost on restart), then `docker restart bifrost` |
 | Add an external service | add `VK_EXT_<NAME>=sk-bf-…` to `/opt/bifrost/env/bifrost.env` (`openssl rand -hex 24`), create a virtual key `vk-<name>` with budget in `bifrost.json` like the existing ones, `docker restart bifrost`; the service uses the LLM API with this key |
 | Change the terms of use | edit `config/terms-of-use.md`, `bash /opt/kira/setup.sh`, then `scripts/terms-reset.sh` – all users have to accept again (LibreChat does not remember a version) |
@@ -535,7 +535,7 @@ What the package does:
   and no container network – internal ones included – reaches services of the host.
   With Keycloak in the LAN, LibreChat has no internet at all (only Keycloak and DNS).
 - **Bifrost:** virtual key required for every request, no direct provider keys, admin login for the web interface,
-  web interface on 127.0.0.1 only (SSH tunnel) or allowed IPs; LLM API from allowed IPs, OpenAI endpoints only.
+  web interface from allowed IPs only (plus 127.0.0.1 for the SSH tunnel); LLM API from allowed IPs, OpenAI endpoints only.
   CORS only for the Bifrost web interface itself (`allowed_origins`), so scripts on other pages cannot use the admin
   API of a logged-in admin. Chat contents are not logged unless switched on (`LOG_CHAT_CONTENT`).
 - **Onyx** from allowed IPs only (see above). **Web search:** the LAN block stops Firecrawl and its browser from
