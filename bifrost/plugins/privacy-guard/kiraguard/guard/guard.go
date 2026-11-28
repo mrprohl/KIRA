@@ -511,12 +511,12 @@ func noticeText(v Verdict, cfg *Config) string {
 			why = "deine Anfrage enthielt " + labelList(v.Categories)
 		}
 		return fmt.Sprintf("%s – %s. Im Echtbetrieb würde ein lokales Modell antworten; im Test antwortet %s "+
-			"(die Anfrage hat das Haus verlassen).\n\n", TestNoticePrefix, why, cfg.TestLabel)
+			"(die Anfrage hat die KIRA-Umgebung verlassen).\n\n", TestNoticePrefix, why, cfg.TestLabel)
 	}
 	if len(v.Categories) == 1 && (v.Categories[0] == "check-failed" || v.Categories[0] == "unreadable") {
-		return "⚠️ Lokal beantwortet – die Datenschutzprüfung war nicht möglich, deshalb hat deine Anfrage das Haus nicht verlassen.\n\n"
+		return "⚠️ Lokal beantwortet – die Datenschutzprüfung war nicht möglich, deshalb hat deine Anfrage die KIRA-Umgebung nicht verlassen.\n\n"
 	}
-	return fmt.Sprintf("⚠️ Lokal beantwortet – deine Anfrage enthielt %s. Sie hat das Haus nicht verlassen.\n\n", labelList(v.Categories))
+	return fmt.Sprintf("⚠️ Lokal beantwortet – deine Anfrage enthielt %s. Sie hat die KIRA-Umgebung nicht verlassen.\n\n", labelList(v.Categories))
 }
 
 func unavailableText(cfg *Config) string {

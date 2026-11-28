@@ -35,10 +35,10 @@ To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`G
   budget per day and month (`GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`). Timeout 20 s instead of 8 s.
 - No vLLM provider, no firewall exceptions in the LAN.
 - Users get the **same answers and notices as in live operation** ("⚠️ Lokal beantwortet – deine Anfrage enthielt
-  Namen. Sie hat das Haus nicht verlassen."), so the test looks exactly like the later operation. That sentence is not
+  Namen. Sie hat die KIRA-Umgebung nicht verlassen."), so the test looks exactly like the later operation. That sentence is not
   true in the test – tell the testers. Only the Bifrost log and the self-test show the test mode
   (`privacy-guard: active … TEST MODE`). With `GUARD_TEST_NOTICE=true` in `env/setup.env` the answers carry a test
-  notice instead: "⚠️ Testbetrieb Datenschutzfilter – … im Test antwortet <model> (die Anfrage hat das Haus verlassen)."
+  notice instead: "⚠️ Testbetrieb Datenschutzfilter – … im Test antwortet <model> (die Anfrage hat die KIRA-Umgebung verlassen)."
 - **Nothing stays in the house:** the checkers read every request, so all chat content goes to the chosen provider(s).
   The test mode shows how the guard decides (counts, wrong hits, refusals), it does not protect data. Test with
   invented example data, or only with the providers your data protection officer has approved.
@@ -100,7 +100,7 @@ content (fixed categories) and is not precise enough for data rules; its categor
 6. **Answer locally:** model `vllm/kira-answer`, no fallbacks to Claude/OpenAI, no prompt caching parameter, and the
    tools web search and image generation are removed (a search query could carry the data to Google & co.; document
    search and intranet stay – they are in the house). The answer starts with the notice (also when streamed):
-   > ⚠️ Lokal beantwortet – deine Anfrage enthielt IBAN, Namen. Sie hat das Haus nicht verlassen.
+   > ⚠️ Lokal beantwortet – deine Anfrage enthielt IBAN, Namen. Sie hat die KIRA-Umgebung nicht verlassen.
 
    Only when the last message is from the user – not again in every intermediate step of a tool call.
 7. A chat with a hit **stays local**: its history still contains the data.
