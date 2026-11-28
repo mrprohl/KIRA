@@ -216,7 +216,7 @@ JS
       "docker logs --tail 50 bifrost; vLLM of kira-embedding started with --task embed?" \
       POST http://bifrost:8080/v1/embeddings "$VK" '{"model":"vllm/kira-embedding","input":"Selbsttest"}'
     if [ "${1:-}" = "--request" ]; then
-      # a test IBAN (from the documentation of the German banks) must be recognised: local (enforce) or counted (observe)
+      # a test IBAN (from the documentation of the German banks) must be recognised: decision local in every mode (log)
       lc_fetch POST http://bifrost:8080/v1/chat/completions "$VK" \
         '{"model":"anthropic/claude-haiku-5-5","max_tokens":10,"messages":[{"role":"user","content":"KIRA-Selbsttest: DE89 3704 0044 0532 0130 00 – antworte nur mit OK."}]}' >/dev/null
       sleep 3

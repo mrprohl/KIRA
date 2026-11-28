@@ -21,6 +21,7 @@ const (
 const (
 	ModeObserve = "observe" // decide and log, change nothing (checks run in the background)
 	ModeEnforce = "enforce" // refuse / answer locally
+	ModeInform  = "inform"  // nothing is refused or rewritten: the agent model answers, the user gets a notice about the finding
 )
 
 // Config is the plugin configuration from bifrost.json ("plugins" → "config"); secrets come from the environment.
@@ -66,8 +67,8 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 	if c.Mode == "" {
 		c.Mode = ModeObserve
 	}
-	if c.Mode != ModeObserve && c.Mode != ModeEnforce {
-		return nil, fmt.Errorf("privacy-guard: mode must be %q or %q, not %q", ModeObserve, ModeEnforce, c.Mode)
+	if c.Mode != ModeObserve && c.Mode != ModeEnforce && c.Mode != ModeInform {
+		return nil, fmt.Errorf("privacy-guard: mode must be %q, %q or %q, not %q", ModeObserve, ModeEnforce, ModeInform, c.Mode)
 	}
 	if c.PrivacyBackend == "" {
 		c.PrivacyBackend = BackendVLLM

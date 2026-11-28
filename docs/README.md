@@ -72,7 +72,8 @@ Onyx – including every other agent's folder. The agent "Intranet" searches its
   images that would go to the image model; no model calls).
 - **Privacy guard** (`PRIVACY_GUARD`): off → images go to the image model's provider (as configured,
   `DOCS_VISION_MODEL`, default Claude Sonnet). On → the guard checks the key `vk-docs` like the chats (same mode
-  observe/enforce); with personal data the file is answered locally or not sent. Agents with `CONFIDENTIAL=true` never
+  observe/inform/enforce); with personal data the file is answered locally or not sent (`inform`: transcribed anyway,
+  the notice is removed). Agents with `CONFIDENTIAL=true` never
   send images to Claude/OpenAI: only to `DOCS_VISION_LOCAL_MODEL` (empty = OCR only).
 
 ## Templates (skill per agent)

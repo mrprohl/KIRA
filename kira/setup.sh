@@ -343,8 +343,9 @@ elif is_true PRIVACY_GUARD; then
   ensure_text GUARD_ANSWER_URL "vLLM address of the local answer model (e.g. http://10.0.0.53:8104)" "$VLLM_URL_RE" "Form http://host:port."
 fi
 if is_true PRIVACY_GUARD; then
-  is_true GUARD_TEST && info "Test mode: only with enforce do the users see refusals and notices like in live operation (observe only counts)."
-  ensure_optional GUARD_MODE "Mode: observe (only decide and count – start with this) or enforce (empty = observe)" '^(observe|enforce)$' "observe or enforce."
+  info "Modes: observe = only count, users notice nothing · inform = the agent model always answers, users get a notice"
+  info "about the finding · enforce = refuse or answer locally$(is_true GUARD_TEST && printf ' (test mode: the agent model instead of the local one)')."
+  ensure_optional GUARD_MODE "Mode: observe, inform or enforce (empty = observe – start with this)" '^(observe|inform|enforce)$' "observe, inform or enforce."
   ensure_yesno GUARD_SLACK "Privacy guard: weekly counts (no content) to Slack?"
 fi
 

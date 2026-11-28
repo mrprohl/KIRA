@@ -34,7 +34,7 @@ answers instead (there is no local model yet).
 | `CONFIDENTIAL=true` agents | agent model | local model |
 | embeddings | OpenAI as without the guard | `kira-embedding` |
 
-Refusals and notices only in mode `enforce`; `observe` only counts. The notice "Sie hat die KIRA-Umgebung nicht
+Refusals and notices only in mode `enforce`; `inform` only shows a notice and the agent model answers, `observe` only counts. The notice "Sie hat die KIRA-Umgebung nicht
 verlassen" is **not true in the test** – tell the testers. Only the Bifrost log (`mode=enforce-test`), the self-test and
 `privacy-report.sh` show the test mode.
 
@@ -152,7 +152,7 @@ with a hit to the local model – without notice.
 | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
 | `GUARD_TEST_OWN_KEY` | own provider API key only for the two checks (section "Test mode") | asked (test mode) |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
-| `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `enforce` | `observe` |
+| `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `inform` (nothing is refused or rewritten, the agent model answers; the user gets a notice about the finding) · `enforce` (refuse or answer locally) | `observe` |
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
@@ -161,7 +161,17 @@ with a hit to the local model – without notice.
 
 **Start with `observe`:** for one or two weeks the guard only counts what it would do (`scripts/privacy-report.sh 168`).
 Check how often it fires and whether wrongly – Qwen3Guard does not name German explicitly among its languages. Then
-`GUARD_MODE=enforce` in `env/setup.env` and `bash /opt/kira/setup.sh`.
+`GUARD_MODE=inform` or `enforce` in `env/setup.env` and `bash /opt/kira/setup.sh`.
+
+**Mode `inform`** – the users learn about findings, but get every answer: the request goes unchanged to the agent's
+model (Claude, OpenAI, Azure OpenAI), nothing is refused, and the answer starts with
+
+> ℹ️ Datenschutz- und Sicherheitsprüfung – deine Anfrage enthielt Namen. Die Anfrage wurde trotzdem beantwortet.
+
+For a severe finding: "… – die Sicherheitsprüfung hat Gewalt erkannt. Die Anfrage wurde trotzdem beantwortet." – with
+suicide/self-harm followed by the caring message with the Telefonseelsorge. Image generation and speech get no notice
+(only the log). The data leaves the house as without the guard – `inform` raises awareness, it does not protect.
+Works the same in test mode.
 
 ## Operation
 
@@ -201,6 +211,6 @@ Check how often it fires and whether wrongly – Qwen3Guard does not name German
 ## Limits
 
 - Latency: about 0.5–2 s more per request (checks in parallel, cached parts are free); with agents and tools for every
-  intermediate step. In `observe` mode nothing is delayed.
+  intermediate step (also in `inform`). In `observe` mode nothing is delayed.
 - Every Bifrost update rebuilds the image (5–15 minutes).
 - If the GPU servers are off, `enforce` answers every LibreChat request with "lokal nicht verfügbar" (fail-closed).

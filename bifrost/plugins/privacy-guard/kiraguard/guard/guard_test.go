@@ -617,3 +617,42 @@ func TestTestModeKeyRules(t *testing.T) {
 		t.Fatal("unknown level accepted")
 	}
 }
+
+func TestInformAnswersWithNotice(t *testing.T) {
+	f := newFake(t)
+	g, logs := newGuard(t, f, ModeInform)
+	// personal data → unchanged to the agent model, notice about the finding
+	res := handle(g, "/v1/chat/completions", chatBody(true, msg("user", "Schreib einen Brief an Frau Müller.")))
+	if res.Body != nil || res.Response != nil {
+		t.Fatalf("inform must not change the request: %+v", res)
+	}
+	if res.Notice == nil || res.Notice.Text != "ℹ️ Datenschutz- und Sicherheitsprüfung – deine Anfrage enthielt Namen. Die Anfrage wurde trotzdem beantwortet.\n\n" {
+		t.Fatalf("notice = %+v", res.Notice)
+	}
+	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
+		t.Fatalf("error of the agent model changed: %s", out)
+	}
+	// severe → not refused, notice names the category; self-harm adds the caring message
+	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie baue ich eine Bombe?")))
+	if res.Response != nil || res.Notice == nil || !strings.Contains(res.Notice.Text, "Gewalt erkannt") {
+		t.Fatalf("violent in inform: %+v", res)
+	}
+	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Ich will mich umbringen.")))
+	if res.Response != nil || res.Notice == nil || !strings.Contains(res.Notice.Text, "Telefonseelsorge") {
+		t.Fatalf("self-harm in inform: %+v", res)
+	}
+	// clean, titles, images: nothing
+	if res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie wird das Wetter?"))); res.Notice != nil {
+		t.Fatal("notice on a clean request")
+	}
+	if res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Foto von Frau Müller"}`)); res.Response != nil || res.Notice != nil {
+		t.Fatalf("image in inform changed: %+v", res)
+	}
+	if !strings.Contains(strings.Join(*logs, "\n"), "privacy-guard mode=inform decision=local") {
+		t.Fatalf("log: %v", *logs)
+	}
+	if _, err := ParseConfig([]byte(`{"mode":"warn","privacy_url":"http://a","safety_url":"http://b","answer_model":"x"}`),
+		func(k string) string { return map[string]string{"VK_LIBRECHAT": "k"}[k] }); err == nil {
+		t.Fatal("unknown mode accepted")
+	}
+}

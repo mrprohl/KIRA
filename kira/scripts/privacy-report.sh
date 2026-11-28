@@ -42,6 +42,9 @@ if not total:
 out = []
 if any(m.startswith("observe") for m in mode):
     out.append("Modus: beobachten – es wurde nichts umgeleitet, nur gezählt, was passiert wäre.")
+if any(m.startswith("inform") for m in mode):
+    out.append("Modus: informieren – das Modell des Agenten hat immer geantwortet, die Nutzer bekamen einen Hinweis; "
+               "die Zahlen zeigen, was im Modus enforce passiert wäre.")
 if any(m.endswith("-test") for m in mode):
     out.append("Testbetrieb: \"lokal beantwortet\" hat das Modell des Agenten statt eines lokalen Modells.")
 for d in ("external", "local", "refuse"):

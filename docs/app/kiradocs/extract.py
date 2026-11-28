@@ -19,6 +19,8 @@ OFFICE_EXT = {".docx", ".xlsx", ".pptx", ".pdf"}
 SUPPORTED = IMAGE_EXT | TEXT_EXT | OFFICE_EXT
 # notices of the privacy guard (kira/PRIVACY-GUARD.md): the image held personal data → not used as transcription
 GUARD_NOTICES = ("⚠️ Lokal beantwortet",)
+# notice of mode inform: the image model answered anyway – the notice is removed, the transcription kept
+GUARD_INFO = "ℹ️ Datenschutz- und Sicherheitsprüfung"
 
 VISION_PROMPT = (
     "Übertrage den Text auf diesem Bild vollständig und wörtlich, auch Handschrift, in der ursprünglichen "
@@ -60,6 +62,8 @@ class Vision:
             text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
         if text.lstrip().startswith(GUARD_NOTICES):
             return "", "skipped-privacy"
+        if text.lstrip().startswith(GUARD_INFO):
+            text = text.lstrip().split("\n\n", 1)[1] if "\n\n" in text.lstrip() else ""
         return text.strip(), "vision"
 
 

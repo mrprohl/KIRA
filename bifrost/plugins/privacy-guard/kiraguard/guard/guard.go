@@ -115,7 +115,7 @@ func (g *Guard) Handle(ctx context.Context, req Request) Result {
 
 	finish := func(v Verdict) Result {
 		g.logVerdict(endpoint, v, isTitle)
-		if g.cfg.Mode != ModeEnforce {
+		if g.cfg.Mode == ModeObserve {
 			return Result{}
 		}
 		return g.act(endpoint, body, v, isTitle, lastIsUser)
@@ -321,8 +321,16 @@ func isPII(c string) bool {
 	return c == "pii" || strings.Contains(c, "personally identifiable")
 }
 
-// act turns a verdict into the action (enforce mode only).
+// act turns a verdict into the action (enforce and inform mode).
 func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser bool) Result {
+	if g.cfg.Mode == ModeInform {
+		// inform: the request goes unchanged to the agent model, the user only learns what was found
+		if v.Decision == DecisionExternal || isTitle || (body != nil && !lastIsUser) ||
+			endpoint == EndpointImage || endpoint == EndpointSpeech {
+			return Result{}
+		}
+		return Result{Notice: &Notice{Text: informText(v), keepErrors: true}}
+	}
 	if g.cfg.TestMode && v.Decision == DecisionLocal {
 		// test mode: answers exactly like live operation – refusals and notices are the same; only where live operation
 		// answers locally, the agent model answers instead (there is no local model yet)
@@ -419,7 +427,7 @@ func (g *Guard) logVerdict(endpoint string, v Verdict, isTitle bool) {
 	}
 	mode := g.cfg.Mode
 	if g.cfg.TestMode {
-		mode += "-test" // test mode: the decision is only shown to the user, the agent model answers
+		mode += "-test" // test mode: the agent model stands in for the local one
 	}
 	g.Logf("privacy-guard mode=%s decision=%s endpoint=%s categories=%s safety=%s safety_categories=%s failed=%t ms=%d",
 		mode, v.Decision, kind, cats, safety, sc, v.Failed, v.Elapsed.Milliseconds())
@@ -554,6 +562,22 @@ func noticeText(v Verdict) string {
 		return "⚠️ Lokal beantwortet – die Datenschutz- und Sicherheitsprüfung war nicht möglich, deshalb hat deine Anfrage die KIRA-Umgebung nicht verlassen.\n\n"
 	}
 	return "⚠️ Lokal beantwortet – " + finding(v) + ". Sie hat die KIRA-Umgebung nicht verlassen.\n\n"
+}
+
+// InformPrefix starts the notice in mode inform; the document sync removes it from transcriptions.
+const InformPrefix = "ℹ️ Datenschutz- und Sicherheitsprüfung"
+
+// informText: first line of the agent model's answer in mode inform – what was found, answered anyway.
+func informText(v Verdict) string {
+	what := finding(v)
+	if v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 && !isPrivacyCategory(v.Categories[0]) {
+		what = "die Sicherheitsprüfung hat " + labelList(v.Categories) + " erkannt"
+	}
+	t := InformPrefix + " – " + what + ". Die Anfrage wurde trotzdem beantwortet.\n\n"
+	if v.SelfHarm {
+		t += selfHarmText + "\n\n"
+	}
+	return t
 }
 
 func refusalText(endpoint string, v Verdict) string {
