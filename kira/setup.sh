@@ -572,7 +572,9 @@ info "Model providers: $HAVE_PROVIDERS"
 # to it) – their costs show up separately at the provider; the answers on a hit stay on the normal key
 GUARD_KEY_PROVIDERS=""
 if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
-  ensure_yesno GUARD_TEST_OWN_KEY "Own provider API key only for the privacy and safety checks (costs separate from the agents)?"
+  gm="$(setup_get GUARD_TEST_PRIVACY_MODEL) (privacy), $(setup_get GUARD_TEST_SAFETY_MODEL) (safety)"
+  [ "$(setup_get GUARD_TEST_PRIVACY_MODEL)" = "$(setup_get GUARD_TEST_SAFETY_MODEL)" ] && gm=$(setup_get GUARD_TEST_PRIVACY_MODEL)
+  ensure_yesno GUARD_TEST_OWN_KEY "Own provider API key only for the privacy and safety checks – $gm (costs separate from the agents)?"
   if is_true GUARD_TEST_OWN_KEY; then
     for prov in $(printf '%s\n' "$(setup_get GUARD_TEST_PRIVACY_MODEL)" "$(setup_get GUARD_TEST_SAFETY_MODEL)" | cut -d/ -f1 | sort -u); do
       case $prov in anthropic) label=Anthropic ;; openai) label=OpenAI ;; azure) label="Azure OpenAI" ;; *) continue ;; esac
