@@ -57,6 +57,7 @@ skill `vorlagen-<agent>` brings the files into the sandbox (`/mnt/data/skills/�
 | remote bridge (external sandbox VMs) enabled | off |
 | 8 parallel runs | `CODE_PARALLEL` (default 4) |
 | container names `api`, `redis`, `minio` … | `codeapi`, `codeapi-redis`, `codeapi-minio` …; restart after reboot, log rotation |
+| MinIO image `quay.io/minio/minio` (needs a login since 09/2026) | `cgr.dev/chainguard/minio:latest` (free, built from source), as root without capabilities; own image via `MINIO_IMAGE` |
 | default capabilities, no limits | `no-new-privileges`, `cap_drop: ALL` and memory limits for the services; the sandbox runner keeps its settings, with a memory limit for all VMs (`CODE_SANDBOX_MEM` = 2 GB × `CODE_PARALLEL` + 1 GB) |
 
 The hardening of the project stays on: KVM microVM with NsJail inside, seccomp, egress gateway, signed execution

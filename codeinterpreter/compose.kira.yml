@@ -98,11 +98,14 @@ services:
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
 
   minio:
-    <<: *common
-    security_opt: ["no-new-privileges:true"]
+    <<: *hardened
     mem_limit: 1g
     container_name: codeapi-minio
-    image: ${MINIO_IMAGE:-quay.io/minio/minio}
+    # MinIO publishes no free images any more (Docker Hub deleted, quay.io needs a login since 09/2026) – Chainguard
+    # builds MinIO from source and offers "latest" for free; pin by digest after the first start (MINIO_IMAGE)
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}
+    # the new volume belongs to root – run as root inside the container, but without any capabilities
+    user: "0:0"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
