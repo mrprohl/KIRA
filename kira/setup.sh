@@ -293,8 +293,13 @@ else
 fi
 ensure_yesno IMAGE_GENERATION "Enable image generation (image agent, agents/40-images.env)?"
 if is_true IMAGE_GENERATION; then
-  ensure_text IMAGE_MODEL "OpenAI image model in Bifrost, without \"openai/\" (e.g. gpt-image-2)" "$MODEL_RE"
+  ensure_text IMAGE_MODEL "Image model in Bifrost: gpt-image-2 (OpenAI) or azure/<deployment name> (Azure OpenAI, e.g. azure/gpt-image-2)" \
+    '^((openai|azure)/)?[A-Za-z0-9][A-Za-z0-9._-]*$' "Model name (OpenAI) or azure/<deployment name>."
+  if [[ $(setup_get IMAGE_MODEL) == azure/* ]]; then
+    ensure_text AZURE_ENDPOINT "Azure OpenAI endpoint (e.g. https://my-resource.openai.azure.com)" '^https://[A-Za-z0-9.-]+/?$' "Form https://<resource>.openai.azure.com"
+  fi
 fi
+image_id() { local m; m=$(setup_get IMAGE_MODEL); [[ $m == */* ]] && echo "$m" || echo "openai/$m"; }   # Bifrost ID
 if ! setup_has CODE_INTERPRETER && [ ! -c /dev/kvm ]; then
   info "Note: this server has no /dev/kvm (hardware virtualisation) – the code interpreter cannot run here (answer no)."
 fi
@@ -589,7 +594,7 @@ models_in_use() {  # lines "<model>|<used by>"
   fi
   echo "anthropic/claude-haiku-5-5|titles, summaries and the image agent's prompts"
   if ! is_true PRIVACY_GUARD || is_true GUARD_TEST; then echo "openai/$EMBEDDING_MODEL|document search (embeddings)"; fi
-  is_true IMAGE_GENERATION && echo "openai/$(setup_get IMAGE_MODEL)|image generation"
+  is_true IMAGE_GENERATION && echo "$(image_id)|image generation"
   if is_true SPEECH; then
     echo "openai/$(setup_get STT_MODEL)|speech input"
     [ -n "$(setup_get TTS_MODEL)" ] && echo "openai/$(setup_get TTS_MODEL)|speech output"
@@ -757,7 +762,8 @@ fi
 
 # Update switches and required models in bifrost.json (on every run; only adds models, never removes them)
 EXTRA_MODELS="$EMBEDDING_MODEL"
-is_true IMAGE_GENERATION && EXTRA_MODELS="$EXTRA_MODELS $(setup_get IMAGE_MODEL)"
+# OpenAI models only (Azure: the deployment comes from AZURE_DEPLOYMENTS)
+is_true IMAGE_GENERATION && [[ $(image_id) == openai/* ]] && EXTRA_MODELS="$EXTRA_MODELS $(image_id | cut -d/ -f2-)"
 if is_true SPEECH; then
   EXTRA_MODELS="$EXTRA_MODELS $(setup_get STT_MODEL)"
   [ -n "$(setup_get TTS_MODEL)" ] && EXTRA_MODELS="$EXTRA_MODELS $(setup_get TTS_MODEL)"
@@ -777,7 +783,7 @@ GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) \
 GUARD_TEST_B1D=$(setup_get GUARD_TEST_BUDGET_1D) GUARD_TEST_B1M=$(setup_get GUARD_TEST_BUDGET_1M) \
 GUARD_KEY_PROVIDERS=$GUARD_KEY_PROVIDERS \
 HAVE_PROVIDERS=$HAVE_PROVIDERS MODEL_REPLACEMENTS=$(setup_get MODEL_REPLACEMENTS) \
-AZURE_DEPLOYMENTS=$(setup_get AZURE_DEPLOYMENTS) \
+AZURE_DEPLOYMENTS=$(setup_get AZURE_DEPLOYMENTS) IMAGE_ID=$(is_true IMAGE_GENERATION && image_id) \
 GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_get GUARD_PRIVACY_URL) \
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
 GUARD_EMBEDDING_URL=$(setup_get GUARD_EMBEDDING_URL) GUARD_TIMEOUT=$(setup_get GUARD_TIMEOUT) \
@@ -863,7 +869,7 @@ test_models = ([E["GUARD_TEST_PRIVACY_MODEL"], E["GUARD_TEST_SAFETY_MODEL"]]
 have = set(E["HAVE_PROVIDERS"].split())
 # Azure OpenAI (AZURE_ENDPOINT, AZURE_DEPLOYMENTS): provider "azure", deployment name = model name
 azure_deps = sorted({d for d in E["AZURE_DEPLOYMENTS"].split(",") if d}
-                    | {m.split("/", 1)[1] for m in test_models if m.startswith("azure/")})
+                    | {m.split("/", 1)[1] for m in test_models + [E["IMAGE_ID"]] if m.startswith("azure/")})
 provs.pop("azure", None)
 if "azure" in have:
     provs["azure"] = {"keys": [{"name": "azure-main", "value": "env.AZURE_API_KEY", "weight": 1, "models": azure_deps,
@@ -1167,7 +1173,7 @@ if is_true TERMS_ENABLED && [ ! -f "$KIRA/config/terms-of-use.md" ]; then
   install -m 644 "$KIRA/terms-of-use.md.example" "$KIRA/config/terms-of-use.md"
   warn "Terms of use: template copied to $KIRA/config/terms-of-use.md – fill in the contact line (last line); deletion periods are filled in from setup.env."
 fi
-if is_true IMAGE_GENERATION; then env_set "$LC_ENV" IMAGE_GEN_OAI_MODEL "openai/$(setup_get IMAGE_MODEL)"; fi
+if is_true IMAGE_GENERATION; then env_set "$LC_ENV" IMAGE_GEN_OAI_MODEL "$(image_id)"; fi
 if is_true ONYX_ENABLED && [ -z "$(env_get "$LC_ENV" ONYX_API_KEY)" ]; then
   info "Agent \"Intranet\": the Onyx API key is still missing. It is created in the Onyx admin area (README, section Onyx)."
   ask_optional ONYX_KEY "Onyx API key (empty = later, then run setup.sh again)" secret
