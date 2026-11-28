@@ -205,12 +205,12 @@ JS
   if [ "$(setup_get PRIVACY_GUARD)" = "true" ]; then
     echo "== Privacy guard =="
     mode=$(setup_get GUARD_MODE); mode=${mode:-observe}
-    if docker logs bifrost 2>&1 | grep -q "privacy-guard: active, mode=$mode"; then ok "plugin loaded (mode $mode)"
+    if docker logs bifrost 2>&1 | grep -c "privacy-guard: active, mode=$mode" >/dev/null; then ok "plugin loaded (mode $mode)"
     else bad "plugin not loaded or old mode"; hint "docker logs bifrost 2>&1 | grep -i -E 'plugin|privacy-guard' – image BIFROST_IMAGE in /opt/bifrost/env/versions.env, then docker restart bifrost"; fi
     if [ "$(setup_get GUARD_TEST)" = "true" ]; then
       printf '  [info] TEST MODE: checks by %s / %s via Bifrost (vk-guard), answers like live operation, the agent model instead of the local one\n' \
         "$(setup_get GUARD_TEST_PRIVACY_MODEL)" "$(setup_get GUARD_TEST_SAFETY_MODEL)"
-      if docker logs bifrost 2>&1 | grep -q "privacy-guard: active.*TEST MODE"; then ok "plugin in test mode"
+      if docker logs bifrost 2>&1 | grep -c "privacy-guard: active.*TEST MODE" >/dev/null; then ok "plugin in test mode"
       else bad "plugin not in test mode"; hint "docker restart bifrost; docker logs bifrost 2>&1 | grep privacy-guard"; fi
     fi
     for pair in GUARD_PRIVACY_URL:kira-privacy GUARD_SAFETY_URL:kira-safety GUARD_EMBEDDING_URL:kira-embedding GUARD_ANSWER_URL:kira-answer; do
@@ -230,7 +230,7 @@ JS
       lc_fetch POST http://bifrost:8080/v1/chat/completions "$VK" \
         '{"model":"anthropic/claude-haiku-5-5","max_tokens":10,"messages":[{"role":"user","content":"KIRA-Selbsttest: DE89 3704 0044 0532 0130 00 – antworte nur mit OK."}]}' >/dev/null
       sleep 3
-      if docker logs --since 2m bifrost 2>&1 | grep -q 'privacy-guard mode=[a-z-]* decision=local endpoint=chat categories=[a-z_,-]*iban'; then
+      if docker logs --since 2m bifrost 2>&1 | grep -c 'privacy-guard mode=[a-z-]* decision=local endpoint=chat categories=[a-z_,-]*iban' >/dev/null; then
         ok "test request with an IBAN recognised (decision local)"
       else bad "test request with an IBAN not recognised"; hint "docker logs --since 5m bifrost 2>&1 | grep privacy-guard"; fi
     fi
