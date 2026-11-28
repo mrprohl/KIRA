@@ -20,8 +20,8 @@ Optionally a privacy guard checks every request with own LLMs before it leaves t
 - **Code interpreter and documents** (optional, needs KVM on the server): Python in a sandbox for analyses and
   charts; Word, Excel, PowerPoint and PDF files appear directly in the chat with preview and download
 - **Images and speech** (optional), own logo, favicon and agent icons
-- **Privacy guard** (optional, [details](kira/PRIVACY-GUARD.md)): personal or secret data is answered by a local
-  model on own vLLM servers, harmful requests are refused, only clean requests go to Claude or OpenAI
+- **Privacy guard** (optional, [details](kira/PRIVACY-GUARD.md)): personal or secret data and light safety findings
+  are answered by a local model on own vLLM servers, severe ones are refused, only clean requests go to the agent's model
 - **Security:** only Caddy is published, egress firewall (no LAN access for the containers), secrets generated on the
   server – [security review](kira/SECURITY.md)
 - **Operation:** one `setup.sh` for everything, self-test, monitoring (Uptime Kuma), backups, Slack reports

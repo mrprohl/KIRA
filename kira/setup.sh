@@ -308,18 +308,17 @@ fi
 
 ensure_yesno PRIVACY_GUARD "Privacy guard: check every request with own LLMs (vLLM) – personal or secret data is answered locally, harmful requests are refused? (kira/PRIVACY-GUARD.md)"
 if is_true PRIVACY_GUARD; then
-  ensure_yesno GUARD_TEST "Test mode without own GPU servers: checks and the \"local\" answers by cloud models via Bifrost (Claude, OpenAI or Azure OpenAI) – the requests still leave the house, for testing only?"
+  ensure_yesno GUARD_TEST "Test mode without own GPU servers: the checks by cloud models via Bifrost (Claude, OpenAI or Azure OpenAI), the agent model always answers and the user gets a notice about the finding – the requests still leave the house, for testing only?"
 fi
 if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
   info "Privacy guard in test mode: models as Bifrost IDs – anthropic/<model>, openai/<model> or azure/<deployment name>."
   for m in "GUARD_TEST_PRIVACY_MODEL:privacy check:anthropic/claude-haiku-5-5" \
-           "GUARD_TEST_SAFETY_MODEL:safety check:anthropic/claude-haiku-5-5" \
-           "GUARD_TEST_ANSWER_MODEL:answers in place of the local model:openai/gpt-6.1-terra"; do
+           "GUARD_TEST_SAFETY_MODEL:safety check:anthropic/claude-haiku-5-5"; do
     IFS=: read -r key what def <<<"$m"
     ensure_optional "$key" "Model for the $what (empty = $def)" "$GUARD_MODEL_RE" "Form provider/model with anthropic, openai or azure."
     [ -n "$(setup_get "$key")" ] || setup_set "$key" "$def"
   done
-  if [[ "$(setup_get GUARD_TEST_PRIVACY_MODEL) $(setup_get GUARD_TEST_SAFETY_MODEL) $(setup_get GUARD_TEST_ANSWER_MODEL)" == *azure/* ]]; then
+  if [[ "$(setup_get GUARD_TEST_PRIVACY_MODEL) $(setup_get GUARD_TEST_SAFETY_MODEL)" == *azure/* ]]; then
     ensure_text AZURE_ENDPOINT "Azure OpenAI endpoint (e.g. https://my-resource.openai.azure.com)" '^https://[A-Za-z0-9.-]+/?$' "Form https://<resource>.openai.azure.com"
   fi
   for b in 1D:day 1M:month; do
@@ -338,6 +337,7 @@ elif is_true PRIVACY_GUARD; then
   ensure_text GUARD_ANSWER_URL "vLLM address of the local answer model (e.g. http://10.0.0.53:8104)" "$VLLM_URL_RE" "Form http://host:port."
 fi
 if is_true PRIVACY_GUARD; then
+  is_true GUARD_TEST && info "Test mode: only with enforce do the users see the notices about findings (observe only counts)."
   ensure_optional GUARD_MODE "Mode: observe (only decide and count – start with this) or enforce (empty = observe)" '^(observe|enforce)$' "observe or enforce."
   ensure_yesno GUARD_SLACK "Privacy guard: weekly counts (no content) to Slack?"
 fi
@@ -594,7 +594,6 @@ models_in_use() {  # lines "<model>|<used by>"
               "$(setup_get GUARD_TEST_SAFETY_MODEL)|privacy guard test: safety check"; do
       [[ " $GUARD_KEY_PROVIDERS " == *" ${gm%%/*} "* ]] || echo "$gm"
     done
-    echo "$(setup_get GUARD_TEST_ANSWER_MODEL)|privacy guard test: answers"
   fi
 }
 REPL=" $(setup_get MODEL_REPLACEMENTS) "
@@ -767,9 +766,9 @@ DOCS_VK_ON=false; is_true DOCS_ENABLED && is_true DOCS_VISION && DOCS_VK_ON=true
 DOCS_VK_ON=$DOCS_VK_ON DOCS_B1D=$(setup_get DOCS_BUDGET_1D) DOCS_B1M=$(setup_get DOCS_BUDGET_1M) \
 DOCS_VISION_MODEL=$(setup_get DOCS_VISION_MODEL) DOCS_VISION_LOCAL_MODEL=$(setup_get DOCS_VISION_LOCAL_MODEL) \
 GUARD_TEST_ON=$GUARD_TEST_ON GUARD_TEST_PRIVACY_MODEL=$(setup_get GUARD_TEST_PRIVACY_MODEL) \
-GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) GUARD_TEST_ANSWER_MODEL=$(setup_get GUARD_TEST_ANSWER_MODEL) \
+GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) \
 GUARD_TEST_B1D=$(setup_get GUARD_TEST_BUDGET_1D) GUARD_TEST_B1M=$(setup_get GUARD_TEST_BUDGET_1M) \
-GUARD_TEST_NOTICE=$(setup_get GUARD_TEST_NOTICE) GUARD_KEY_PROVIDERS=$GUARD_KEY_PROVIDERS \
+GUARD_KEY_PROVIDERS=$GUARD_KEY_PROVIDERS \
 HAVE_PROVIDERS=$HAVE_PROVIDERS MODEL_REPLACEMENTS=$(setup_get MODEL_REPLACEMENTS) \
 AZURE_DEPLOYMENTS=$(setup_get AZURE_DEPLOYMENTS) \
 GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_get GUARD_PRIVACY_URL) \
@@ -820,8 +819,8 @@ if E["DOCS_VK_ON"] == "true":
         if m:
             prov, name = split_model(m)
             pcs.setdefault(prov, []).append(name)
-    if E["GUARD_ON"] == "true":      # the guard answers locally – the key must be allowed to use the answer model
-        prov, name = split_model(E["GUARD_TEST_ANSWER_MODEL"] if E["GUARD_TEST_ON"] == "true" else "vllm/kira-answer")
+    if E["GUARD_ON"] == "true" and E["GUARD_TEST_ON"] != "true":   # the guard answers locally – the key needs the answer model
+        prov, name = split_model("vllm/kira-answer")
         pcs.setdefault(prov, [])
         if name not in pcs[prov]:
             pcs[prov].append(name)
@@ -845,14 +844,14 @@ guard_common = {
     "timeout_seconds": int(E["GUARD_TIMEOUT"] or (20 if E["GUARD_TEST_ON"] == "true" else 8)),
     "block_categories": split(E["GUARD_BLOCK_CATEGORIES"],
         "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak"),
-    "log_categories": split(E["GUARD_LOG_CATEGORIES"],
-        "Unethical Acts,Politically Sensitive Topics,Copyright Violation")}
+    # only counted, the agent model answers (default none: every finding below the blocked ones is answered locally)
+    "log_categories": split(E["GUARD_LOG_CATEGORIES"], "")}
 # Test mode (GUARD_TEST): checks and answers by cloud models via Bifrost itself; own key vk-guard with budget, Azure
 # OpenAI as provider if a model is azure/<deployment>. Switched off: key, budgets and the Azure provider are removed.
 gov["virtual_keys"] = [v for v in gov.get("virtual_keys", []) if v.get("id") != "vk-guard"]
 gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != "vk-guard"]
 provs = c.setdefault("providers", {})
-test_models = ([E["GUARD_TEST_PRIVACY_MODEL"], E["GUARD_TEST_SAFETY_MODEL"], E["GUARD_TEST_ANSWER_MODEL"]]
+test_models = ([E["GUARD_TEST_PRIVACY_MODEL"], E["GUARD_TEST_SAFETY_MODEL"]]
                if E["GUARD_TEST_ON"] == "true" else [])
 have = set(E["HAVE_PROVIDERS"].split())
 # Azure OpenAI (AZURE_ENDPOINT, AZURE_DEPLOYMENTS): provider "azure", deployment name = model name
@@ -879,7 +878,7 @@ if E["GUARD_ON"] == "true" and E["GUARD_TEST_ON"] == "true":
     c.get("providers", {}).pop("vllm", None)
     guard_vk = {"id": "vk-guard", "name": "guard", "description": "KIRA privacy guard – checks in test mode",
                 "value": "env.VK_GUARD", "is_active": True, "calendar_aligned": True, "provider_configs": []}
-    for m in test_models[:2]:
+    for m in test_models:
         allow(guard_vk, m)
     gov["virtual_keys"].append(guard_vk)
     gov["budgets"] += [
@@ -887,16 +886,13 @@ if E["GUARD_ON"] == "true" and E["GUARD_TEST_ON"] == "true":
         {"id": "budget-guard-1M", "max_limit": float(E["GUARD_TEST_B1M"] or 50), "reset_duration": "1M", "virtual_key_id": "vk-guard"}]
     if lc_vk is not None:
         lc_vk["provider_configs"] = [x for x in lc_vk.get("provider_configs", []) if x.get("provider") != "vllm"]
-        allow(lc_vk, E["GUARD_TEST_ANSWER_MODEL"])      # the rewritten request still runs with LibreChat's key
     plugins.append({"enabled": True, "name": "privacy-guard", "path": "/app/plugins/privacy-guard.so",
                     "placement": "pre_builtin", "order": 0, "config": dict(guard_common, **{
         "privacy_backend": "bifrost", "privacy_model": E["GUARD_TEST_PRIVACY_MODEL"],
         "safety_backend": "bifrost", "safety_model": E["GUARD_TEST_SAFETY_MODEL"],
         "bifrost_url": "http://127.0.0.1:8080", "bifrost_key_env": "VK_GUARD",
-        # users see the same texts as in live operation ("⚠️ Lokal beantwortet …"); GUARD_TEST_NOTICE=true shows a
-        # test notice with the answer model instead
-        "answer_model": E["GUARD_TEST_ANSWER_MODEL"], "test_mode": True,
-        "test_label": E["GUARD_TEST_ANSWER_MODEL"] if E["GUARD_TEST_NOTICE"] == "true" else ""})})
+        # nothing is refused or rewritten: the agent model answers, the user gets a notice what live operation would do
+        "test_mode": True})})
 elif E["GUARD_ON"] == "true":
     def vkey(name, model, url):
         return {"name": name, "value": "env.VLLM_API_KEY", "weight": 1, "models": [model],
@@ -981,7 +977,7 @@ for prov, pcfg in list(provs.items()):
         if k.get("name") == f"{prov}-main":
             k["id"] = k["name"]
 for prov in sorted(guard_provs):
-    names = sorted({m.split("/", 1)[1] for m in test_models[:2] if m.startswith(prov + "/")})
+    names = sorted({m.split("/", 1)[1] for m in test_models if m.startswith(prov + "/")})
     key = {"id": f"{prov}-guard", "name": f"{prov}-guard", "value": f"env.{prov.upper()}_API_KEY_GUARD",
            "weight": 1, "models": names}
     if prov == "azure":

@@ -355,11 +355,12 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
             if not setup["PRIVACY_GUARD"]:
                 fail(f"{where}: CONFIDENTIAL=true needs a local model – it comes with the privacy guard "
                      "(PRIVACY_GUARD=true, kira/PRIVACY-GUARD.md). Until then set CONFIDENTIAL=false.")
-            # test mode of the guard: its stand-in answer model (a cloud model) – only for testing
-            model = setup["GUARD_TEST_ANSWER_MODEL"] if setup["GUARD_TEST"] else LOCAL_MODEL
+            # test mode of the guard: no local model yet – the agent's own model answers (only for testing)
+            if not setup["GUARD_TEST"]:
+                model = LOCAL_MODEL
             check_allowed(model, where)
             notes.append(f"{where}: CONFIDENTIAL – answers from {model}"
-                         + (" (TEST MODE of the privacy guard: a cloud model, not local)" if setup["GUARD_TEST"] else "")
+                         + (" (TEST MODE of the privacy guard: the agent's cloud model, not local)" if setup["GUARD_TEST"] else "")
                          + (" (web search still sends search terms to the internet)"
                             if is_yes(a.get("WEB_SEARCH"), "WEB_SEARCH", where) else ""))
         uses_docs = want_docs and docs is not None
@@ -622,7 +623,6 @@ def main():
         "PRIVACY_GUARD": is_yes(s.get("PRIVACY_GUARD", "false"), "PRIVACY_GUARD", where),
         "GUARD_TEST": (is_yes(s.get("PRIVACY_GUARD", "false"), "PRIVACY_GUARD", where)
                        and is_yes(s.get("GUARD_TEST", "false"), "GUARD_TEST", where)),
-        "GUARD_TEST_ANSWER_MODEL": s.get("GUARD_TEST_ANSWER_MODEL", ""),
         "DOCS_ENABLED": is_yes(s.get("DOCS_ENABLED", "false"), "DOCS_ENABLED", where),
     }
     chat_retention = hours(s.get("CHAT_RETENTION"), "CHAT_RETENTION", where, 24, 8760)

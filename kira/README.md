@@ -183,7 +183,7 @@ restarts the affected services.
 | `CODE_INTERPRETER`, `CODE_PARALLEL` | code interpreter (stack codeinterpreter, needs `/dev/kvm`): analyses, charts and documents in the chat; `CODE_PARALLEL` = runs at the same time (1–16, default 4) – section "Code interpreter" |
 | `AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`, `MODEL_REPLACEMENTS` | Azure OpenAI as third provider; replacement models for the models of a missing provider (Bifrost routing) – section "Model providers and replacement models" |
 | `DOCS_ENABLED`, `DOCS_*` | documents per agent from the NAS (needs Onyx): NAS address, share, account, excluded folders, image model and its budget, download log – [docs/README.md](../docs/README.md) |
-| `PRIVACY_GUARD`, `GUARD_*` | privacy guard with own LLMs on vLLM servers: personal/secret data answered locally, harmful requests refused; without GPU servers a test mode with Claude, OpenAI or Azure OpenAI (`GUARD_TEST`) – [PRIVACY-GUARD.md](PRIVACY-GUARD.md). `false` = as without it |
+| `PRIVACY_GUARD`, `GUARD_*` | privacy guard with own LLMs on vLLM servers: personal/secret data and light safety findings answered locally, severe ones refused; without GPU servers a test mode – checks by Claude, OpenAI or Azure OpenAI, the agent model answers with a notice (`GUARD_TEST`) – [PRIVACY-GUARD.md](PRIVACY-GUARD.md). `false` = as without it |
 
 ## Agents
 

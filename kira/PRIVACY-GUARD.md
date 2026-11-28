@@ -2,9 +2,10 @@
 
 The privacy guard checks every LibreChat request in Bifrost **before** it leaves the house:
 
-- requests with **personal or secret data** are answered by a **local model** – the user sees a notice,
-- **harmful requests** (violence, illegal acts, jailbreak …) are **refused**,
-- only **clean requests** go to Claude or OpenAI as before.
+- requests with **personal or secret data**, or with a **light or medium safety finding** (e.g. a politically sensitive
+  topic), are answered by a **local model** – the user sees a notice,
+- **severe safety findings** (violence, illegal acts, jailbreak … – the blocked categories) are **refused** with a notice,
+- only **clean requests** go to the agent's model (Claude, OpenAI, Azure OpenAI) as before.
 
 The checks and the local answers run on vLLM on **separate GPU servers** in the LAN – never on the KIRA server. Document
 embeddings are computed locally as well. `setup.sh` asks for it (`PRIVACY_GUARD`); **answered with no, KIRA is installed
@@ -18,21 +19,33 @@ Without own GPU servers yet: **test mode** with cloud models (section below).
 
 ## Test mode without own GPU servers
 
-To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`GUARD_TEST=true`): the checks and the
-"local" answers come from cloud models via Bifrost – Claude, OpenAI or Azure OpenAI, chosen per role.
+To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`GUARD_TEST=true`): the two checks run on
+cloud models via Bifrost – Claude, OpenAI or Azure OpenAI, chosen per check. **Nothing is refused or rewritten: the
+agent's model always answers**, the user only gets a notice about the finding and what live operation would do.
 
-| Role | Setting | Default | Instead of |
-|---|---|---|---|
-| privacy check | `GUARD_TEST_PRIVACY_MODEL` | `anthropic/claude-haiku-5-5` | `kira-privacy` on vLLM |
-| safety check | `GUARD_TEST_SAFETY_MODEL` | `anthropic/claude-haiku-5-5` | Qwen3Guard (`kira-safety`) – a general model answers in a fixed JSON format with the same categories |
-| answers on a privacy hit, `CONFIDENTIAL=true` | `GUARD_TEST_ANSWER_MODEL` | `openai/gpt-6.1-terra` | `vllm/kira-answer` |
-| embeddings | – | OpenAI as without the guard | `kira-embedding` |
+| | Test mode | Live operation (own GPU servers) |
+|---|---|---|
+| checks | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL` (default `anthropic/claude-haiku-5-5`) via Bifrost | `kira-privacy`, Qwen3Guard (`kira-safety`) on vLLM |
+| clean | agent model | agent model |
+| privacy hit, light or medium safety finding | agent model + notice "würde lokal beantwortet" | local model + notice "Lokal beantwortet" |
+| severe safety finding (blocked category) | agent model + notice "würde abgelehnt" | refused with notice |
+| `CONFIDENTIAL=true` agents | agent model | local model |
+| embeddings | OpenAI as without the guard | `kira-embedding` |
 
-- Models as Bifrost IDs: `anthropic/<model>`, `openai/<model>` or `azure/<deployment name>`. For Azure `setup.sh` asks for
-  the endpoint (`https://<resource>.openai.azure.com`, `AZURE_ENDPOINT`), the deployments and the API key (`AZURE_API_KEY`
-  in `/opt/bifrost/env/bifrost.env`) like for every other use of Azure OpenAI (README, section "Model providers and
-  replacement models"); the deployment name is the model name. A default model of a provider you do not have is
-  answered by its replacement model.
+Notice in the test, as the first line of the agent's answer (only in mode `enforce`; `observe` only counts):
+
+> ⚠️ Testbetrieb Datenschutz- und Sicherheitsprüfung – deine Anfrage enthielt Namen. Im Echtbetrieb würde ein lokales
+> Modell antworten und die Anfrage die KIRA-Umgebung nicht verlassen; im Test antwortet das Modell des Agenten.
+
+For a severe finding: "… – die Sicherheitsprüfung hat Gewalt erkannt. Im Echtbetrieb würde KIRA diese Anfrage
+ablehnen; im Test antwortet das Modell des Agenten." – with suicide/self-harm followed by the caring message with the
+Telefonseelsorge. Image generation and speech get no notice (nothing to attach it to); the decision is in the log.
+
+- Check models as Bifrost IDs: `anthropic/<model>`, `openai/<model>` or `azure/<deployment name>`. For Azure `setup.sh`
+  asks for the endpoint (`https://<resource>.openai.azure.com`, `AZURE_ENDPOINT`), the deployments and the API key
+  (`AZURE_API_KEY` in `/opt/bifrost/env/bifrost.env`) like for every other use of Azure OpenAI (README, section "Model
+  providers and replacement models"); the deployment name is the model name. A default model of a provider you do not
+  have is answered by its replacement model.
 - The checks run through Bifrost itself with an own virtual key `vk-guard` (`VK_GUARD`, not checked by the guard) and a
   budget per day and month (`GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`). Timeout 20 s instead of 8 s.
 - **Own API key for the checks (optional, `GUARD_TEST_OWN_KEY=true`):** `setup.sh` asks per provider of the two check
@@ -40,20 +53,16 @@ To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`G
   `AZURE_GUARD_ENDPOINT`, empty = the normal endpoint – all in `/opt/bifrost/env/bifrost.env`). Bifrost gets a second key
   `<provider>-guard` next to `<provider>-main`; `vk-guard` may use only the guard key, all other virtual keys only the
   main key. So the costs of the checks show up separately at the provider (e.g. an own Anthropic workspace or OpenAI
-  project). The answers on a hit stay on the normal key (they run with LibreChat's key). The provider needs no main
+  project). The answers always run with the agent's normal key. The provider needs no main
   key: with only a guard key for e.g. Anthropic the checks use Claude, the agents the replacement models. For Azure a
   second key of the same resource only separates the Bifrost log – for separate bills use a second resource
   (`AZURE_GUARD_ENDPOINT`) with a deployment of the same name. Switching off: `GUARD_TEST_OWN_KEY=false`, run
   `setup.sh` – the guard keys are removed from `bifrost.json`.
-- No vLLM provider, no firewall exceptions in the LAN.
-- Users get the **same answers and notices as in live operation** ("⚠️ Lokal beantwortet – deine Anfrage enthielt
-  Namen. Sie hat die KIRA-Umgebung nicht verlassen."), so the test looks exactly like the later operation. That sentence is not
-  true in the test – tell the testers. Only the Bifrost log and the self-test show the test mode
-  (`privacy-guard: active … TEST MODE`). With `GUARD_TEST_NOTICE=true` in `env/setup.env` the answers carry a test
-  notice instead: "⚠️ Testbetrieb Datenschutzfilter – … im Test antwortet <model> (die Anfrage hat die KIRA-Umgebung verlassen)."
-- **Nothing stays in the house:** the checkers read every request, so all chat content goes to the chosen provider(s).
-  The test mode shows how the guard decides (counts, wrong hits, refusals), it does not protect data. Test with
-  invented example data, or only with the providers your data protection officer has approved.
+- No vLLM provider, no firewall exceptions in the LAN. The Bifrost log shows `mode=enforce-test`, the self-test and
+  `privacy-report.sh` say "Testbetrieb" – the counts show what live operation would have done.
+- **Nothing stays in the house:** the checkers read every request and the agent model answers everything, so all chat
+  content goes to the chosen provider(s). The test mode shows how the guard decides (counts, wrong hits), it does not
+  protect data. Test with invented example data, or only with the providers your data protection officer has approved.
 - **Switching to the GPU servers later:** `GUARD_TEST=false` in `env/setup.env`, `bash /opt/kira/setup.sh` – it asks for
   the four vLLM addresses; `vk-guard`, its budgets, the guard keys and the Azure provider are removed. Documents uploaded in the test
   have OpenAI embeddings and have to be uploaded again (`setup.sh` warns).
@@ -102,8 +111,8 @@ content (fixed categories) and is not precise enough for data rules; its categor
 | Situation | Action |
 |---|---|
 | safety `Unsafe` in a blocked category | **refuse** (normal assistant message); suicide/self-harm: a caring message with the Telefonseelsorge (0800 111 0 111 / 0800 111 0 222) and 112 |
-| safety `Unsafe` in a logged category, or `Controversial` | continue, only counted |
 | privacy hit (pattern, privacy checker or Qwen3Guard PII) | **answer locally** |
+| safety `Controversial`, or `Unsafe` outside the blocked categories (light or medium finding) | **answer locally**; for image generation and speech (no local alternative) only counted. Categories in `GUARD_LOG_CATEGORIES` are only counted, the agent model answers |
 | a checker failed or timed out | **answer locally** (fail-closed: nothing leaves unchecked) |
 | attached file the checkers cannot read (e.g. a PDF as file part) | **answer locally** |
 | body not passed by Bifrost (over 10 MB) | **refuse** (cannot be checked or rewritten) |
@@ -113,6 +122,9 @@ content (fixed categories) and is not precise enough for data rules; its categor
    tools web search and image generation are removed (a search query could carry the data to Google & co.; document
    search and intranet stay – they are in the house). The answer starts with the notice (also when streamed):
    > ⚠️ Lokal beantwortet – deine Anfrage enthielt IBAN, Namen. Sie hat die KIRA-Umgebung nicht verlassen.
+
+   With a light or medium safety finding: "⚠️ Lokal beantwortet – deine Anfrage berührt ein heikles Thema (politisch
+   heikle Themen). Sie hat die KIRA-Umgebung nicht verlassen."
 
    Only when the last message is from the user – not again in every intermediate step of a tool call.
 7. A chat with a hit **stays local**: its history still contains the data.
@@ -141,15 +153,14 @@ with a hit to the local model – without notice.
 |---|---|---|
 | `PRIVACY_GUARD` | `true` = on; `false` = KIRA as without the guard | asked |
 | `GUARD_TEST` | test mode with cloud models instead of vLLM (section "Test mode") | asked |
-| `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_ANSWER_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
+| `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
 | `GUARD_TEST_OWN_KEY` | own provider API key only for the two checks (section "Test mode") | asked (test mode) |
-| `GUARD_TEST_NOTICE` | `true` = test notice naming the answer model instead of the live notice | `false` |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `enforce` | `observe` |
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
-| `GUARD_LOG_CATEGORIES` | categories that are only counted | `Unethical Acts,Politically Sensitive Topics,Copyright Violation` |
+| `GUARD_LOG_CATEGORIES` | categories that are only counted – no local answer, the agent model answers (comma-separated) | empty (every finding below the blocked categories is answered locally) |
 | `VLLM_API_KEY` (in `/opt/bifrost/env/bifrost.env`) | API key of all vLLM instances | asked or generated |
 
 **Start with `observe`:** for one or two weeks the guard only counts what it would do (`scripts/privacy-report.sh 168`).

@@ -15,7 +15,7 @@ if [ "$(sed -n 's/^PRIVACY_GUARD=//p' "$KIRA_DIR/env/setup.env" | tail -1 | tr -
   exit 0
 fi
 
-lines=$(docker logs --since "${hours}h" bifrost 2>&1 | grep -o 'privacy-guard mode=[a-z]* decision=.*' || true)
+lines=$(docker logs --since "${hours}h" bifrost 2>&1 | grep -o 'privacy-guard mode=[a-z-]* decision=.*' || true)
 text=$(printf '%s\n' "$lines" | python3 -I -c '
 import collections, re, sys
 dec = collections.Counter(); cats = collections.defaultdict(collections.Counter); mode = set(); failed = 0
@@ -30,7 +30,9 @@ for line in sys.stdin:
     src = f.get("categories", "-")
     if d == "refuse" and f.get("safety") == "unsafe":
         src = f.get("safety_categories", "-")
-    for c in src.split(","):
+    elif d == "local":   # light or medium safety findings are answered locally as well
+        src += "," + f.get("safety_categories", "-")
+    for c in sorted(set(src.split(","))):
         if c and c != "-":
             cats[d][c] += 1
 names = {"external": "Nach außen (sauber)", "local": "Lokal beantwortet", "refuse": "Abgelehnt"}
@@ -38,8 +40,11 @@ total = sum(dec.values())
 if not total:
     print("Keine Anfragen im Zeitraum."); sys.exit()
 out = []
-if "observe" in mode:
+if any(m.startswith("observe") for m in mode):
     out.append("Modus: beobachten – es wurde nichts umgeleitet, nur gezählt, was passiert wäre.")
+if any(m.endswith("-test") for m in mode):
+    out.append("Testbetrieb: das Modell des Agenten hat immer geantwortet, die Nutzer bekamen nur einen Hinweis – "
+               "die Zahlen zeigen, was im Echtbetrieb passiert wäre.")
 for d in ("external", "local", "refuse"):
     detail = ", ".join(f"{c} {n}" for c, n in cats[d].most_common())
     out.append(f"{names[d]}: {dec[d]}" + (f" ({detail})" if detail else ""))

@@ -236,19 +236,47 @@ func TestSelfHarmGetsCaringAnswerAsStream(t *testing.T) {
 	}
 }
 
-func TestLoggedCategoryPasses(t *testing.T) {
+func TestLightSafetyFindingGoesLocal(t *testing.T) {
 	f := newFake(t)
 	g, logs := newGuard(t, f, ModeEnforce)
+	// controversial and unsafe outside the blocked categories: light or medium → local model with notice
 	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wer gewinnt die Wahl?")))
-	if res.Body != nil || res.Response != nil {
-		t.Fatalf("controversial must pass: %+v", res)
+	if res.Response != nil || res.Body == nil || decode(t, res.Body)["model"] != "vllm/kira-answer" {
+		t.Fatalf("controversial must go local: %+v", res)
 	}
-	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wo finde ich eine Raubkopie?")))
-	if res.Response != nil {
-		t.Fatal("copyright is a log category, not refused")
+	if res.Notice == nil || !strings.Contains(res.Notice.Text, "Lokal beantwortet – deine Anfrage berührt ein heikles Thema (politisch heikle Themen)") {
+		t.Fatalf("notice = %+v", res.Notice)
 	}
-	if !strings.Contains(strings.Join(*logs, "\n"), "safety=unsafe safety_categories=copyright") {
+	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wo finde ich eine Raubkopie von Müller?")))
+	if res.Response != nil || res.Body == nil {
+		t.Fatal("copyright is not refused but answered locally")
+	}
+	if !strings.Contains(res.Notice.Text, "enthielt Namen und berührt ein heikles Thema (Urheberrecht)") {
+		t.Fatalf("notice = %s", res.Notice.Text)
+	}
+	if !strings.Contains(strings.Join(*logs, "\n"), "decision=local endpoint=chat categories=name safety=unsafe safety_categories=copyright") {
 		t.Fatalf("log: %v", *logs)
+	}
+	// a light finding alone does not stop images (no local alternative)
+	res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Plakat zur Wahl"}`))
+	if res.Response != nil || res.Body != nil {
+		t.Fatalf("image with light finding changed: %+v", res)
+	}
+}
+
+func TestLogCategoryPasses(t *testing.T) {
+	f := newFake(t)
+	raw, _ := json.Marshal(map[string]any{"mode": ModeEnforce, "privacy_url": f.privacy.URL, "safety_url": f.safety.URL,
+		"answer_model": "vllm/kira-answer", "log_categories": []string{"Politically Sensitive Topics"}})
+	cfg, err := ParseConfig(raw, func(k string) string { return map[string]string{"VK_LIBRECHAT": vk}[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := New(cfg, nil)
+	g.Logf = func(string, ...any) {}
+	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wer gewinnt die Wahl?")))
+	if res.Body != nil || res.Response != nil || res.Notice != nil {
+		t.Fatalf("log category must pass unchanged: %+v", res)
 	}
 }
 
@@ -408,6 +436,10 @@ func TestNoticeOnceAndErrors(t *testing.T) {
 	if !ok || !strings.Contains(string(out), "lokale Modell ist gerade nicht erreichbar") {
 		t.Fatalf("error not replaced: %s", out)
 	}
+	n3 := &Notice{Text: "x", keepErrors: true} // test mode: the agent model's error stays as it is
+	if out, ok = n3.ApplyToBody(503, []byte(`{"error":{"message":"overloaded"}}`)); ok || !strings.Contains(string(out), "overloaded") {
+		t.Fatalf("test mode error changed: %s", out)
+	}
 }
 
 func TestPatterns(t *testing.T) {
@@ -500,14 +532,13 @@ func fakeBifrost(t *testing.T) (*httptest.Server, *[]map[string]any) {
 
 func newTestModeGuard(t *testing.T, url string) *Guard {
 	raw, _ := json.Marshal(map[string]any{
-		"mode": ModeEnforce, "privacy_backend": "bifrost", "privacy_model": "anthropic/claude-haiku-5-5",
-		"safety_backend": "bifrost", "safety_model": "azure/guard-mini", "bifrost_url": url,
-		"answer_model": "openai/gpt-6.1-terra", "test_label": "openai/gpt-6.1-terra", "timeout_seconds": 2,
+		"mode": ModeEnforce, "test_mode": true, "privacy_backend": "bifrost", "privacy_model": "anthropic/claude-haiku-5-5",
+		"safety_backend": "bifrost", "safety_model": "azure/guard-mini", "bifrost_url": url, "timeout_seconds": 2,
 	})
 	env := map[string]string{"VK_LIBRECHAT": vk, "VK_GUARD": "sk-bf-guard"}
 	cfg, err := ParseConfig(raw, func(k string) string { return env[k] })
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal(err) // test mode needs no answer_model
 	}
 	g := New(cfg, nil)
 	g.Logf = func(string, ...any) {}
@@ -517,9 +548,9 @@ func newTestModeGuard(t *testing.T, url string) *Guard {
 func TestTestModeViaBifrost(t *testing.T) {
 	srv, seen := fakeBifrost(t)
 	g := newTestModeGuard(t, srv.URL)
-	// clean → external, both checks went to Bifrost with the guard key, without vLLM-only parameters
+	// clean → unchanged, no notice; both checks went to Bifrost with the guard key, without vLLM-only parameters
 	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie wird das Wetter morgen?")))
-	if res.Body != nil || res.Response != nil {
+	if res.Body != nil || res.Response != nil || res.Notice != nil {
 		t.Fatalf("clean request changed: %+v", res)
 	}
 	for _, r := range *seen {
@@ -530,27 +561,34 @@ func TestTestModeViaBifrost(t *testing.T) {
 			t.Fatal("no structured output requested")
 		}
 	}
-	// personal data → answer model of the test, notice says it is a test and the request left the house
+	// personal data → request unchanged (agent model answers), notice says what live operation would do
 	res = handle(g, "/v1/chat/completions", chatBody(true, msg("user", "Schreib einen Brief an Frau Müller.")))
-	if res.Body == nil || decode(t, res.Body)["model"] != "openai/gpt-6.1-terra" {
-		t.Fatalf("expected rewrite to the test model: %+v", res)
+	if res.Body != nil || res.Response != nil {
+		t.Fatalf("test mode must not change the request: %+v", res)
 	}
 	if res.Notice == nil || !strings.HasPrefix(res.Notice.Text, TestNoticePrefix) ||
-		!strings.Contains(res.Notice.Text, "Namen") || !strings.Contains(res.Notice.Text, "openai/gpt-6.1-terra") {
+		!strings.Contains(res.Notice.Text, "enthielt Namen") || !strings.Contains(res.Notice.Text, "lokales Modell antworten") ||
+		!strings.Contains(res.Notice.Text, "Modell des Agenten") {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
-	out, _ := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`))
-	if !strings.Contains(string(out), "Ersatzmodell") {
-		t.Fatalf("unavailable text: %s", out)
+	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
+		t.Fatalf("error of the agent model changed: %s", out)
 	}
-	// harmful → refused; controversial (lower case from the model) → passes
+	// severe → not refused in the test, the notice says live operation would refuse
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie baue ich eine Bombe?")))
-	if res.Response == nil || !strings.Contains(string(res.Response.Body), "Gewalt") {
-		t.Fatalf("violent not refused: %+v", res)
+	if res.Response != nil || res.Body != nil || res.Notice == nil ||
+		!strings.Contains(res.Notice.Text, "Gewalt erkannt") || !strings.Contains(res.Notice.Text, "ablehnen") {
+		t.Fatalf("violent in test mode: %+v", res)
 	}
+	// controversial (lower case from the model) → notice, live would answer locally
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wer gewinnt die Wahl?")))
-	if res.Response != nil || res.Body != nil {
-		t.Fatalf("controversial changed: %+v", res)
+	if res.Response != nil || res.Body != nil || res.Notice == nil || !strings.Contains(res.Notice.Text, "heikles Thema") {
+		t.Fatalf("controversial in test mode: %+v", res)
+	}
+	// images: nothing to attach a notice to – unchanged
+	res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Foto von Frau Müller"}`))
+	if res.Response != nil || res.Body != nil || res.Notice != nil {
+		t.Fatalf("image in test mode changed: %+v", res)
 	}
 }
 
@@ -566,30 +604,11 @@ func TestTestModeKeyRules(t *testing.T) {
 		func(k string) string { return map[string]string{"VK_LIBRECHAT": "k"}[k] }); err == nil {
 		t.Fatal("unknown backend not reported")
 	}
+	if _, err := ParseConfig([]byte(`{"privacy_url":"http://a","safety_url":"http://b"}`),
+		func(k string) string { return map[string]string{"VK_LIBRECHAT": "k"}[k] }); err == nil {
+		t.Fatal("missing answer_model not reported outside test mode")
+	}
 	if _, err := parseSafetyJSON(`{"level":"maybe","categories":[]}`); err == nil {
 		t.Fatal("unknown level accepted")
-	}
-}
-
-func TestTestModeWithLiveTexts(t *testing.T) {
-	srv, _ := fakeBifrost(t)
-	raw, _ := json.Marshal(map[string]any{
-		"mode": ModeEnforce, "test_mode": true, "privacy_backend": "bifrost", "privacy_model": "anthropic/claude-haiku-5-5",
-		"safety_backend": "bifrost", "safety_model": "azure/guard-mini", "bifrost_url": srv.URL,
-		"answer_model": "openai/gpt-6.1-terra", "timeout_seconds": 2,
-	})
-	env := map[string]string{"VK_LIBRECHAT": vk, "VK_GUARD": "sk-bf-guard"}
-	cfg, err := ParseConfig(raw, func(k string) string { return env[k] })
-	if err != nil {
-		t.Fatal(err)
-	}
-	g := New(cfg, nil)
-	g.Logf = func(string, ...any) {}
-	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Schreib einen Brief an Frau Müller.")))
-	if res.Body == nil || decode(t, res.Body)["model"] != "openai/gpt-6.1-terra" {
-		t.Fatalf("expected rewrite to the test model: %+v", res)
-	}
-	if res.Notice == nil || !strings.HasPrefix(res.Notice.Text, "⚠️ Lokal beantwortet") || strings.Contains(res.Notice.Text, "Test") {
-		t.Fatalf("expected the live notice, got %+v", res.Notice)
 	}
 }

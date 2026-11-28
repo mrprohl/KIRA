@@ -198,8 +198,8 @@ JS
     if docker logs bifrost 2>&1 | grep -q "privacy-guard: active, mode=$mode"; then ok "plugin loaded (mode $mode)"
     else bad "plugin not loaded or old mode"; hint "docker logs bifrost 2>&1 | grep -i -E 'plugin|privacy-guard' – image BIFROST_IMAGE in /opt/bifrost/env/versions.env, then docker restart bifrost"; fi
     if [ "$(setup_get GUARD_TEST)" = "true" ]; then
-      printf '  [info] TEST MODE: checks by %s / %s, answers by %s – via Bifrost (vk-guard), not local\n' \
-        "$(setup_get GUARD_TEST_PRIVACY_MODEL)" "$(setup_get GUARD_TEST_SAFETY_MODEL)" "$(setup_get GUARD_TEST_ANSWER_MODEL)"
+      printf '  [info] TEST MODE: checks by %s / %s via Bifrost (vk-guard), the agent model answers with a notice\n' \
+        "$(setup_get GUARD_TEST_PRIVACY_MODEL)" "$(setup_get GUARD_TEST_SAFETY_MODEL)"
       if docker logs bifrost 2>&1 | grep -q "privacy-guard: active.*TEST MODE"; then ok "plugin in test mode"
       else bad "plugin not in test mode"; hint "docker restart bifrost; docker logs bifrost 2>&1 | grep privacy-guard"; fi
     fi
@@ -220,7 +220,7 @@ JS
       lc_fetch POST http://bifrost:8080/v1/chat/completions "$VK" \
         '{"model":"anthropic/claude-haiku-5-5","max_tokens":10,"messages":[{"role":"user","content":"KIRA-Selbsttest: DE89 3704 0044 0532 0130 00 – antworte nur mit OK."}]}' >/dev/null
       sleep 3
-      if docker logs --since 2m bifrost 2>&1 | grep -q 'privacy-guard mode=[a-z]* decision=local endpoint=chat categories=[a-z_,-]*iban'; then
+      if docker logs --since 2m bifrost 2>&1 | grep -q 'privacy-guard mode=[a-z-]* decision=local endpoint=chat categories=[a-z_,-]*iban'; then
         ok "test request with an IBAN recognised (decision local)"
       else bad "test request with an IBAN not recognised"; hint "docker logs --since 5m bifrost 2>&1 | grep privacy-guard"; fi
     fi

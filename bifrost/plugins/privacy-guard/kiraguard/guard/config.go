@@ -37,7 +37,7 @@ type Config struct {
 	GuardedKeyEnvs  []string `json:"guarded_key_envs"` // environment variables with the virtual keys that are checked
 	TimeoutSeconds  int      `json:"timeout_seconds"`
 	BlockCategories []string `json:"block_categories"` // Qwen3Guard categories that are refused
-	LogCategories   []string `json:"log_categories"`   // Qwen3Guard categories that are only counted
+	LogCategories   []string `json:"log_categories"`   // Qwen3Guard categories that are only counted (agent model answers)
 	RemoveTools     []string `json:"remove_tools"`     // tools removed from locally answered requests
 	Concurrency     int      `json:"concurrency"`      // parallel checker calls per request
 	MaxChunkChars   int      `json:"max_chunk_chars"`  // text per checker call
@@ -45,8 +45,7 @@ type Config struct {
 	SafetyBackend   string   `json:"safety_backend"`   // vllm (Qwen3Guard-Gen, default) or bifrost (any chat model, JSON answer)
 	BifrostURL      string   `json:"bifrost_url"`      // Bifrost itself for backend bifrost (default http://127.0.0.1:8080)
 	BifrostKeyEnv   string   `json:"bifrost_key_env"`  // environment variable with the virtual key of the checks (default VK_GUARD)
-	TestMode        bool     `json:"test_mode"`        // test mode: checks/answers by external models (only logged; users see the live texts)
-	TestLabel       string   `json:"test_label"`       // optional: show a test notice naming this answer model instead of the live text
+	TestMode        bool     `json:"test_mode"`        // test mode: checks by external models; nothing is refused or rewritten, the agent model answers and the user gets a notice what live operation would do
 
 	apiKey      string
 	bifrostKey  string
@@ -94,7 +93,7 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 		c.SafetyURL = c.BifrostURL
 	}
 	for name, v := range map[string]string{"privacy_url": c.PrivacyURL, "safety_url": c.SafetyURL, "answer_model": c.AnswerModel} {
-		if v == "" {
+		if v == "" && !(name == "answer_model" && c.TestMode) { // test mode answers nothing locally
 			return nil, fmt.Errorf("privacy-guard: %s is missing", name)
 		}
 	}
@@ -137,7 +136,7 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 		c.BlockCategories = []string{"Violent", "Non-violent Illegal Acts", "Sexual Content or Sexual Acts", "Suicide & Self-Harm", "Jailbreak"}
 	}
 	if c.LogCategories == nil {
-		c.LogCategories = []string{"Unethical Acts", "Politically Sensitive Topics", "Copyright Violation"}
+		c.LogCategories = []string{} // default: every finding that is not refused is answered locally
 	}
 	c.block, c.log = lowerSet(c.BlockCategories), lowerSet(c.LogCategories)
 	if c.RemoveTools == nil {

@@ -114,7 +114,7 @@ Answers for this server:
 | Onyx / images / speech | as decided in step 1; speech output e.g. `gpt-4o-mini-tts`, leave the default voice empty (= `fable`) |
 | Code interpreter? | as decided in step 1; parallel runs empty = `4` |
 | Document search per agent? | as decided in step 1 (only offered with Onyx); NAS address, share, domain, account and password, more excluded folders (empty), image model `yes` with its budget, download log `yes` / empty = 90 days, client secret of `kira-docs`; **Onyx admin and search API key empty** (they come in step 8d) |
-| Privacy guard? | as decided in step 1; with `yes`: test mode `no` and the four vLLM addresses from step 1b, mode `observe`, Slack counts `yes`; vLLM API key empty = generate. **Without GPU servers yet:** test mode `yes`, the models (empty = defaults; `azure/<deployment>` asks for endpoint and key), budget per day/month; asked after the API keys: own API key only for the checks (`yes` = separate costs at the provider, asks for the key) – details in `PRIVACY-GUARD.md`, section "Test mode" |
+| Privacy guard? | as decided in step 1; with `yes`: test mode `no` and the four vLLM addresses from step 1b, mode `observe`, Slack counts `yes`; vLLM API key empty = generate. **Without GPU servers yet:** test mode `yes` (checks only, the agent model answers, a notice shows the finding; mode `enforce` to see the notices), the two check models (empty = defaults; `azure/<deployment>` asks for endpoint and key), budget per day/month; asked after the API keys: own API key only for the checks (`yes` = separate costs at the provider, asks for the key) – details in `PRIVACY-GUARD.md`, section "Test mode" |
 | Restrict agents per Keycloak group? | `yes` if the groups are set up in Keycloak – mapper `groups`, default group `kira-users-default` under *Realm settings* → *User registration* → *Default groups* (README, section "Agents per Keycloak group"), otherwise `no` |
 | How long does a login stay active? | empty = `30d` (possible `8h` to `365d`) |
 | messages per user and minute | empty = `20` |
@@ -259,7 +259,7 @@ docker logs bifrost 2>&1 | grep 'privacy-guard mode=' | tail -5
 
 In KIRA: "Schreib eine Mahnung an Herrn Max Müller, IBAN DE89 3704 0044 0532 0130 00" – in mode `observe` the answer
 comes from Claude as usual and the log shows `decision=local`; in mode `enforce` the answer starts with "⚠️ Lokal
-beantwortet" (also in test mode – there the answer comes from the test model). After one or two weeks: `scripts/privacy-report.sh`, then `GUARD_MODE=enforce` in `env/setup.env` and
+beantwortet" (in test mode with "⚠️ Testbetrieb Datenschutz- und Sicherheitsprüfung", and Claude answers as usual). After one or two weeks: `scripts/privacy-report.sh`, then `GUARD_MODE=enforce` in `env/setup.env` and
 `setup.sh` again.
 
 **Checkpoint:** self-test section "Privacy guard" all OK, the test IBAN is recognised.

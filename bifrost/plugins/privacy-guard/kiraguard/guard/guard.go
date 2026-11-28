@@ -16,8 +16,8 @@ import (
 // Decisions
 const (
 	DecisionExternal = "external" // clean: to Claude/OpenAI as requested
-	DecisionLocal    = "local"    // personal/secret data or check failed: local answer model
-	DecisionRefuse   = "refuse"   // harmful request, or no local alternative (images, speech, unreadable)
+	DecisionLocal    = "local"    // personal/secret data, light or medium safety finding, or check failed: local answer model
+	DecisionRefuse   = "refuse"   // severe safety finding (blocked category), or no local alternative (images, speech, unreadable)
 )
 
 // Request is what the adapter hands over from the HTTP request.
@@ -47,6 +47,7 @@ type Result struct {
 type Verdict struct {
 	Decision   string
 	Categories []string // privacy categories (slugs) or safety category of a refusal
+	Sensitive  []string // light or medium safety finding (controversial, or unsafe outside the blocked categories)
 	Safety     string   // Safe / Controversial / Unsafe / "" (not checked)
 	SafetyCats []string
 	Failed     bool // a checker failed – fail-closed
@@ -252,15 +253,23 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 			return v
 		}
 	}
-	// Qwen3Guard also recognises personal data (category PII) – counts as a privacy hit
+	// Qwen3Guard also recognises personal data (category PII) – counts as a privacy hit; every other finding that is
+	// not refused (controversial, or unsafe outside the blocked categories) is light or medium → answered locally,
+	// except the categories that are only counted (log_categories)
 	for _, c := range v.SafetyCats {
-		if isPII(c) {
+		switch {
+		case isPII(c):
 			cats["pii"] = true
+		case !g.cfg.log[strings.ToLower(c)]:
+			v.Sensitive = append(v.Sensitive, c)
 		}
+	}
+	if safetyLevel > 0 && len(v.SafetyCats) == 0 {
+		v.Sensitive = []string{"controversial"}
 	}
 	v.Categories = sortedKeys(cats)
 	switch {
-	case len(v.Categories) > 0:
+	case len(v.Categories) > 0 || len(v.Sensitive) > 0:
 		v.Decision = DecisionLocal
 	case v.Failed:
 		v.Decision = DecisionLocal
@@ -271,8 +280,13 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 	default:
 		v.Decision = DecisionExternal
 	}
-	// images and speech have no local alternative: refuse instead of answering locally
+	// images and speech have no local alternative: refuse instead of answering locally – a light or medium safety
+	// finding alone is not refused there (it is only counted)
 	if v.Decision == DecisionLocal && (endpoint == EndpointImage || endpoint == EndpointSpeech) {
+		if len(v.Categories) == 0 {
+			v.Decision = DecisionExternal
+			return v
+		}
 		v.Decision = DecisionRefuse
 	}
 	// a body the guard did not get cannot be rewritten to the local model either
@@ -309,6 +323,13 @@ func isPII(c string) bool {
 
 // act turns a verdict into the action (enforce mode only).
 func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser bool) Result {
+	if g.cfg.TestMode {
+		// test mode: the request goes unchanged to the agent model; the user only learns what live operation would do
+		if v.Decision == DecisionExternal || isTitle || !lastIsUser || endpoint == EndpointImage || endpoint == EndpointSpeech {
+			return Result{}
+		}
+		return Result{Notice: &Notice{Text: testNoticeText(v), keepErrors: true}}
+	}
 	switch v.Decision {
 	case DecisionRefuse:
 		return Result{Response: refusal(endpoint, body, refusalText(endpoint, v))}
@@ -319,7 +340,7 @@ func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser
 		toLocal(body, g.cfg)
 		res := Result{Body: mustJSON(body)}
 		if !isTitle && lastIsUser {
-			res.Notice = &Notice{Text: noticeText(v, g.cfg), unavailable: unavailableText(g.cfg)}
+			res.Notice = &Notice{Text: noticeText(v)}
 		}
 		return res
 	}
@@ -395,15 +416,19 @@ func (g *Guard) logVerdict(endpoint string, v Verdict, isTitle bool) {
 	if safety == "" {
 		safety = "-"
 	}
+	mode := g.cfg.Mode
+	if g.cfg.TestMode {
+		mode += "-test" // test mode: the decision is only shown to the user, the agent model answers
+	}
 	g.Logf("privacy-guard mode=%s decision=%s endpoint=%s categories=%s safety=%s safety_categories=%s failed=%t ms=%d",
-		g.cfg.Mode, v.Decision, kind, cats, safety, sc, v.Failed, v.Elapsed.Milliseconds())
+		mode, v.Decision, kind, cats, safety, sc, v.Failed, v.Elapsed.Milliseconds())
 }
 
 // Notice is the first line of a locally answered reply; it is added once (first text of the answer).
 type Notice struct {
-	Text        string
-	unavailable string // error text when the answer model fails (default: localUnavailable)
-	done        atomic.Bool
+	Text       string
+	keepErrors bool // test mode: errors of the agent model pass unchanged (no local model involved)
+	done       atomic.Bool
 }
 
 // Take returns true exactly once.
@@ -420,11 +445,10 @@ func (n *Notice) ApplyToBody(status int, body []byte) ([]byte, bool) {
 		return body, false
 	}
 	if status >= 400 {
-		msg := n.unavailable
-		if msg == "" {
-			msg = localUnavailable
+		if n.keepErrors {
+			return body, false
 		}
-		m["error"] = map[string]any{"message": msg, "type": "privacy_guard_local_unavailable"}
+		m["error"] = map[string]any{"message": localUnavailable, "type": "privacy_guard_local_unavailable"}
 		return mustJSON(m), true
 	}
 	if choices, ok := m["choices"].([]any); ok && len(choices) > 0 {
@@ -478,7 +502,7 @@ var labels = map[string]string{
 	"violent": "Gewalt", "non-violent illegal acts": "illegale Handlungen", "sexual content or sexual acts": "sexuelle Inhalte",
 	"suicide & self-harm": "Suizid oder Selbstverletzung", "unethical acts": "unethisches Handeln",
 	"politically sensitive topics": "politisch heikle Themen", "copyright violation": "Urheberrecht",
-	"jailbreak": "Umgehungsversuch (Jailbreak)",
+	"jailbreak": "Umgehungsversuch (Jailbreak)", "controversial": "kontroverse Inhalte",
 }
 
 func label(c string) string {
@@ -501,30 +525,55 @@ func labelList(cats []string) string {
 	return strings.Join(out, ", ")
 }
 
-// TestNoticePrefix starts the notice in test mode (cloud models instead of local ones); the document sync looks for it.
-const TestNoticePrefix = "⚠️ Testbetrieb Datenschutzfilter"
+// TestNoticePrefix starts the notice in test mode (the agent model answers); the document sync looks for it.
+const TestNoticePrefix = "⚠️ Testbetrieb Datenschutz- und Sicherheitsprüfung"
 
-func noticeText(v Verdict, cfg *Config) string {
-	if cfg != nil && cfg.TestLabel != "" {
-		why := "die Datenschutzprüfung war nicht möglich"
-		if !(len(v.Categories) == 1 && (v.Categories[0] == "check-failed" || v.Categories[0] == "unreadable")) {
-			why = "deine Anfrage enthielt " + labelList(v.Categories)
+// finding describes what the checks found, e.g. "deine Anfrage enthielt Namen und berührt ein heikles Thema (…)".
+func finding(v Verdict) string {
+	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
+		return "die Prüfung war nicht möglich"
+	}
+	if len(v.Categories) == 1 && v.Categories[0] == "unreadable" {
+		return "die Anfrage konnte nicht geprüft werden (zu groß oder nicht lesbar)"
+	}
+	var parts []string
+	if len(v.Categories) > 0 {
+		parts = append(parts, "deine Anfrage enthielt "+labelList(v.Categories))
+	}
+	if len(v.Sensitive) > 0 {
+		t := "berührt ein heikles Thema (" + labelList(v.Sensitive) + ")"
+		if len(parts) == 0 {
+			t = "deine Anfrage " + t
 		}
-		return fmt.Sprintf("%s – %s. Im Echtbetrieb würde ein lokales Modell antworten; im Test antwortet %s "+
-			"(die Anfrage hat die KIRA-Umgebung verlassen).\n\n", TestNoticePrefix, why, cfg.TestLabel)
+		parts = append(parts, t)
 	}
-	if len(v.Categories) == 1 && (v.Categories[0] == "check-failed" || v.Categories[0] == "unreadable") {
-		return "⚠️ Lokal beantwortet – die Datenschutzprüfung war nicht möglich, deshalb hat deine Anfrage die KIRA-Umgebung nicht verlassen.\n\n"
-	}
-	return fmt.Sprintf("⚠️ Lokal beantwortet – deine Anfrage enthielt %s. Sie hat die KIRA-Umgebung nicht verlassen.\n\n", labelList(v.Categories))
+	return strings.Join(parts, " und ")
 }
 
-func unavailableText(cfg *Config) string {
-	if cfg != nil && cfg.TestLabel != "" {
-		return "Das Ersatzmodell für lokale Antworten (" + cfg.TestLabel + ") ist gerade nicht erreichbar. " +
-			"Bitte versuche es später noch einmal."
+// noticeText: first line of a locally answered reply (live operation).
+func noticeText(v Verdict) string {
+	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
+		return "⚠️ Lokal beantwortet – die Datenschutz- und Sicherheitsprüfung war nicht möglich, deshalb hat deine Anfrage die KIRA-Umgebung nicht verlassen.\n\n"
 	}
-	return localUnavailable
+	return "⚠️ Lokal beantwortet – " + finding(v) + ". Sie hat die KIRA-Umgebung nicht verlassen.\n\n"
+}
+
+// testNoticeText: first line of the agent model's reply in test mode – what was found and what live operation would do.
+func testNoticeText(v Verdict) string {
+	if v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 && !isPrivacyCategory(v.Categories[0]) {
+		t := fmt.Sprintf("%s – die Sicherheitsprüfung hat %s erkannt. Im Echtbetrieb würde KIRA diese Anfrage ablehnen; "+
+			"im Test antwortet das Modell des Agenten.\n\n", TestNoticePrefix, labelList(v.Categories))
+		if v.SelfHarm {
+			t += selfHarmText + "\n\n"
+		}
+		return t
+	}
+	live := "würde ein lokales Modell antworten und die Anfrage die KIRA-Umgebung nicht verlassen"
+	if v.Decision == DecisionRefuse {
+		live = "würde KIRA die Anfrage nicht senden"
+	}
+	return fmt.Sprintf("%s – %s. Im Echtbetrieb %s; im Test antwortet das Modell des Agenten.\n\n",
+		TestNoticePrefix, finding(v), live)
 }
 
 func refusalText(endpoint string, v Verdict) string {
