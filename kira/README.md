@@ -161,7 +161,7 @@ restarts the affected services.
 | `ONYX_ALLOWED_IPS` | IPs that may open the Onyx web interface (admins); only used when `onyx.caddy` is generated |
 | `SEND_USER_HEADERS` | LibreChat sends the user's e-mail, name and ID to Bifrost → costs per user in the Bifrost logs and the monthly report. **Only with the users' knowledge.** |
 | `LOG_CHAT_CONTENT` | Bifrost stores questions and answers (as long as `BIFROST_LOG_RETENTION`). **Only with the users' knowledge.** Both `false` = usage per service only. |
-| `IMAGE_GENERATION`, `IMAGE_MODEL` | image generation (image agent); `IMAGE_MODEL` = OpenAI model name (e.g. `gpt-image-2`) or `azure/<deployment name>` for Azure OpenAI (e.g. `azure/gpt-image-2`; asks for the Azure endpoint, the deployment is added to the Azure models automatically) |
+| `IMAGE_GENERATION`, `IMAGE_MODEL` | image generation (image agent); `IMAGE_MODEL` = `openai/<model>` (e.g. `openai/gpt-image-2`; without prefix also OpenAI) or `azure/<deployment name>` for Azure OpenAI (e.g. `azure/gpt-image-2`; asks for the Azure endpoint, the deployment is added to the Azure models automatically) |
 | `SPEECH`, `STT_MODEL`, `TTS_MODEL`, `TTS_VOICE` | speech input/output via Bifrost (`TTS_MODEL` empty = input only). Preset for all users: engine "External", German, transcribe automatically (sensitivity −65 dB) and send after 3 s, voice `TTS_VOICE` (default `fable`), read aloud only on click. Users' own changes are kept |
 | `LOGIN_DURATION` | how long a login stays active, `8h` to `365d` (default `30d`); counted from login, then SSO again (usually without input) |
 | `MESSAGE_LIMIT` | at most this many messages per user and minute (empty = 20, `0` = no limit); above it users get a notice, no ban |

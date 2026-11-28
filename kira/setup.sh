@@ -293,8 +293,8 @@ else
 fi
 ensure_yesno IMAGE_GENERATION "Enable image generation (image agent, agents/40-images.env)?"
 if is_true IMAGE_GENERATION; then
-  ensure_text IMAGE_MODEL "Image model in Bifrost: gpt-image-2 (OpenAI) or azure/<deployment name> (Azure OpenAI, e.g. azure/gpt-image-2)" \
-    '^((openai|azure)/)?[A-Za-z0-9][A-Za-z0-9._-]*$' "Model name (OpenAI) or azure/<deployment name>."
+  ensure_text IMAGE_MODEL "Image model in Bifrost: openai/gpt-image-2 (OpenAI) or azure/gpt-image-2 (Azure OpenAI, after azure/ the deployment name)" \
+    '^((openai|azure)/)?[A-Za-z0-9][A-Za-z0-9._-]*$' "Form openai/<model> or azure/<deployment name>."
   if [[ $(setup_get IMAGE_MODEL) == azure/* ]]; then
     ensure_text AZURE_ENDPOINT "Azure OpenAI endpoint (e.g. https://my-resource.openai.azure.com)" '^https://[A-Za-z0-9.-]+/?$' "Form https://<resource>.openai.azure.com"
   fi
