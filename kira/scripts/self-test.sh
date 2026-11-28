@@ -196,6 +196,9 @@ fetch(e.LIBRECHAT_CODE_BASEURL + '/exec', { method: 'POST', signal: AbortSignal.
 JS
 )
     if [[ $res == "200 "* && $res == *KIRA-OK* && $res == *selbsttest.docx* ]]; then ok "code run in the sandbox: Python and a Word file work"
+    elif [[ $res == *artifact_delivery_failed* ]]; then
+      bad "code run in the sandbox: the code ran, but the file did not reach the file store (MinIO)"
+      hint "bash /opt/codeinterpreter/codeapi.sh logs --tail 60 file_server minio – bucket, credentials or MinIO not writable"
     else bad "code run in the sandbox: ${res:0:300}"
       hint "401: key pair (setup.sh) – 5xx: bash /opt/codeinterpreter/codeapi.sh logs --tail 80 service-worker sandbox-runner (/dev/kvm?)"; fi
   fi
