@@ -129,7 +129,7 @@ Answers for this server:
 | user data / chat content in Bifrost | `no` / `no` (only with the users' knowledge) |
 | LAN block | `yes` |
 | Domain for the LLM API | `llm.example.com`, allowed IPs: `203.0.113.10 203.0.113.20` |
-| Domain for the Bifrost web interface | `bifrost.example.com`; allowed IPs: the admins' addresses (e.g. the LAN `192.168.100.0/24`) |
+| Domain for the Bifrost web interface | `bifrost.example.com`; allowed IPs: the admins' addresses (e.g. the admin network) |
 | Anthropic / OpenAI API key | from step 1 – empty if you do not have that provider |
 | Azure OpenAI endpoint, deployment names, API key | from step 1 – endpoint empty = no Azure OpenAI |
 | Replacement model for … | only if a provider is missing: for each model in use of that provider (agents, model groups of own agents, titles, embeddings, images, speech …) a model of an available provider, e.g. `anthropic/claude-sonnet-5-5` or `azure/<deployment>`; for images, speech and embeddings empty = function off |
