@@ -683,8 +683,6 @@ else
   ask_number B_LC_5H  "LibreChat (all users together): budget per 5 hours"
   ask_number B_LC_1W  "LibreChat: budget per week"
   ask_number B_LC_1M  "LibreChat: budget per month"
-  ask_number B_ONYX_1D "Onyx: budget per day"
-  ask_number B_ONYX_1M "Onyx: budget per month"
   # external services from bifrost.env (VK_EXT_<NAME>) – budget per day and month for each
   EXT_APPS=""; ext_1d=""; ext_1m=""
   mapfile -t EXT_ENVS < <(sed -n 's/^\(VK_EXT_[A-Z0-9_]*\)=.*/\1/p' "$BIFROST/env/bifrost.env")
@@ -695,7 +693,7 @@ else
     EXT_APPS="$EXT_APPS$ext_name|$ext_env|$ext_1d|$ext_1m;"
   done
   umask 022; mkdir -p "$BIFROST/config"; umask 077
-  B_LC_5H=$B_LC_5H B_LC_1W=$B_LC_1W B_LC_1M=$B_LC_1M B_ONYX_1D=$B_ONYX_1D B_ONYX_1M=$B_ONYX_1M \
+  B_LC_5H=$B_LC_5H B_LC_1W=$B_LC_1W B_LC_1M=$B_LC_1M \
   EXT_APPS=$EXT_APPS \
   python3 -I - "$BIFROST_JSON" <<'PY'
 import json, os, sys
@@ -733,8 +731,6 @@ cfg = {
       {"id": "budget-librechat-5h", "max_limit": b("B_LC_5H"), "reset_duration": "5h", "virtual_key_id": "vk-librechat"},
       {"id": "budget-librechat-1w", "max_limit": b("B_LC_1W"), "reset_duration": "1w", "virtual_key_id": "vk-librechat"},
       {"id": "budget-librechat-1M", "max_limit": b("B_LC_1M"), "reset_duration": "1M", "virtual_key_id": "vk-librechat"},
-      {"id": "budget-onyx-1d", "max_limit": b("B_ONYX_1D"), "reset_duration": "1d", "virtual_key_id": "vk-onyx"},
-      {"id": "budget-onyx-1M", "max_limit": b("B_ONYX_1M"), "reset_duration": "1M", "virtual_key_id": "vk-onyx"}
     ],
     "rate_limits": [],
     "routing_rules": [
@@ -748,9 +744,7 @@ cfg = {
     ],
     "virtual_keys": [
       vk("vk-librechat", "librechat", "KIRA (LibreChat) incl. document search, images, speech", "VK_LIBRECHAT",
-         [pc("anthropic", list(claude)), pc("openai", list(gpt))]),
-      vk("vk-onyx", "onyx", "Onyx (intranet search)", "VK_ONYX",
-         [pc("anthropic", ["claude-sonnet-5-5", "claude-haiku-5-5"]), pc("openai", ["gpt-6.1-sol", "gpt-6-luna"])])
+         [pc("anthropic", list(claude)), pc("openai", list(gpt))])
     ]
   },
   "config_store": {"enabled": True, "type": "postgres",
@@ -796,6 +790,16 @@ log_days=$(days_of "$(setup_get BIFROST_LOG_RETENTION)" 1 3650 || echo 90)
 GUARD_ON=false; is_true PRIVACY_GUARD && GUARD_ON=true
 GUARD_TEST_ON=false; is_true PRIVACY_GUARD && is_true GUARD_TEST && GUARD_TEST_ON=true
 DOCS_VK_ON=false; is_true DOCS_ENABLED && is_true DOCS_VISION && DOCS_VK_ON=true
+# Onyx: own virtual key vk-onyx with a budget per day and month – only with Onyx (asked when the key is created)
+ONYX_VK_ON=false; ONYX_B1D=""; ONYX_B1M=""
+if is_true ONYX_ENABLED; then
+  ONYX_VK_ON=true
+  if ! grep -q '"vk-onyx"' "$BIFROST_JSON"; then
+    ask_number ONYX_B1D "Onyx: budget per day"
+    ask_number ONYX_B1M "Onyx: budget per month"
+  fi
+fi
+ONYX_VK_ON=$ONYX_VK_ON ONYX_B1D=$ONYX_B1D ONYX_B1M=$ONYX_B1M \
 DOCS_VK_ON=$DOCS_VK_ON DOCS_B1D=$(setup_get DOCS_BUDGET_1D) DOCS_B1M=$(setup_get DOCS_BUDGET_1M) \
 DOCS_VISION_MODEL=$(setup_get DOCS_VISION_MODEL) DOCS_VISION_LOCAL_MODEL=$(setup_get DOCS_VISION_LOCAL_MODEL) \
 DOCS_VISION_LOCAL_ON=$DOCS_VISION_LOCAL_ON DOCS_VISION_URL=$(setup_get DOCS_VISION_URL) \
@@ -838,6 +842,21 @@ for vk in c.get("governance", {}).get("virtual_keys", []):
                 if m not in allowed:
                     allowed.append(m)
 E = os.environ
+# Onyx (ONYX_ENABLED): vk-onyx with budget; switched off: key and budgets are removed
+gov = c.setdefault("governance", {})
+if E["ONYX_VK_ON"] == "true":
+    if not any(v.get("id") == "vk-onyx" for v in gov.setdefault("virtual_keys", [])):
+        gov["virtual_keys"].append({
+            "id": "vk-onyx", "name": "onyx", "description": "Onyx (intranet search)", "value": "env.VK_ONYX",
+            "is_active": True, "calendar_aligned": True, "provider_configs": [
+                {"provider": "anthropic", "weight": 1, "key_ids": ["*"], "allowed_models": ["claude-sonnet-5-5", "claude-haiku-5-5"]},
+                {"provider": "openai", "weight": 1, "key_ids": ["*"], "allowed_models": ["gpt-6.1-sol", "gpt-6-luna"]}]})
+        gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != "vk-onyx"] + [
+            {"id": "budget-onyx-1d", "max_limit": float(E["ONYX_B1D"] or 2), "reset_duration": "1d", "virtual_key_id": "vk-onyx"},
+            {"id": "budget-onyx-1M", "max_limit": float(E["ONYX_B1M"] or 10), "reset_duration": "1M", "virtual_key_id": "vk-onyx"}]
+else:
+    gov["virtual_keys"] = [v for v in gov.get("virtual_keys", []) if v.get("id") != "vk-onyx"]
+    gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != "vk-onyx"]
 # document sync (stack docs, DOCS_VISION): vk-docs only for the image model, budget per day and month from setup.env.
 # Switched off: key and budgets are removed.
 gov = c.setdefault("governance", {})
