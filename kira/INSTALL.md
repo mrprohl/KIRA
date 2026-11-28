@@ -253,7 +253,7 @@ docker logs bifrost 2>&1 | grep 'privacy-guard mode=' | tail -5
 
 In KIRA: "Schreib eine Mahnung an Herrn Max Müller, IBAN DE89 3704 0044 0532 0130 00" – in mode `observe` the answer
 comes from Claude as usual and the log shows `decision=local`; in mode `enforce` the answer starts with "⚠️ Lokal
-beantwortet" (in test mode: "⚠️ Testbetrieb Datenschutzfilter … im Test antwortet <model>"). After one or two weeks: `scripts/privacy-report.sh`, then `GUARD_MODE=enforce` in `env/setup.env` and
+beantwortet" (also in test mode – there the answer comes from the test model). After one or two weeks: `scripts/privacy-report.sh`, then `GUARD_MODE=enforce` in `env/setup.env` and
 `setup.sh` again.
 
 **Checkpoint:** self-test section "Privacy guard" all OK, the test IBAN is recognised.

@@ -34,9 +34,11 @@ To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`G
 - The checks run through Bifrost itself with an own virtual key `vk-guard` (`VK_GUARD`, not checked by the guard) and a
   budget per day and month (`GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`). Timeout 20 s instead of 8 s.
 - No vLLM provider, no firewall exceptions in the LAN.
-- Every hit is marked as a test:
-  > ⚠️ Testbetrieb Datenschutzfilter – deine Anfrage enthielt Namen. Im Echtbetrieb würde ein lokales Modell antworten;
-  > im Test antwortet openai/gpt-6.1-terra (die Anfrage hat das Haus verlassen).
+- Users get the **same answers and notices as in live operation** ("⚠️ Lokal beantwortet – deine Anfrage enthielt
+  Namen. Sie hat das Haus nicht verlassen."), so the test looks exactly like the later operation. That sentence is not
+  true in the test – tell the testers. Only the Bifrost log and the self-test show the test mode
+  (`privacy-guard: active … TEST MODE`). With `GUARD_TEST_NOTICE=true` in `env/setup.env` the answers carry a test
+  notice instead: "⚠️ Testbetrieb Datenschutzfilter – … im Test antwortet <model> (die Anfrage hat das Haus verlassen)."
 - **Nothing stays in the house:** the checkers read every request, so all chat content goes to the chosen provider(s).
   The test mode shows how the guard decides (counts, wrong hits, refusals), it does not protect data. Test with
   invented example data, or only with the providers your data protection officer has approved.
@@ -128,6 +130,7 @@ with a hit to the local model – without notice.
 | `PRIVACY_GUARD` | `true` = on; `false` = KIRA as without the guard | asked |
 | `GUARD_TEST` | test mode with cloud models instead of vLLM (section "Test mode") | asked |
 | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_ANSWER_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
+| `GUARD_TEST_NOTICE` | `true` = test notice naming the answer model instead of the live notice | `false` |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `enforce` | `observe` |
 | `GUARD_SLACK` | weekly counts to Slack | asked |

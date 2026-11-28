@@ -570,3 +570,26 @@ func TestTestModeKeyRules(t *testing.T) {
 		t.Fatal("unknown level accepted")
 	}
 }
+
+func TestTestModeWithLiveTexts(t *testing.T) {
+	srv, _ := fakeBifrost(t)
+	raw, _ := json.Marshal(map[string]any{
+		"mode": ModeEnforce, "test_mode": true, "privacy_backend": "bifrost", "privacy_model": "anthropic/claude-haiku-5-5",
+		"safety_backend": "bifrost", "safety_model": "azure/guard-mini", "bifrost_url": srv.URL,
+		"answer_model": "openai/gpt-6.1-terra", "timeout_seconds": 2,
+	})
+	env := map[string]string{"VK_LIBRECHAT": vk, "VK_GUARD": "sk-bf-guard"}
+	cfg, err := ParseConfig(raw, func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := New(cfg, nil)
+	g.Logf = func(string, ...any) {}
+	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Schreib einen Brief an Frau Müller.")))
+	if res.Body == nil || decode(t, res.Body)["model"] != "openai/gpt-6.1-terra" {
+		t.Fatalf("expected rewrite to the test model: %+v", res)
+	}
+	if res.Notice == nil || !strings.HasPrefix(res.Notice.Text, "⚠️ Lokal beantwortet") || strings.Contains(res.Notice.Text, "Test") {
+		t.Fatalf("expected the live notice, got %+v", res.Notice)
+	}
+}

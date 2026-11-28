@@ -38,7 +38,7 @@ func Init(config any) error {
 	g = guard.New(cfg, nil)
 	fmt.Fprintf(os.Stderr, "privacy-guard: active, mode=%s, privacy=%s %s, safety=%s %s, local answers=%s%s\n",
 		cfg.Mode, cfg.PrivacyBackend, cfg.PrivacyModel, cfg.SafetyBackend, cfg.SafetyModel, cfg.AnswerModel,
-		map[bool]string{true: " (TEST MODE: external models instead of local ones)", false: ""}[cfg.TestLabel != ""])
+		map[bool]string{true: " (TEST MODE: external models instead of local ones)", false: ""}[cfg.TestMode || cfg.TestLabel != ""])
 	return nil
 }
 

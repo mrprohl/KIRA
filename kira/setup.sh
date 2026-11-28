@@ -669,6 +669,7 @@ DOCS_VISION_MODEL=$(setup_get DOCS_VISION_MODEL) DOCS_VISION_LOCAL_MODEL=$(setup
 GUARD_TEST_ON=$GUARD_TEST_ON GUARD_TEST_PRIVACY_MODEL=$(setup_get GUARD_TEST_PRIVACY_MODEL) \
 GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) GUARD_TEST_ANSWER_MODEL=$(setup_get GUARD_TEST_ANSWER_MODEL) \
 GUARD_TEST_B1D=$(setup_get GUARD_TEST_BUDGET_1D) GUARD_TEST_B1M=$(setup_get GUARD_TEST_BUDGET_1M) \
+GUARD_TEST_NOTICE=$(setup_get GUARD_TEST_NOTICE) \
 GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_get GUARD_PRIVACY_URL) \
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
 GUARD_EMBEDDING_URL=$(setup_get GUARD_EMBEDDING_URL) GUARD_TIMEOUT=$(setup_get GUARD_TIMEOUT) \
@@ -790,7 +791,10 @@ if E["GUARD_ON"] == "true" and E["GUARD_TEST_ON"] == "true":
         "privacy_backend": "bifrost", "privacy_model": E["GUARD_TEST_PRIVACY_MODEL"],
         "safety_backend": "bifrost", "safety_model": E["GUARD_TEST_SAFETY_MODEL"],
         "bifrost_url": "http://127.0.0.1:8080", "bifrost_key_env": "VK_GUARD",
-        "answer_model": E["GUARD_TEST_ANSWER_MODEL"], "test_label": E["GUARD_TEST_ANSWER_MODEL"]})})
+        # users see the same texts as in live operation ("⚠️ Lokal beantwortet …"); GUARD_TEST_NOTICE=true shows a
+        # test notice with the answer model instead
+        "answer_model": E["GUARD_TEST_ANSWER_MODEL"], "test_mode": True,
+        "test_label": E["GUARD_TEST_ANSWER_MODEL"] if E["GUARD_TEST_NOTICE"] == "true" else ""})})
 elif E["GUARD_ON"] == "true":
     def vkey(name, model, url):
         return {"name": name, "value": "env.VLLM_API_KEY", "weight": 1, "models": [model],

@@ -45,7 +45,8 @@ type Config struct {
 	SafetyBackend   string   `json:"safety_backend"`   // vllm (Qwen3Guard-Gen, default) or bifrost (any chat model, JSON answer)
 	BifrostURL      string   `json:"bifrost_url"`      // Bifrost itself for backend bifrost (default http://127.0.0.1:8080)
 	BifrostKeyEnv   string   `json:"bifrost_key_env"`  // environment variable with the virtual key of the checks (default VK_GUARD)
-	TestLabel       string   `json:"test_label"`       // set = test mode: the "local" answers come from this (external) model; shown in the notice
+	TestMode        bool     `json:"test_mode"`        // test mode: checks/answers by external models (only logged; users see the live texts)
+	TestLabel       string   `json:"test_label"`       // optional: show a test notice naming this answer model instead of the live text
 
 	apiKey      string
 	bifrostKey  string
