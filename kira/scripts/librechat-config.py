@@ -361,13 +361,11 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
                          + (" (web search still sends search terms to the internet)"
                             if is_yes(a.get("WEB_SEARCH"), "WEB_SEARCH", where) else ""))
         uses_docs = want_docs and docs is not None
-        if want_docs and docs is None:
-            notes.append(f"{where}: DOCS=true without effect – document search is off (DOCS_ENABLED) or "
-                         "DOCS_SEARCH_KEY is missing")
+        # document search off: DOCS/TEMPLATES are simply unused (main() notes it once if it is on but not ready)
         uses_templates = want_templates and docs is not None and with_code
-        if want_templates and not uses_templates:
-            notes.append(f"{where}: TEMPLATES=true without effect – needs the document search (DOCS_ENABLED) and "
-                         "code execution (CODE=true, CODE_INTERPRETER=true)")
+        if want_templates and docs is not None and not with_code:
+            notes.append(f"{where}: TEMPLATES=true without effect – needs code execution (CODE=true, "
+                         "CODE_INTERPRETER=true)")
         if uses_docs:
             prompt = (prompt + "\n\n" if prompt else "") + DOCS_PROMPT
         if uses_templates:

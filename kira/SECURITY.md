@@ -10,8 +10,8 @@ section "Own agents".
 
 ## Result
 
-No critical finding. Hardenings applied during the reviews are listed under "Changes"; some small residual risks are
-accepted and listed below.
+No critical finding. The controls are listed by area below; some small residual risks are accepted and listed under
+"Accepted residual risks".
 
 ## Threat model
 
@@ -76,9 +76,11 @@ accepted and listed below.
 ### Networks and egress
 
 - Databases and caches have no internet and sit only in the internal network of their own stack.
-- Shared internal networks with one purpose each (`kira-llm`, `kira-search`, `kira-onyx`, `kira-code`, `kira-proxy`).
+- Shared internal networks with one purpose each (`kira-llm`, `kira-search`, `kira-onyx`, `kira-code`, `kira-docs`,
+  `kira-docs-onyx`, `kira-docsweb`, `kira-proxy`).
 - LAN block (`kira-egress-firewall`): containers with internet cannot reach the LAN or the host. Exceptions:
-  DNS servers of the host (port 53), Keycloak on port 443 – **only for LibreChat and Onyx**.
+  DNS servers of the host (port 53), Keycloak on port 443 – **only for LibreChat, Onyx and the documents' login
+  service** – and the NAS on port 445 **only for the document sync** (which gets nothing else).
 - No container network reaches services of the host (SSH, Portainer …): the LAN block drops new connections to the
   host from the egress networks **and** from all internal networks (`172.30.0.0/16` – Docker keeps internal networks
   away from LAN and internet, but not from the host's own addresses).
@@ -144,7 +146,12 @@ Tested with real traffic (network namespaces, iptables as on the server):
   `nosniff` and images with `CSP: sandbox`. Tested: forged headers without a session end at the login.
 - Networks: `docs-sync` reaches only the NAS ip:445 (chain `KIRA-EGRESS-DOCS`, no internet, no DNS), `docs-login`
   only Keycloak (like LibreChat), `docs-search` and `docs-download` have no external access; `docs-download` reads the
-  copy read-only. Containers `read_only`, `no-new-privileges`, `cap_drop: ALL`, memory and process limits, uid 10001.
+  copy read-only. LibreChat reaches only `docs-search` (`kira-docs`), not the Onyx API (`kira-docs-onyx`). Containers
+  `read_only`, `no-new-privileges`, `cap_drop: ALL`, memory and process limits, uid 10001; PDF pages are rendered with
+  a size cap.
+- Template skills: `docs-sync` owns `/opt/docs/skills`; `setup.sh` (root) does not follow links placed there, LibreChat
+  mounts the parent folder read-only, so links resolve inside the container; file names and skill text are generated
+  within LibreChat's limits (an invalid skill would stop LibreChat from starting).
 - The NAS account only reads; secrets in `/opt/docs/env/` (600). Download log (e-mail, file) and the login log of
   `docs-login` only if switched on, with daily deletion after the configured days (Docker log rotation for the login log).
 - The Onyx key of `docs-sync` has the role Admin (the ingestion API needs it) – it stays in the container that parses
@@ -167,37 +174,13 @@ Tested with real traffic (network namespaces, iptables as on the server):
 ### Keycloak service account (builder sync)
 
 - Only reads users and groups (`realm-management`: `view-users`, `query-groups`); the admin API is reached from the
-  host, not from a container. Errors go to Slack once, plus a recovery message.
+  host, not from a container; its secret and the token go to curl on stdin; the state file (Keycloak user IDs) is 600.
+  Errors go to Slack once, plus a recovery message.
 
 ### Scripts
 
 - `shellcheck` and `pyflakes` without findings; all values passed into JavaScript inside the containers are
   base64 or JSON encoded (no injection); temporary files with restrictive `umask`.
-
-## Changes during this review
-
-1. **Bifrost CORS:** the KIRA domain was removed from `allowed_origins` (LibreChat calls Bifrost server-side and needs
-   no CORS).
-2. **Keycloak exception of the LAN block** only for LibreChat and Onyx – before, every container with internet
-   (including the web scraper) could reach Keycloak in the LAN.
-3. **LibreChat without internet** whenever Keycloak is in the LAN (also with a private DNS answer); the self-test checks
-   it with a plain TCP connection.
-4. **Web search:** RabbitMQ without the management interface (`RABBITMQ_TAG=3-alpine`), process limits for all
-   web search containers.
-5. **Builder sync:** state file 600.
-6. **Code interpreter (27.11.2026):** runs locally instead of on an own server – no published ports, internal network
-   only, remote bridge off, sources pinned to the release commit, hardening of its services, file expiry in its storage,
-   code permission only for groups with a code agent.
-7. **Host services:** the LAN block now also drops new connections from the internal networks to the host.
-8. **Office download links removed:** documents come from the code interpreter and stay in LibreChat – no files
-   reachable by link without login.
-9. **Documents per agent (27.11.2026):** new stack `docs` with the separation above; the Onyx MCP server with access to
-   the whole index is switched off while it is active.
-10. **Review of the documents stack (27.11.2026):** LibreChat no longer shares a network with the Onyx API (own network
-    `kira-docs-onyx` for docs-sync/docs-search ↔ Onyx); `setup.sh` no longer follows links in the template folder
-    (chown/chmod as root), LibreChat mounts its parent folder; PDF pages are rendered with a size cap; skill text kept
-    well below LibreChat's start limit; login log of the downloads only together with the download log; a restored sync
-    state fetches missing copies again.
 
 ## Accepted residual risks
 

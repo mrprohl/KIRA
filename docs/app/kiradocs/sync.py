@@ -1,4 +1,4 @@
-"""docs-sync – every DOCS_INTERVAL seconds: agent folders on the NAS (SMB 2/3, read only) → copy on the KIRA server,
+"""docs-sync – every INTERVAL seconds (default 900): agent folders on the NAS (SMB 2/3, read only) → copy on the KIRA server,
 text (direct, OCR, image model) → Onyx (one connector + document set per agent); templates (_vorlagen) are only copied.
 
   python -m kiradocs.sync              run forever

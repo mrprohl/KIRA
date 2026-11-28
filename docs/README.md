@@ -54,7 +54,7 @@ The image `kira/docs:<hash>` (Python, Tesseract OCR) is built by `setup.sh` from
 Start: `DOCS=true` for Textwerkstatt (`writing`, also `TEMPLATES=true`) and Intranet (`intranet`), all
 `CONFIDENTIAL=false`. After a change: `bash /opt/kira/setup.sh`.
 
-With the document search switched on, `INTRANET=true` (Onyx MCP server) is no longer used: it would search the whole of
+With the document search switched on, `INTRANET=true` (Onyx MCP server) is not used: it would search the whole of
 Onyx – including every other agent's folder. The agent "Intranet" searches its own folder `intranet` instead.
 
 ## Reading the files

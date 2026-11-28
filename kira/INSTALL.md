@@ -90,12 +90,6 @@ umask 077; scp root@<KEYCLOAK-IP>:/opt/keycloak/env/kira-client-kira.env /opt/ki
 ls /opt                                                 # caddy bifrost kira websearch onyx codeinterpreter docs vllm
 ```
 
-**Moving from the old server:** run `/opt/kira/scripts/backup.sh` there and copy the backup folder
-(`/var/backups/kira/<date>/`) over. On the new server extract `opt-stacks.tgz` to `/opt` **before** the package
-(`tar xzf opt-stacks.tgz -C /opt` – keeps all secrets and answers), then the package over it as above. `setup.sh` then
-only asks the new questions; afterwards restore the databases and uploads (README, section "Operations" → Restore).
-The certificates are requested again (on the same server they live in the volume `caddy_data` and survive a reinstall).
-
 **Checkpoint:** `ls -l /opt/kira/setup.sh` shows `-rwxr-xr-x`.
 
 ---
