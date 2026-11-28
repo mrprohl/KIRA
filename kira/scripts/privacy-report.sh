@@ -43,8 +43,7 @@ out = []
 if any(m.startswith("observe") for m in mode):
     out.append("Modus: beobachten – es wurde nichts umgeleitet, nur gezählt, was passiert wäre.")
 if any(m.endswith("-test") for m in mode):
-    out.append("Testbetrieb: das Modell des Agenten hat immer geantwortet, die Nutzer bekamen nur einen Hinweis – "
-               "die Zahlen zeigen, was im Echtbetrieb passiert wäre.")
+    out.append("Testbetrieb: \"lokal beantwortet\" hat das Modell des Agenten statt eines lokalen Modells.")
 for d in ("external", "local", "refuse"):
     detail = ", ".join(f"{c} {n}" for c, n in cats[d].most_common())
     out.append(f"{names[d]}: {dec[d]}" + (f" ({detail})" if detail else ""))

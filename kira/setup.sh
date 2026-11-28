@@ -308,7 +308,7 @@ fi
 
 ensure_yesno PRIVACY_GUARD "Privacy guard: check every request with own LLMs (vLLM) – personal or secret data is answered locally, harmful requests are refused? (kira/PRIVACY-GUARD.md)"
 if is_true PRIVACY_GUARD; then
-  ensure_yesno GUARD_TEST "Test mode without own GPU servers: the checks by cloud models via Bifrost (Claude, OpenAI or Azure OpenAI), the agent model always answers and the user gets a notice about the finding – the requests still leave the house, for testing only?"
+  ensure_yesno GUARD_TEST "Test mode without own GPU servers: the checks by cloud models via Bifrost (Claude, OpenAI or Azure OpenAI), answers like live operation, only the agent model stands in for the local model – the requests still leave the house, for testing only?"
 fi
 if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
   info "Privacy guard in test mode: models as Bifrost IDs – anthropic/<model>, openai/<model> or azure/<deployment name>."
@@ -337,7 +337,7 @@ elif is_true PRIVACY_GUARD; then
   ensure_text GUARD_ANSWER_URL "vLLM address of the local answer model (e.g. http://10.0.0.53:8104)" "$VLLM_URL_RE" "Form http://host:port."
 fi
 if is_true PRIVACY_GUARD; then
-  is_true GUARD_TEST && info "Test mode: only with enforce do the users see the notices about findings (observe only counts)."
+  is_true GUARD_TEST && info "Test mode: only with enforce do the users see refusals and notices like in live operation (observe only counts)."
   ensure_optional GUARD_MODE "Mode: observe (only decide and count – start with this) or enforce (empty = observe)" '^(observe|enforce)$' "observe or enforce."
   ensure_yesno GUARD_SLACK "Privacy guard: weekly counts (no content) to Slack?"
 fi

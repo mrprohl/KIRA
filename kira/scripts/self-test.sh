@@ -198,7 +198,7 @@ JS
     if docker logs bifrost 2>&1 | grep -q "privacy-guard: active, mode=$mode"; then ok "plugin loaded (mode $mode)"
     else bad "plugin not loaded or old mode"; hint "docker logs bifrost 2>&1 | grep -i -E 'plugin|privacy-guard' – image BIFROST_IMAGE in /opt/bifrost/env/versions.env, then docker restart bifrost"; fi
     if [ "$(setup_get GUARD_TEST)" = "true" ]; then
-      printf '  [info] TEST MODE: checks by %s / %s via Bifrost (vk-guard), the agent model answers with a notice\n' \
+      printf '  [info] TEST MODE: checks by %s / %s via Bifrost (vk-guard), answers like live operation, the agent model instead of the local one\n' \
         "$(setup_get GUARD_TEST_PRIVACY_MODEL)" "$(setup_get GUARD_TEST_SAFETY_MODEL)"
       if docker logs bifrost 2>&1 | grep -q "privacy-guard: active.*TEST MODE"; then ok "plugin in test mode"
       else bad "plugin not in test mode"; hint "docker restart bifrost; docker logs bifrost 2>&1 | grep privacy-guard"; fi

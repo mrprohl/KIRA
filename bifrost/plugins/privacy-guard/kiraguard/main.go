@@ -38,7 +38,7 @@ func Init(config any) error {
 	g = guard.New(cfg, nil)
 	answers := "local answers=" + cfg.AnswerModel
 	if cfg.TestMode {
-		answers = "TEST MODE: checks only, the agent model answers, users get a notice"
+		answers = "TEST MODE: answers like live operation, the agent model instead of the local one"
 	}
 	fmt.Fprintf(os.Stderr, "privacy-guard: active, mode=%s, privacy=%s %s, safety=%s %s, %s\n",
 		cfg.Mode, cfg.PrivacyBackend, cfg.PrivacyModel, cfg.SafetyBackend, cfg.SafetyModel, answers)

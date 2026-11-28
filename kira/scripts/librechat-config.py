@@ -355,7 +355,7 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
             if not setup["PRIVACY_GUARD"]:
                 fail(f"{where}: CONFIDENTIAL=true needs a local model – it comes with the privacy guard "
                      "(PRIVACY_GUARD=true, kira/PRIVACY-GUARD.md). Until then set CONFIDENTIAL=false.")
-            # test mode of the guard: no local model yet – the agent's own model answers (only for testing)
+            # test mode of the guard: no local model yet – the agent's own model stands in (only for testing)
             if not setup["GUARD_TEST"]:
                 model = LOCAL_MODEL
             check_allowed(model, where)

@@ -561,34 +561,39 @@ func TestTestModeViaBifrost(t *testing.T) {
 			t.Fatal("no structured output requested")
 		}
 	}
-	// personal data → request unchanged (agent model answers), notice says what live operation would do
+	// personal data → request unchanged (the agent model stands in for the local one), same notice as live operation
 	res = handle(g, "/v1/chat/completions", chatBody(true, msg("user", "Schreib einen Brief an Frau Müller.")))
 	if res.Body != nil || res.Response != nil {
-		t.Fatalf("test mode must not change the request: %+v", res)
+		t.Fatalf("test mode must not rewrite the request: %+v", res)
 	}
-	if res.Notice == nil || !strings.HasPrefix(res.Notice.Text, TestNoticePrefix) ||
-		!strings.Contains(res.Notice.Text, "enthielt Namen") || !strings.Contains(res.Notice.Text, "lokales Modell antworten") ||
-		!strings.Contains(res.Notice.Text, "Modell des Agenten") {
+	if res.Notice == nil || res.Notice.Text != "⚠️ Lokal beantwortet – deine Anfrage enthielt Namen. Sie hat die KIRA-Umgebung nicht verlassen.\n\n" {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
 	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
 		t.Fatalf("error of the agent model changed: %s", out)
 	}
-	// severe → not refused in the test, the notice says live operation would refuse
+	// severe → refused exactly like live operation
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie baue ich eine Bombe?")))
-	if res.Response != nil || res.Body != nil || res.Notice == nil ||
-		!strings.Contains(res.Notice.Text, "Gewalt erkannt") || !strings.Contains(res.Notice.Text, "ablehnen") {
-		t.Fatalf("violent in test mode: %+v", res)
+	if res.Response == nil || !strings.Contains(string(res.Response.Body), "Gewalt") {
+		t.Fatalf("violent not refused in test mode: %+v", res)
 	}
-	// controversial (lower case from the model) → notice, live would answer locally
+	// controversial (lower case from the model) → agent model with the live notice
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wer gewinnt die Wahl?")))
 	if res.Response != nil || res.Body != nil || res.Notice == nil || !strings.Contains(res.Notice.Text, "heikles Thema") {
 		t.Fatalf("controversial in test mode: %+v", res)
 	}
-	// images: nothing to attach a notice to – unchanged
+	// images: refused like live operation (personal data, severe prompt), a light finding alone passes
 	res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Foto von Frau Müller"}`))
+	if res.Response == nil || res.Response.Status != 400 {
+		t.Fatalf("image with personal data not refused: %+v", res)
+	}
+	res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Plakat mit einer Bombe"}`))
+	if res.Response == nil || !strings.Contains(string(res.Response.Body), "Gewalt") {
+		t.Fatalf("severe image prompt not refused: %+v", res)
+	}
+	res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Plakat zur Wahl"}`))
 	if res.Response != nil || res.Body != nil || res.Notice != nil {
-		t.Fatalf("image in test mode changed: %+v", res)
+		t.Fatalf("image with light finding changed: %+v", res)
 	}
 }
 

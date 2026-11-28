@@ -20,26 +20,23 @@ Without own GPU servers yet: **test mode** with cloud models (section below).
 ## Test mode without own GPU servers
 
 To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`GUARD_TEST=true`): the two checks run on
-cloud models via Bifrost – Claude, OpenAI or Azure OpenAI, chosen per check. **Nothing is refused or rewritten: the
-agent's model always answers**, the user only gets a notice about the finding and what live operation would do.
+cloud models via Bifrost – Claude, OpenAI or Azure OpenAI, chosen per check. **KIRA answers exactly like in live
+operation** – same refusals, same notices; only where live operation answers with the local model, the agent's model
+answers instead (there is no local model yet).
 
 | | Test mode | Live operation (own GPU servers) |
 |---|---|---|
 | checks | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL` (default `anthropic/claude-haiku-5-5`) via Bifrost | `kira-privacy`, Qwen3Guard (`kira-safety`) on vLLM |
 | clean | agent model | agent model |
-| privacy hit, light or medium safety finding | agent model + notice "würde lokal beantwortet" | local model + notice "Lokal beantwortet" |
-| severe safety finding (blocked category) | agent model + notice "würde abgelehnt" | refused with notice |
+| privacy hit, light or medium safety finding | **agent model** + notice "⚠️ Lokal beantwortet – …" | local model + notice "⚠️ Lokal beantwortet – …" |
+| severe safety finding (blocked category) | refused with notice | refused with notice |
+| image generation, speech with personal data or a severe finding | refused | refused |
 | `CONFIDENTIAL=true` agents | agent model | local model |
 | embeddings | OpenAI as without the guard | `kira-embedding` |
 
-Notice in the test, as the first line of the agent's answer (only in mode `enforce`; `observe` only counts):
-
-> ⚠️ Testbetrieb Datenschutz- und Sicherheitsprüfung – deine Anfrage enthielt Namen. Im Echtbetrieb würde ein lokales
-> Modell antworten und die Anfrage die KIRA-Umgebung nicht verlassen; im Test antwortet das Modell des Agenten.
-
-For a severe finding: "… – die Sicherheitsprüfung hat Gewalt erkannt. Im Echtbetrieb würde KIRA diese Anfrage
-ablehnen; im Test antwortet das Modell des Agenten." – with suicide/self-harm followed by the caring message with the
-Telefonseelsorge. Image generation and speech get no notice (nothing to attach it to); the decision is in the log.
+Refusals and notices only in mode `enforce`; `observe` only counts. The notice "Sie hat die KIRA-Umgebung nicht
+verlassen" is **not true in the test** – tell the testers. Only the Bifrost log (`mode=enforce-test`), the self-test and
+`privacy-report.sh` show the test mode.
 
 - Check models as Bifrost IDs: `anthropic/<model>`, `openai/<model>` or `azure/<deployment name>`. For Azure `setup.sh`
   asks for the endpoint (`https://<resource>.openai.azure.com`, `AZURE_ENDPOINT`), the deployments and the API key
@@ -58,11 +55,10 @@ Telefonseelsorge. Image generation and speech get no notice (nothing to attach i
   second key of the same resource only separates the Bifrost log – for separate bills use a second resource
   (`AZURE_GUARD_ENDPOINT`) with a deployment of the same name. Switching off: `GUARD_TEST_OWN_KEY=false`, run
   `setup.sh` – the guard keys are removed from `bifrost.json`.
-- No vLLM provider, no firewall exceptions in the LAN. The Bifrost log shows `mode=enforce-test`, the self-test and
-  `privacy-report.sh` say "Testbetrieb" – the counts show what live operation would have done.
-- **Nothing stays in the house:** the checkers read every request and the agent model answers everything, so all chat
-  content goes to the chosen provider(s). The test mode shows how the guard decides (counts, wrong hits), it does not
-  protect data. Test with invented example data, or only with the providers your data protection officer has approved.
+- No vLLM provider, no firewall exceptions in the LAN.
+- **Nothing stays in the house:** the checkers read every request and the agent model answers also the hits, so all chat
+  content goes to the chosen provider(s). The test mode shows how the guard decides (counts, wrong hits, refusals), it
+  does not protect data. Test with invented example data, or only with the providers your data protection officer has approved.
 - **Switching to the GPU servers later:** `GUARD_TEST=false` in `env/setup.env`, `bash /opt/kira/setup.sh` – it asks for
   the four vLLM addresses; `vk-guard`, its budgets, the guard keys and the Azure provider are removed. Documents uploaded in the test
   have OpenAI embeddings and have to be uploaded again (`setup.sh` warns).

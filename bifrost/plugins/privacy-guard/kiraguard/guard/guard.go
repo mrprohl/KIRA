@@ -323,12 +323,13 @@ func isPII(c string) bool {
 
 // act turns a verdict into the action (enforce mode only).
 func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser bool) Result {
-	if g.cfg.TestMode {
-		// test mode: the request goes unchanged to the agent model; the user only learns what live operation would do
-		if v.Decision == DecisionExternal || isTitle || !lastIsUser || endpoint == EndpointImage || endpoint == EndpointSpeech {
+	if g.cfg.TestMode && v.Decision == DecisionLocal {
+		// test mode: answers exactly like live operation – refusals and notices are the same; only where live operation
+		// answers locally, the agent model answers instead (there is no local model yet)
+		if isTitle || !lastIsUser {
 			return Result{}
 		}
-		return Result{Notice: &Notice{Text: testNoticeText(v), keepErrors: true}}
+		return Result{Notice: &Notice{Text: noticeText(v), keepErrors: true}}
 	}
 	switch v.Decision {
 	case DecisionRefuse:
@@ -525,9 +526,6 @@ func labelList(cats []string) string {
 	return strings.Join(out, ", ")
 }
 
-// TestNoticePrefix starts the notice in test mode (the agent model answers); the document sync looks for it.
-const TestNoticePrefix = "⚠️ Testbetrieb Datenschutz- und Sicherheitsprüfung"
-
 // finding describes what the checks found, e.g. "deine Anfrage enthielt Namen und berührt ein heikles Thema (…)".
 func finding(v Verdict) string {
 	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
@@ -556,24 +554,6 @@ func noticeText(v Verdict) string {
 		return "⚠️ Lokal beantwortet – die Datenschutz- und Sicherheitsprüfung war nicht möglich, deshalb hat deine Anfrage die KIRA-Umgebung nicht verlassen.\n\n"
 	}
 	return "⚠️ Lokal beantwortet – " + finding(v) + ". Sie hat die KIRA-Umgebung nicht verlassen.\n\n"
-}
-
-// testNoticeText: first line of the agent model's reply in test mode – what was found and what live operation would do.
-func testNoticeText(v Verdict) string {
-	if v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 && !isPrivacyCategory(v.Categories[0]) {
-		t := fmt.Sprintf("%s – die Sicherheitsprüfung hat %s erkannt. Im Echtbetrieb würde KIRA diese Anfrage ablehnen; "+
-			"im Test antwortet das Modell des Agenten.\n\n", TestNoticePrefix, labelList(v.Categories))
-		if v.SelfHarm {
-			t += selfHarmText + "\n\n"
-		}
-		return t
-	}
-	live := "würde ein lokales Modell antworten und die Anfrage die KIRA-Umgebung nicht verlassen"
-	if v.Decision == DecisionRefuse {
-		live = "würde KIRA die Anfrage nicht senden"
-	}
-	return fmt.Sprintf("%s – %s. Im Echtbetrieb %s; im Test antwortet das Modell des Agenten.\n\n",
-		TestNoticePrefix, finding(v), live)
 }
 
 func refusalText(endpoint string, v Verdict) string {
