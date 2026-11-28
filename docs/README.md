@@ -201,6 +201,7 @@ bash /opt/kira/scripts/self-test.sh                        # section "Documents"
 | agent answers "Die Dokumentensuche ist gerade nicht erreichbar" | `docker logs docs-search`, Onyx running, `ONYX_SEARCH_KEY` |
 | "Für diese Dokumente fehlt die Berechtigung" | the user's group does not see this agent (`agents/groups.env`) |
 | download ends at the Keycloak error page | redirect URI of `kira-docs`, client secret, `email_verified` |
+| download: "502 Bad Gateway" from an upstream nginx right after the login (`/dokumente/oauth2/callback`) | the login sets large session cookies – nginx log "upstream sent too big header"; in the server block of the KIRA domain `proxy_buffer_size 32k; proxy_buffers 8 32k; proxy_busy_buffers_size 64k;` |
 | download 404 although logged in | group mapping (`groups`/`roles` mapper), document still in the index (`docker exec docs-sync cat /data/mirror/<agent>.index.json`) |
 | LibreChat does not start after a template change | `docker logs librechat 2>&1 \| grep -i skill`; set `TEMPLATES=false`, `setup.sh`, report the file |
 
