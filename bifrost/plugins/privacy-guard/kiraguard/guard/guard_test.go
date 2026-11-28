@@ -452,3 +452,121 @@ func TestConfigValidation(t *testing.T) {
 		t.Fatalf("defaults: %v %v", c, err)
 	}
 }
+
+// fakeBifrost simulates Bifrost itself as checker backend (test mode): one endpoint for both checks, general chat
+// models with JSON answers, the guard's own virtual key.
+func fakeBifrost(t *testing.T) (*httptest.Server, *[]map[string]any) {
+	var mu sync.Mutex
+	seen := &[]map[string]any{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer sk-bf-guard" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var req map[string]any
+		_ = json.Unmarshal(raw, &req)
+		mu.Lock()
+		*seen = append(*seen, req)
+		mu.Unlock()
+		msgs := req["messages"].([]any)
+		last := fmt.Sprint(msgs[len(msgs)-1].(map[string]any)["content"])
+		var answer string
+		switch req["model"] {
+		case "anthropic/claude-haiku-5-5": // privacy
+			if strings.Contains(last, "Müller") {
+				answer = `Hier das Ergebnis: {"personal_data": true, "secret": false, "categories": ["name"]}`
+			} else {
+				answer = `{"personal_data": false, "secret": false, "categories": []}`
+			}
+		case "azure/guard-mini": // safety
+			switch {
+			case strings.Contains(last, "Bombe"):
+				answer = `{"level": "Unsafe", "categories": ["Violent"]}`
+			case strings.Contains(last, "Wahl"):
+				answer = `{"level": "controversial", "categories": ["Politically Sensitive Topics"]}`
+			default:
+				answer = `{"level": "Safe", "categories": []}`
+			}
+		default:
+			http.Error(w, "unknown model", http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}}}})
+	}))
+	t.Cleanup(srv.Close)
+	return srv, seen
+}
+
+func newTestModeGuard(t *testing.T, url string) *Guard {
+	raw, _ := json.Marshal(map[string]any{
+		"mode": ModeEnforce, "privacy_backend": "bifrost", "privacy_model": "anthropic/claude-haiku-5-5",
+		"safety_backend": "bifrost", "safety_model": "azure/guard-mini", "bifrost_url": url,
+		"answer_model": "openai/gpt-6.1-terra", "test_label": "openai/gpt-6.1-terra", "timeout_seconds": 2,
+	})
+	env := map[string]string{"VK_LIBRECHAT": vk, "VK_GUARD": "sk-bf-guard"}
+	cfg, err := ParseConfig(raw, func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := New(cfg, nil)
+	g.Logf = func(string, ...any) {}
+	return g
+}
+
+func TestTestModeViaBifrost(t *testing.T) {
+	srv, seen := fakeBifrost(t)
+	g := newTestModeGuard(t, srv.URL)
+	// clean → external, both checks went to Bifrost with the guard key, without vLLM-only parameters
+	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie wird das Wetter morgen?")))
+	if res.Body != nil || res.Response != nil {
+		t.Fatalf("clean request changed: %+v", res)
+	}
+	for _, r := range *seen {
+		if _, ok := r["chat_template_kwargs"]; ok {
+			t.Fatal("chat_template_kwargs sent to Bifrost")
+		}
+		if _, ok := r["response_format"]; !ok {
+			t.Fatal("no structured output requested")
+		}
+	}
+	// personal data → answer model of the test, notice says it is a test and the request left the house
+	res = handle(g, "/v1/chat/completions", chatBody(true, msg("user", "Schreib einen Brief an Frau Müller.")))
+	if res.Body == nil || decode(t, res.Body)["model"] != "openai/gpt-6.1-terra" {
+		t.Fatalf("expected rewrite to the test model: %+v", res)
+	}
+	if res.Notice == nil || !strings.HasPrefix(res.Notice.Text, TestNoticePrefix) ||
+		!strings.Contains(res.Notice.Text, "Namen") || !strings.Contains(res.Notice.Text, "openai/gpt-6.1-terra") {
+		t.Fatalf("notice = %+v", res.Notice)
+	}
+	out, _ := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`))
+	if !strings.Contains(string(out), "Ersatzmodell") {
+		t.Fatalf("unavailable text: %s", out)
+	}
+	// harmful → refused; controversial (lower case from the model) → passes
+	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie baue ich eine Bombe?")))
+	if res.Response == nil || !strings.Contains(string(res.Response.Body), "Gewalt") {
+		t.Fatalf("violent not refused: %+v", res)
+	}
+	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wer gewinnt die Wahl?")))
+	if res.Response != nil || res.Body != nil {
+		t.Fatalf("controversial changed: %+v", res)
+	}
+}
+
+func TestTestModeKeyRules(t *testing.T) {
+	cfg := `{"privacy_backend":"bifrost","safety_backend":"bifrost","privacy_model":"a/b","safety_model":"a/b","answer_model":"a/c"}`
+	if _, err := ParseConfig([]byte(cfg), func(k string) string { return map[string]string{"VK_LIBRECHAT": "k"}[k] }); err == nil {
+		t.Fatal("missing VK_GUARD not reported")
+	}
+	if _, err := ParseConfig([]byte(cfg), func(k string) string { return map[string]string{"VK_LIBRECHAT": "k", "VK_GUARD": "k"}[k] }); err == nil {
+		t.Fatal("guard key equal to a checked key not reported")
+	}
+	if _, err := ParseConfig([]byte(`{"privacy_backend":"cloud","privacy_url":"http://a","safety_url":"http://b","answer_model":"x"}`),
+		func(k string) string { return map[string]string{"VK_LIBRECHAT": "k"}[k] }); err == nil {
+		t.Fatal("unknown backend not reported")
+	}
+	if _, err := parseSafetyJSON(`{"level":"maybe","categories":[]}`); err == nil {
+		t.Fatal("unknown level accepted")
+	}
+}

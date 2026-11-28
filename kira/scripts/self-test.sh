@@ -197,7 +197,14 @@ JS
     mode=$(setup_get GUARD_MODE); mode=${mode:-observe}
     if docker logs bifrost 2>&1 | grep -q "privacy-guard: active, mode=$mode"; then ok "plugin loaded (mode $mode)"
     else bad "plugin not loaded or old mode"; hint "docker logs bifrost 2>&1 | grep -i -E 'plugin|privacy-guard' – image BIFROST_IMAGE in /opt/bifrost/env/versions.env, then docker restart bifrost"; fi
+    if [ "$(setup_get GUARD_TEST)" = "true" ]; then
+      printf '  [info] TEST MODE: checks by %s / %s, answers by %s – via Bifrost (vk-guard), not local\n' \
+        "$(setup_get GUARD_TEST_PRIVACY_MODEL)" "$(setup_get GUARD_TEST_SAFETY_MODEL)" "$(setup_get GUARD_TEST_ANSWER_MODEL)"
+      if docker logs bifrost 2>&1 | grep -q "privacy-guard: active.*TEST MODE"; then ok "plugin in test mode"
+      else bad "plugin not in test mode"; hint "docker restart bifrost; docker logs bifrost 2>&1 | grep privacy-guard"; fi
+    fi
     for pair in GUARD_PRIVACY_URL:kira-privacy GUARD_SAFETY_URL:kira-safety GUARD_EMBEDDING_URL:kira-embedding GUARD_ANSWER_URL:kira-answer; do
+      [ "$(setup_get GUARD_TEST)" = "true" ] && break
       url=$(setup_get "${pair%%:*}"); model=${pair##*:}; url=${url%/}
       # from inside Bifrost (same network and firewall as in operation); the key is in its environment
       res=$(docker exec bifrost sh -c 'wget -q -T 10 -O - --header "Authorization: Bearer $VLLM_API_KEY" "$0/v1/models"' "$url" 2>&1)
@@ -205,7 +212,7 @@ JS
       else bad "Bifrost -> vLLM $model ($url): ${res:0:150}"
         hint "vLLM on that server running with --served-model-name $model and the same --api-key? Firewall: BIFROST_LAN_DST in config/egress.env"; fi
     done
-    check_http "LibreChat -> Bifrost -> local embeddings (kira-embedding)" '^200 ' \
+    [ "$(setup_get GUARD_TEST)" = "true" ] || check_http "LibreChat -> Bifrost -> local embeddings (kira-embedding)" '^200 ' \
       "docker logs --tail 50 bifrost; vLLM of kira-embedding started with --task embed?" \
       POST http://bifrost:8080/v1/embeddings "$VK" '{"model":"vllm/kira-embedding","input":"Selbsttest"}'
     if [ "${1:-}" = "--request" ]; then

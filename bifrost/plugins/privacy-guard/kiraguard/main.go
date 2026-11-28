@@ -1,5 +1,6 @@
 // privacy-guard – Bifrost plugin of KIRA (Go plugin, .so). Checks every LibreChat request before it leaves the house:
 // personal/secret data → local answer model (vLLM), harmful requests → refused, clean → external as requested.
+// Test mode (no own GPU servers yet): checks and "local" answers via models in Bifrost (Claude, OpenAI, Azure OpenAI).
 // Logic: package guard (tested without Bifrost). This file only connects it to Bifrost's HTTP transport hooks.
 // Built together with Bifrost (same version, same Go, same dependencies) by Dockerfile – see kira/PRIVACY-GUARD.md.
 package main
@@ -35,8 +36,9 @@ func Init(config any) error {
 		return err
 	}
 	g = guard.New(cfg, nil)
-	fmt.Fprintf(os.Stderr, "privacy-guard: active, mode=%s, privacy=%s, safety=%s, local answers=%s\n",
-		cfg.Mode, cfg.PrivacyURL, cfg.SafetyURL, cfg.AnswerModel)
+	fmt.Fprintf(os.Stderr, "privacy-guard: active, mode=%s, privacy=%s %s, safety=%s %s, local answers=%s%s\n",
+		cfg.Mode, cfg.PrivacyBackend, cfg.PrivacyModel, cfg.SafetyBackend, cfg.SafetyModel, cfg.AnswerModel,
+		map[bool]string{true: " (TEST MODE: external models instead of local ones)", false: ""}[cfg.TestLabel != ""])
 	return nil
 }
 

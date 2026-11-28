@@ -12,8 +12,37 @@ exactly as without it** (official Bifrost image, no vLLM, embeddings at OpenAI).
 
 ![Privacy guard](docs/privacy-guard.svg)
 
-Status: built and unit-tested (decision logic with simulated vLLM servers). The Bifrost build with the plugin and the
-models themselves can only be tested on the servers – start in mode `observe`.
+Status: built and unit-tested (decision logic with simulated vLLM servers and simulated Bifrost for the test mode). The
+Bifrost build with the plugin and the models themselves can only be tested on the servers – start in mode `observe`.
+Without own GPU servers yet: **test mode** with cloud models (section below).
+
+## Test mode without own GPU servers
+
+To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`GUARD_TEST=true`): the checks and the
+"local" answers come from cloud models via Bifrost – Claude, OpenAI or Azure OpenAI, chosen per role.
+
+| Role | Setting | Default | Instead of |
+|---|---|---|---|
+| privacy check | `GUARD_TEST_PRIVACY_MODEL` | `anthropic/claude-haiku-5-5` | `kira-privacy` on vLLM |
+| safety check | `GUARD_TEST_SAFETY_MODEL` | `anthropic/claude-haiku-5-5` | Qwen3Guard (`kira-safety`) – a general model answers in a fixed JSON format with the same categories |
+| answers on a privacy hit, `CONFIDENTIAL=true` | `GUARD_TEST_ANSWER_MODEL` | `openai/gpt-6.1-terra` | `vllm/kira-answer` |
+| embeddings | – | OpenAI as without the guard | `kira-embedding` |
+
+- Models as Bifrost IDs: `anthropic/<model>`, `openai/<model>` or `azure/<deployment name>`. For Azure `setup.sh` asks for
+  the endpoint (`https://<resource>.openai.azure.com`, `AZURE_ENDPOINT`) and the API key (`AZURE_API_KEY` in
+  `/opt/bifrost/env/bifrost.env`) and adds the provider `azure` to `bifrost.json`; the deployment name is the model name.
+- The checks run through Bifrost itself with an own virtual key `vk-guard` (`VK_GUARD`, not checked by the guard) and a
+  budget per day and month (`GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`). Timeout 20 s instead of 8 s.
+- No vLLM provider, no firewall exceptions in the LAN.
+- Every hit is marked as a test:
+  > ⚠️ Testbetrieb Datenschutzfilter – deine Anfrage enthielt Namen. Im Echtbetrieb würde ein lokales Modell antworten;
+  > im Test antwortet openai/gpt-6.1-terra (die Anfrage hat das Haus verlassen).
+- **Nothing stays in the house:** the checkers read every request, so all chat content goes to the chosen provider(s).
+  The test mode shows how the guard decides (counts, wrong hits, refusals), it does not protect data. Test with
+  invented example data, or only with the providers your data protection officer has approved.
+- **Switching to the GPU servers later:** `GUARD_TEST=false` in `env/setup.env`, `bash /opt/kira/setup.sh` – it asks for
+  the four vLLM addresses; `vk-guard`, its budgets and the Azure provider are removed. Documents uploaded in the test
+  have OpenAI embeddings and have to be uploaded again (`setup.sh` warns).
 
 ## Components
 
@@ -97,10 +126,12 @@ with a hit to the local model – without notice.
 | Setting (`env/setup.env`) | Meaning | Default |
 |---|---|---|
 | `PRIVACY_GUARD` | `true` = on; `false` = KIRA as without the guard | asked |
-| `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked |
+| `GUARD_TEST` | test mode with cloud models instead of vLLM (section "Test mode") | asked |
+| `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_ANSWER_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
+| `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `enforce` | `observe` |
 | `GUARD_SLACK` | weekly counts to Slack | asked |
-| `GUARD_TIMEOUT` | seconds for the checks of one request | `8` |
+| `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
 | `GUARD_LOG_CATEGORIES` | categories that are only counted | `Unethical Acts,Politically Sensitive Topics,Copyright Violation` |
 | `VLLM_API_KEY` (in `/opt/bifrost/env/bifrost.env`) | API key of all vLLM instances | asked or generated |
@@ -113,7 +144,7 @@ Check how often it fires and whether wrongly – Qwen3Guard does not name German
 
 | What | How |
 |---|---|
-| Is it active? | `bash /opt/kira/scripts/self-test.sh` – section "Privacy guard" (plugin loaded, all four vLLM reachable from Bifrost, local embeddings) |
+| Is it active? | `bash /opt/kira/scripts/self-test.sh` – section "Privacy guard" (plugin loaded, all four vLLM reachable from Bifrost, local embeddings; in test mode: plugin in test mode) |
 | Test request | `bash /opt/kira/scripts/self-test.sh --request` – sends a test IBAN, expects `decision=local` |
 | Decisions | `docker logs bifrost 2>&1 \| grep 'privacy-guard mode='` – one line per request, categories only, never content |
 | Counts | `bash /opt/kira/scripts/privacy-report.sh` (7 days) or `… 24` (hours) |

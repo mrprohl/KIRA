@@ -11,6 +11,12 @@ import (
 	"time"
 )
 
+// Backends of the two checkers
+const (
+	BackendVLLM    = "vllm"    // own vLLM server (privacy_url / safety_url), served model name (kira-privacy …)
+	BackendBifrost = "bifrost" // a model via Bifrost itself (e.g. anthropic/claude-haiku-5-5, azure/<deployment>) – test mode
+)
+
 // Modes
 const (
 	ModeObserve = "observe" // decide and log, change nothing (checks run in the background)
@@ -35,8 +41,14 @@ type Config struct {
 	RemoveTools     []string `json:"remove_tools"`     // tools removed from locally answered requests
 	Concurrency     int      `json:"concurrency"`      // parallel checker calls per request
 	MaxChunkChars   int      `json:"max_chunk_chars"`  // text per checker call
+	PrivacyBackend  string   `json:"privacy_backend"`  // vllm (default) or bifrost
+	SafetyBackend   string   `json:"safety_backend"`   // vllm (Qwen3Guard-Gen, default) or bifrost (any chat model, JSON answer)
+	BifrostURL      string   `json:"bifrost_url"`      // Bifrost itself for backend bifrost (default http://127.0.0.1:8080)
+	BifrostKeyEnv   string   `json:"bifrost_key_env"`  // environment variable with the virtual key of the checks (default VK_GUARD)
+	TestLabel       string   `json:"test_label"`       // set = test mode: the "local" answers come from this (external) model; shown in the notice
 
 	apiKey      string
+	bifrostKey  string
 	guardedKeys map[string]bool
 	timeout     time.Duration
 	block, log  map[string]bool
@@ -57,6 +69,29 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 	if c.Mode != ModeObserve && c.Mode != ModeEnforce {
 		return nil, fmt.Errorf("privacy-guard: mode must be %q or %q, not %q", ModeObserve, ModeEnforce, c.Mode)
 	}
+	if c.PrivacyBackend == "" {
+		c.PrivacyBackend = BackendVLLM
+	}
+	if c.SafetyBackend == "" {
+		c.SafetyBackend = BackendVLLM
+	}
+	for name, b := range map[string]string{"privacy_backend": c.PrivacyBackend, "safety_backend": c.SafetyBackend} {
+		if b != BackendVLLM && b != BackendBifrost {
+			return nil, fmt.Errorf("privacy-guard: %s must be %q or %q, not %q", name, BackendVLLM, BackendBifrost, b)
+		}
+	}
+	if c.BifrostURL == "" {
+		c.BifrostURL = "http://127.0.0.1:8080"
+	}
+	if c.BifrostKeyEnv == "" {
+		c.BifrostKeyEnv = "VK_GUARD"
+	}
+	if c.PrivacyBackend == BackendBifrost {
+		c.PrivacyURL = c.BifrostURL
+	}
+	if c.SafetyBackend == BackendBifrost {
+		c.SafetyURL = c.BifrostURL
+	}
 	for name, v := range map[string]string{"privacy_url": c.PrivacyURL, "safety_url": c.SafetyURL, "answer_model": c.AnswerModel} {
 		if v == "" {
 			return nil, fmt.Errorf("privacy-guard: %s is missing", name)
@@ -74,6 +109,10 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 		c.APIKeyEnv = "VLLM_API_KEY"
 	}
 	c.apiKey = getenv(c.APIKeyEnv)
+	c.bifrostKey = strings.TrimSpace(getenv(c.BifrostKeyEnv))
+	if (c.PrivacyBackend == BackendBifrost || c.SafetyBackend == BackendBifrost) && c.bifrostKey == "" {
+		return nil, fmt.Errorf("privacy-guard: backend bifrost needs the virtual key in %s", c.BifrostKeyEnv)
+	}
 	if len(c.GuardedKeyEnvs) == 0 {
 		c.GuardedKeyEnvs = []string{"VK_LIBRECHAT"}
 	}
@@ -85,6 +124,9 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 	}
 	if len(c.guardedKeys) == 0 {
 		return nil, fmt.Errorf("privacy-guard: none of %v is set – no virtual key to check", c.GuardedKeyEnvs)
+	}
+	if c.guardedKeys[c.bifrostKey] {
+		return nil, fmt.Errorf("privacy-guard: the key of the checks (%s) must not be one of the checked keys", c.BifrostKeyEnv)
 	}
 	if c.TimeoutSeconds <= 0 {
 		c.TimeoutSeconds = 8

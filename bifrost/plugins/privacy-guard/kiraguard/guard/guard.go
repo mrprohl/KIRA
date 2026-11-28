@@ -319,7 +319,7 @@ func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser
 		toLocal(body, g.cfg)
 		res := Result{Body: mustJSON(body)}
 		if !isTitle && lastIsUser {
-			res.Notice = &Notice{Text: noticeText(v)}
+			res.Notice = &Notice{Text: noticeText(v, g.cfg), unavailable: unavailableText(g.cfg)}
 		}
 		return res
 	}
@@ -401,8 +401,9 @@ func (g *Guard) logVerdict(endpoint string, v Verdict, isTitle bool) {
 
 // Notice is the first line of a locally answered reply; it is added once (first text of the answer).
 type Notice struct {
-	Text string
-	done atomic.Bool
+	Text        string
+	unavailable string // error text when the answer model fails (default: localUnavailable)
+	done        atomic.Bool
 }
 
 // Take returns true exactly once.
@@ -419,7 +420,11 @@ func (n *Notice) ApplyToBody(status int, body []byte) ([]byte, bool) {
 		return body, false
 	}
 	if status >= 400 {
-		m["error"] = map[string]any{"message": localUnavailable, "type": "privacy_guard_local_unavailable"}
+		msg := n.unavailable
+		if msg == "" {
+			msg = localUnavailable
+		}
+		m["error"] = map[string]any{"message": msg, "type": "privacy_guard_local_unavailable"}
 		return mustJSON(m), true
 	}
 	if choices, ok := m["choices"].([]any); ok && len(choices) > 0 {
@@ -496,11 +501,30 @@ func labelList(cats []string) string {
 	return strings.Join(out, ", ")
 }
 
-func noticeText(v Verdict) string {
+// TestNoticePrefix starts the notice in test mode (cloud models instead of local ones); the document sync looks for it.
+const TestNoticePrefix = "⚠️ Testbetrieb Datenschutzfilter"
+
+func noticeText(v Verdict, cfg *Config) string {
+	if cfg != nil && cfg.TestLabel != "" {
+		why := "die Datenschutzprüfung war nicht möglich"
+		if !(len(v.Categories) == 1 && (v.Categories[0] == "check-failed" || v.Categories[0] == "unreadable")) {
+			why = "deine Anfrage enthielt " + labelList(v.Categories)
+		}
+		return fmt.Sprintf("%s – %s. Im Echtbetrieb würde ein lokales Modell antworten; im Test antwortet %s "+
+			"(die Anfrage hat das Haus verlassen).\n\n", TestNoticePrefix, why, cfg.TestLabel)
+	}
 	if len(v.Categories) == 1 && (v.Categories[0] == "check-failed" || v.Categories[0] == "unreadable") {
 		return "⚠️ Lokal beantwortet – die Datenschutzprüfung war nicht möglich, deshalb hat deine Anfrage das Haus nicht verlassen.\n\n"
 	}
 	return fmt.Sprintf("⚠️ Lokal beantwortet – deine Anfrage enthielt %s. Sie hat das Haus nicht verlassen.\n\n", labelList(v.Categories))
+}
+
+func unavailableText(cfg *Config) string {
+	if cfg != nil && cfg.TestLabel != "" {
+		return "Das Ersatzmodell für lokale Antworten (" + cfg.TestLabel + ") ist gerade nicht erreichbar. " +
+			"Bitte versuche es später noch einmal."
+	}
+	return localUnavailable
 }
 
 func refusalText(endpoint string, v Verdict) string {

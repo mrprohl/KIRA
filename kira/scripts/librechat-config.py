@@ -21,7 +21,7 @@ CONFIG_VERSION = "1.3.19"          # matches LibreChat v0.8.9
 ENDPOINT = "Bifrost"               # name of the custom endpoint (invisible to users)
 # Claude models get prompt caching (top-level cache_control). Bifrost passes it on unchanged to OpenAI, which
 # would reject the request – so models of other providers run on their own endpoints without it.
-PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "vllm": "Lokal"}
+PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "vllm": "Lokal", "azure": "Azure"}
 # CONFIDENTIAL=true: answers and titles from the local answer model of the privacy guard (vLLM, kira/PRIVACY-GUARD.md)
 LOCAL_MODEL = "vllm/kira-answer"
 BIFROST_JSON = os.environ.get("BIFROST_JSON", "/opt/bifrost/config/bifrost.json")
@@ -355,9 +355,11 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
             if not setup["PRIVACY_GUARD"]:
                 fail(f"{where}: CONFIDENTIAL=true needs a local model – it comes with the privacy guard "
                      "(PRIVACY_GUARD=true, kira/PRIVACY-GUARD.md). Until then set CONFIDENTIAL=false.")
-            model = LOCAL_MODEL
+            # test mode of the guard: its stand-in answer model (a cloud model) – only for testing
+            model = setup["GUARD_TEST_ANSWER_MODEL"] if setup["GUARD_TEST"] else LOCAL_MODEL
             check_allowed(model, where)
-            notes.append(f"{where}: CONFIDENTIAL – answers and titles from {LOCAL_MODEL}"
+            notes.append(f"{where}: CONFIDENTIAL – answers from {model}"
+                         + (" (TEST MODE of the privacy guard: a cloud model, not local)" if setup["GUARD_TEST"] else "")
                          + (" (web search still sends search terms to the internet)"
                             if is_yes(a.get("WEB_SEARCH"), "WEB_SEARCH", where) else ""))
         uses_docs = want_docs and docs is not None
@@ -607,6 +609,9 @@ def main():
         "AGENT_GROUPS": is_yes(s.get("AGENT_GROUPS", "false"), "AGENT_GROUPS", where),
         "UPLOAD_OFFICE_ONLY": is_yes(s.get("UPLOAD_OFFICE_ONLY", "false"), "UPLOAD_OFFICE_ONLY", where),
         "PRIVACY_GUARD": is_yes(s.get("PRIVACY_GUARD", "false"), "PRIVACY_GUARD", where),
+        "GUARD_TEST": (is_yes(s.get("PRIVACY_GUARD", "false"), "PRIVACY_GUARD", where)
+                       and is_yes(s.get("GUARD_TEST", "false"), "GUARD_TEST", where)),
+        "GUARD_TEST_ANSWER_MODEL": s.get("GUARD_TEST_ANSWER_MODEL", ""),
         "DOCS_ENABLED": is_yes(s.get("DOCS_ENABLED", "false"), "DOCS_ENABLED", where),
     }
     chat_retention = hours(s.get("CHAT_RETENTION"), "CHAT_RETENTION", where, 24, 8760)

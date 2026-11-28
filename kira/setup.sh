@@ -217,6 +217,7 @@ IPV4_RE='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
 IPLIST_RE='^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?( +([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?)*$'
 MODEL_RE='^[A-Za-z0-9][A-Za-z0-9._-]*$'
 VLLM_URL_RE='^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'
+GUARD_MODEL_RE='^(anthropic|openai|azure)/[A-Za-z0-9][A-Za-z0-9._-]*$'
 URL_RE='^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]"$`\\]*)?$'
 
 is_private_ip() {
@@ -307,12 +308,36 @@ fi
 
 ensure_yesno PRIVACY_GUARD "Privacy guard: check every request with own LLMs (vLLM) – personal or secret data is answered locally, harmful requests are refused? (kira/PRIVACY-GUARD.md)"
 if is_true PRIVACY_GUARD; then
+  ensure_yesno GUARD_TEST "Test mode without own GPU servers: checks and the \"local\" answers by cloud models via Bifrost (Claude, OpenAI or Azure OpenAI) – the requests still leave the house, for testing only?"
+fi
+if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
+  info "Privacy guard in test mode: models as Bifrost IDs – anthropic/<model>, openai/<model> or azure/<deployment name>."
+  for m in "GUARD_TEST_PRIVACY_MODEL:privacy check:anthropic/claude-haiku-5-5" \
+           "GUARD_TEST_SAFETY_MODEL:safety check:anthropic/claude-haiku-5-5" \
+           "GUARD_TEST_ANSWER_MODEL:answers in place of the local model:openai/gpt-6.1-terra"; do
+    IFS=: read -r key what def <<<"$m"
+    ensure_optional "$key" "Model for the $what (empty = $def)" "$GUARD_MODEL_RE" "Form provider/model with anthropic, openai or azure."
+    [ -n "$(setup_get "$key")" ] || setup_set "$key" "$def"
+  done
+  if [[ "$(setup_get GUARD_TEST_PRIVACY_MODEL) $(setup_get GUARD_TEST_SAFETY_MODEL) $(setup_get GUARD_TEST_ANSWER_MODEL)" == *azure/* ]]; then
+    ensure_text AZURE_ENDPOINT "Azure OpenAI endpoint (e.g. https://my-resource.openai.azure.com)" '^https://[A-Za-z0-9.-]+/?$' "Form https://<resource>.openai.azure.com"
+  fi
+  for b in 1D:day 1M:month; do
+    key=GUARD_TEST_BUDGET_${b%%:*}
+    if ! setup_has "$key" || [ -z "$(setup_get "$key")" ]; then
+      ask_number val "Budget of the test checks (own Bifrost key vk-guard) in USD per ${b##*:}"
+      setup_set "$key" "$val"
+    fi
+  done
+elif is_true PRIVACY_GUARD; then
   info "Privacy guard: addresses of the vLLM servers (one model each, served under the names kira-privacy, kira-safety,"
   info "kira-embedding, kira-answer – vllm/README.md). Form http://IP:port; Bifrost may reach exactly these."
   ensure_text GUARD_PRIVACY_URL "vLLM address of the privacy checker (e.g. http://10.0.0.50:8101)" "$VLLM_URL_RE" "Form http://host:port."
   ensure_text GUARD_SAFETY_URL "vLLM address of the safety checker, Qwen3Guard (e.g. http://10.0.0.51:8102)" "$VLLM_URL_RE" "Form http://host:port."
   ensure_text GUARD_EMBEDDING_URL "vLLM address of the embedding model (e.g. http://10.0.0.52:8103)" "$VLLM_URL_RE" "Form http://host:port."
   ensure_text GUARD_ANSWER_URL "vLLM address of the local answer model (e.g. http://10.0.0.53:8104)" "$VLLM_URL_RE" "Form http://host:port."
+fi
+if is_true PRIVACY_GUARD; then
   ensure_optional GUARD_MODE "Mode: observe (only decide and count – start with this) or enforce (empty = observe)" '^(observe|enforce)$' "observe or enforce."
   ensure_yesno GUARD_SLACK "Privacy guard: weekly counts (no content) to Slack?"
 fi
@@ -496,7 +521,18 @@ if is_true DOCS_ENABLED && is_true DOCS_VISION && [ -z "$(env_get "$BIFROST/env/
   info "Virtual key VK_DOCS (document sync) added to bifrost/env/bifrost.env."
 fi
 VK_DOCS=$(env_get "$BIFROST/env/bifrost.env" VK_DOCS)
-if is_true PRIVACY_GUARD && [ -z "$(env_get "$BIFROST/env/bifrost.env" VLLM_API_KEY)" ]; then
+if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
+  # test mode: the checks go through Bifrost with an own virtual key that the guard does not check
+  [ -n "$(env_get "$BIFROST/env/bifrost.env" VK_GUARD)" ] || env_set "$BIFROST/env/bifrost.env" VK_GUARD "sk-bf-$(random_hex 24)"
+  if [ -n "$(setup_get AZURE_ENDPOINT)" ]; then
+    env_set "$BIFROST/env/bifrost.env" AZURE_ENDPOINT "$(setup_get AZURE_ENDPOINT)"
+    if [ -z "$(env_get "$BIFROST/env/bifrost.env" AZURE_API_KEY)" ]; then
+      ask AZURE_KEY "Azure OpenAI API key (resource → Keys and Endpoint)" secret
+      env_set "$BIFROST/env/bifrost.env" AZURE_API_KEY "$AZURE_KEY"
+      unset AZURE_KEY
+    fi
+  fi
+elif is_true PRIVACY_GUARD && [ -z "$(env_get "$BIFROST/env/bifrost.env" VLLM_API_KEY)" ]; then
   info "Privacy guard: API key of the vLLM servers (vllm serve … --api-key <key>, the same on all of them)."
   ask_optional VLLM_KEY "vLLM API key (empty = generate one now)" secret
   if [ -z "$VLLM_KEY" ]; then
@@ -626,9 +662,13 @@ ORIGINS=""
 [ -n "$(setup_get BIFROST_UI_DOMAIN)" ] && ORIGINS="https://$(setup_get BIFROST_UI_DOMAIN)"
 log_days=$(days_of "$(setup_get BIFROST_LOG_RETENTION)" 1 3650 || echo 90)
 GUARD_ON=false; is_true PRIVACY_GUARD && GUARD_ON=true
+GUARD_TEST_ON=false; is_true PRIVACY_GUARD && is_true GUARD_TEST && GUARD_TEST_ON=true
 DOCS_VK_ON=false; is_true DOCS_ENABLED && is_true DOCS_VISION && DOCS_VK_ON=true
 DOCS_VK_ON=$DOCS_VK_ON DOCS_B1D=$(setup_get DOCS_BUDGET_1D) DOCS_B1M=$(setup_get DOCS_BUDGET_1M) \
 DOCS_VISION_MODEL=$(setup_get DOCS_VISION_MODEL) DOCS_VISION_LOCAL_MODEL=$(setup_get DOCS_VISION_LOCAL_MODEL) \
+GUARD_TEST_ON=$GUARD_TEST_ON GUARD_TEST_PRIVACY_MODEL=$(setup_get GUARD_TEST_PRIVACY_MODEL) \
+GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) GUARD_TEST_ANSWER_MODEL=$(setup_get GUARD_TEST_ANSWER_MODEL) \
+GUARD_TEST_B1D=$(setup_get GUARD_TEST_BUDGET_1D) GUARD_TEST_B1M=$(setup_get GUARD_TEST_BUDGET_1M) \
 GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_get GUARD_PRIVACY_URL) \
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
 GUARD_EMBEDDING_URL=$(setup_get GUARD_EMBEDDING_URL) GUARD_TIMEOUT=$(setup_get GUARD_TIMEOUT) \
@@ -677,10 +717,11 @@ if E["DOCS_VK_ON"] == "true":
         if m:
             prov, name = split_model(m)
             pcs.setdefault(prov, []).append(name)
-    if E["GUARD_ON"] == "true":      # the guard answers locally (kira-answer) – the key must be allowed to use it
-        pcs.setdefault("vllm", [])
-        if "kira-answer" not in pcs["vllm"]:
-            pcs["vllm"].append("kira-answer")
+    if E["GUARD_ON"] == "true":      # the guard answers locally – the key must be allowed to use the answer model
+        prov, name = split_model(E["GUARD_TEST_ANSWER_MODEL"] if E["GUARD_TEST_ON"] == "true" else "vllm/kira-answer")
+        pcs.setdefault(prov, [])
+        if name not in pcs[prov]:
+            pcs[prov].append(name)
     vks.append({"id": "vk-docs", "name": "docs", "description": "KIRA document sync (image model for scans)",
                 "value": "env.VK_DOCS", "is_active": True, "calendar_aligned": True,
                 "provider_configs": [{"provider": p, "weight": 1, "key_ids": ["*"], "allowed_models": ms}
@@ -692,7 +733,65 @@ if E["DOCS_VK_ON"] == "true":
 # Switched off: all three are removed again, Bifrost works as before.
 lc_vk = next((v for v in c.get("governance", {}).get("virtual_keys", []) if v.get("id") == "vk-librechat"), None)
 plugins = [x for x in c.get("plugins", []) if x.get("name") != "privacy-guard"]
-if E["GUARD_ON"] == "true":
+split = lambda s, d: [x.strip() for x in (s or d).split(",") if x.strip()]
+guard_common = {
+    "mode": E["GUARD_MODE"] or "observe",
+    "title_alias": "kira/title", "title_model": "anthropic/claude-haiku-5-5",
+    # the document sync's key is checked like the chats (images with personal data: local or not sent)
+    "guarded_key_envs": ["VK_LIBRECHAT"] + (["VK_DOCS"] if E["DOCS_VK_ON"] == "true" else []),
+    "timeout_seconds": int(E["GUARD_TIMEOUT"] or (20 if E["GUARD_TEST_ON"] == "true" else 8)),
+    "block_categories": split(E["GUARD_BLOCK_CATEGORIES"],
+        "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak"),
+    "log_categories": split(E["GUARD_LOG_CATEGORIES"],
+        "Unethical Acts,Politically Sensitive Topics,Copyright Violation")}
+# Test mode (GUARD_TEST): checks and answers by cloud models via Bifrost itself; own key vk-guard with budget, Azure
+# OpenAI as provider if a model is azure/<deployment>. Switched off: key, budgets and the Azure provider are removed.
+gov["virtual_keys"] = [v for v in gov.get("virtual_keys", []) if v.get("id") != "vk-guard"]
+gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != "vk-guard"]
+provs = c.setdefault("providers", {})
+test_models = ([E["GUARD_TEST_PRIVACY_MODEL"], E["GUARD_TEST_SAFETY_MODEL"], E["GUARD_TEST_ANSWER_MODEL"]]
+               if E["GUARD_TEST_ON"] == "true" else [])
+azure_deps = sorted({m.split("/", 1)[1] for m in test_models if m.startswith("azure/")})
+if (provs.get("azure", {}).get("keys") or [{}])[0].get("name") == "azure-guard" and not azure_deps:
+    provs.pop("azure")
+    for v in gov["virtual_keys"]:
+        v["provider_configs"] = [x for x in v.get("provider_configs", []) if x.get("provider") != "azure"]
+if azure_deps:
+    provs["azure"] = {"keys": [{"name": "azure-guard", "value": "env.AZURE_API_KEY", "weight": 1, "models": azure_deps,
+                                "azure_key_config": {"endpoint": "env.AZURE_ENDPOINT"}}]}
+for m in test_models:                 # Claude/OpenAI models of the test must be known to their provider
+    prov, name = m.split("/", 1)
+    keys = provs.get(prov, {}).get("keys") or []
+    if prov != "azure" and keys and name not in keys[0].setdefault("models", []):
+        keys[0]["models"].append(name)
+def allow(vk, model):
+    prov, name = model.split("/", 1)
+    pc = next((x for x in vk.setdefault("provider_configs", []) if x.get("provider") == prov), None)
+    if pc is None:
+        pc = {"provider": prov, "weight": 1, "key_ids": ["*"], "allowed_models": []}
+        vk["provider_configs"].append(pc)
+    if name not in pc.setdefault("allowed_models", []):
+        pc["allowed_models"].append(name)
+if E["GUARD_ON"] == "true" and E["GUARD_TEST_ON"] == "true":
+    c.get("providers", {}).pop("vllm", None)
+    guard_vk = {"id": "vk-guard", "name": "guard", "description": "KIRA privacy guard – checks in test mode",
+                "value": "env.VK_GUARD", "is_active": True, "calendar_aligned": True, "provider_configs": []}
+    for m in test_models[:2]:
+        allow(guard_vk, m)
+    gov["virtual_keys"].append(guard_vk)
+    gov["budgets"] += [
+        {"id": "budget-guard-1d", "max_limit": float(E["GUARD_TEST_B1D"] or 5), "reset_duration": "1d", "virtual_key_id": "vk-guard"},
+        {"id": "budget-guard-1M", "max_limit": float(E["GUARD_TEST_B1M"] or 50), "reset_duration": "1M", "virtual_key_id": "vk-guard"}]
+    if lc_vk is not None:
+        lc_vk["provider_configs"] = [x for x in lc_vk.get("provider_configs", []) if x.get("provider") != "vllm"]
+        allow(lc_vk, E["GUARD_TEST_ANSWER_MODEL"])      # the rewritten request still runs with LibreChat's key
+    plugins.append({"enabled": True, "name": "privacy-guard", "path": "/app/plugins/privacy-guard.so",
+                    "placement": "pre_builtin", "order": 0, "config": dict(guard_common, **{
+        "privacy_backend": "bifrost", "privacy_model": E["GUARD_TEST_PRIVACY_MODEL"],
+        "safety_backend": "bifrost", "safety_model": E["GUARD_TEST_SAFETY_MODEL"],
+        "bifrost_url": "http://127.0.0.1:8080", "bifrost_key_env": "VK_GUARD",
+        "answer_model": E["GUARD_TEST_ANSWER_MODEL"], "test_label": E["GUARD_TEST_ANSWER_MODEL"]})})
+elif E["GUARD_ON"] == "true":
     def vkey(name, model, url):
         return {"name": name, "value": "env.VLLM_API_KEY", "weight": 1, "models": [model],
                 "vllm_key_config": {"url": url.rstrip("/"), "model_name": model}}
@@ -706,22 +805,11 @@ if E["GUARD_ON"] == "true":
         pcs = [x for x in lc_vk.get("provider_configs", []) if x.get("provider") != "vllm"]
         pcs.append({"provider": "vllm", "weight": 1, "key_ids": ["*"], "allowed_models": ["kira-answer", "kira-embedding"]})
         lc_vk["provider_configs"] = pcs
-    split = lambda s, d: [x.strip() for x in (s or d).split(",") if x.strip()]
     plugins.append({"enabled": True, "name": "privacy-guard", "path": "/app/plugins/privacy-guard.so",
-                    "placement": "pre_builtin", "order": 0, "config": {
-        "mode": E["GUARD_MODE"] or "observe",
+                    "placement": "pre_builtin", "order": 0, "config": dict(guard_common, **{
         "privacy_url": E["GUARD_PRIVACY_URL"].rstrip("/"), "privacy_model": "kira-privacy",
         "safety_url": E["GUARD_SAFETY_URL"].rstrip("/"), "safety_model": "kira-safety",
-        "answer_model": "vllm/kira-answer",
-        "title_alias": "kira/title", "title_model": "anthropic/claude-haiku-5-5",
-        "api_key_env": "VLLM_API_KEY",
-        # the document sync's key is checked like the chats (images with personal data: local or not sent)
-        "guarded_key_envs": ["VK_LIBRECHAT"] + (["VK_DOCS"] if E["DOCS_VK_ON"] == "true" else []),
-        "timeout_seconds": int(E["GUARD_TIMEOUT"] or 8),
-        "block_categories": split(E["GUARD_BLOCK_CATEGORIES"],
-            "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak"),
-        "log_categories": split(E["GUARD_LOG_CATEGORIES"],
-            "Unethical Acts,Politically Sensitive Topics,Copyright Violation")}})
+        "answer_model": "vllm/kira-answer", "api_key_env": "VLLM_API_KEY"})})
 else:
     c.get("providers", {}).pop("vllm", None)
     if lc_vk is not None:
@@ -871,10 +959,11 @@ else
   env_set "$LC_ENV" MESSAGE_USER_MAX "$msg_limit"
   env_set "$LC_ENV" MESSAGE_USER_WINDOW 1
 fi
-# Document search: with the privacy guard the embeddings are computed locally (vLLM), otherwise by OpenAI
+# Document search: with the privacy guard the embeddings are computed locally (vLLM), otherwise (and in the test mode
+# of the guard) by OpenAI
 RAG_ENV=$KIRA/env/rag.env
 EMB_BEFORE=$(env_get "$RAG_ENV" EMBEDDINGS_MODEL)
-if is_true PRIVACY_GUARD; then
+if is_true PRIVACY_GUARD && ! is_true GUARD_TEST; then
   env_set "$RAG_ENV" EMBEDDINGS_MODEL "vllm/kira-embedding"
   env_set "$RAG_ENV" RAG_CHECK_EMBEDDING_CTX_LENGTH false   # no OpenAI tokenizer: send text, not token IDs
 else
@@ -1465,7 +1554,7 @@ RESOLV=/etc/resolv.conf; [ -f /run/systemd/resolve/resolv.conf ] && RESOLV=/run/
 DNS=$(awk '$1=="nameserver" && $2 !~ /^127\./ && $2 !~ /:/ {print $2}' "$RESOLV" | sort -u | tr '\n' ' ' | sed 's/ $//')
 # Privacy guard: Bifrost may reach exactly the vLLM servers (host:port) in the LAN
 GUARD_DST=""
-if is_true PRIVACY_GUARD; then
+if is_true PRIVACY_GUARD && ! is_true GUARD_TEST; then
   for key in GUARD_PRIVACY_URL GUARD_SAFETY_URL GUARD_EMBEDDING_URL GUARD_ANSWER_URL; do
     url=$(setup_get "$key"); hp=${url#*://}; hp=${hp%%/*}; host=${hp%%:*}; port=${hp##*:}
     [ "$port" = "$hp" ] && { case "$url" in https:*) port=443 ;; *) port=80 ;; esac; }

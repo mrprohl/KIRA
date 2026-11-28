@@ -17,7 +17,8 @@ IMAGE_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
 TEXT_EXT = {".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm"}
 OFFICE_EXT = {".docx", ".xlsx", ".pptx", ".pdf"}
 SUPPORTED = IMAGE_EXT | TEXT_EXT | OFFICE_EXT
-GUARD_NOTICE = "⚠️ Lokal beantwortet"
+# notices of the privacy guard (kira/PRIVACY-GUARD.md): the image held personal data → not used as transcription
+GUARD_NOTICES = ("⚠️ Lokal beantwortet", "⚠️ Testbetrieb Datenschutzfilter")
 
 VISION_PROMPT = (
     "Übertrage den Text auf diesem Bild vollständig und wörtlich, auch Handschrift, in der ursprünglichen "
@@ -57,7 +58,7 @@ class Vision:
             return "", "error"
         if isinstance(text, list):
             text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
-        if text.lstrip().startswith(GUARD_NOTICE):
+        if text.lstrip().startswith(GUARD_NOTICES):
             return "", "skipped-privacy"
         return text.strip(), "vision"
 
