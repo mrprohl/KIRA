@@ -1,9 +1,10 @@
 # KIRA document services (docs-sync, docs-search, docs-download) – one image, built by /opt/kira/setup.sh as
-# kira/docs:<hash of this folder>. Tesseract (German) and poppler for scans; Python packages pinned in requirements.txt.
+# kira/docs:<hash of this folder>. poppler renders PDF pages for the image model (no OCR here); Python packages pinned
+# in requirements.txt.
 ARG PYTHON_IMAGE=python:3.13-slim-bookworm
 FROM ${PYTHON_IMAGE}
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng poppler-utils \
+ && apt-get install -y --no-install-recommends poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir --no-deps -r /app/requirements.txt

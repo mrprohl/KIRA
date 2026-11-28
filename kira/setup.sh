@@ -416,8 +416,18 @@ if is_true DOCS_ENABLED; then
   ensure_optional DOCS_NAS_DOMAIN "Windows domain of the account (empty = local NAS account)" '^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$'
   ensure_text DOCS_NAS_USER "Account with read access to the share" '^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$' "Letters, digits, . _ @ - only."
   ensure_optional DOCS_EXCLUDE "More sub-folders to skip, comma-separated (always skipped: _vorlagen, _archiv; empty = none)" '^[^,]+(,[^,]+)*$'
-  ensure_yesno DOCS_VISION "Transcribe handwriting, photos and poor scans with the image model via Bifrost (one model call per page; with PRIVACY_GUARD=false the images go to the model provider)?"
+  ensure_yesno DOCS_VISION "Read scans, photos and handwriting with an image model (one call per page without a text layer; without it these pages stay empty)?"
   if is_true DOCS_VISION; then
+    ensure_optional DOCS_VISION_MODE "Image model: cloud (via Bifrost, e.g. Claude Sonnet – costs per page, the images go to the provider) or local (own vLLM server with a vision model, served name kira-vision – nothing leaves the house) (empty = cloud)" '^(cloud|local)$' "cloud or local."
+    [ -n "$(setup_get DOCS_VISION_MODE)" ] || setup_set DOCS_VISION_MODE cloud
+  fi
+  if is_true DOCS_VISION && [ "$(setup_get DOCS_VISION_MODE)" = local ]; then
+    ensure_text DOCS_VISION_URL "vLLM address of the local image model, served name kira-vision (e.g. http://10.0.0.54:8105)" "$VLLM_URL_RE" "Form http://host:port."
+    setup_set DOCS_VISION_MODEL vllm/kira-vision
+    setup_set DOCS_VISION_LOCAL_MODEL vllm/kira-vision
+  elif is_true DOCS_VISION; then
+    [[ $(setup_get DOCS_VISION_MODEL) == vllm/kira-vision ]] && setup_set DOCS_VISION_MODEL anthropic/claude-sonnet-5-5
+    [[ $(setup_get DOCS_VISION_LOCAL_MODEL) == vllm/kira-vision ]] && setup_set DOCS_VISION_LOCAL_MODEL ""
     for b in 1D:day 1M:month; do
       key=DOCS_BUDGET_${b%%:*}
       if ! setup_has "$key" || [ -z "$(setup_get "$key")" ]; then
@@ -642,8 +652,12 @@ setup_set MODEL_REPLACEMENTS "$REPL"
 if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
   # test mode: the checks go through Bifrost with an own virtual key that the guard does not check
   [ -n "$(env_get "$BIFROST/env/bifrost.env" VK_GUARD)" ] || env_set "$BIFROST/env/bifrost.env" VK_GUARD "sk-bf-$(random_hex 24)"
-elif is_true PRIVACY_GUARD && [ -z "$(env_get "$BIFROST/env/bifrost.env" VLLM_API_KEY)" ]; then
-  info "Privacy guard: API key of the vLLM servers (vllm serve … --api-key <key>, the same on all of them)."
+fi
+DOCS_VISION_LOCAL_ON=false
+is_true DOCS_ENABLED && is_true DOCS_VISION && [ "$(setup_get DOCS_VISION_MODE)" = local ] && DOCS_VISION_LOCAL_ON=true
+if { { is_true PRIVACY_GUARD && ! is_true GUARD_TEST; } || [ "$DOCS_VISION_LOCAL_ON" = true ]; } \
+   && [ -z "$(env_get "$BIFROST/env/bifrost.env" VLLM_API_KEY)" ]; then
+  info "API key of the vLLM servers (vllm serve … --api-key <key>, the same on all of them)."
   ask_optional VLLM_KEY "vLLM API key (empty = generate one now)" secret
   if [ -z "$VLLM_KEY" ]; then
     VLLM_KEY=$(random_hex 24)
@@ -777,6 +791,7 @@ GUARD_TEST_ON=false; is_true PRIVACY_GUARD && is_true GUARD_TEST && GUARD_TEST_O
 DOCS_VK_ON=false; is_true DOCS_ENABLED && is_true DOCS_VISION && DOCS_VK_ON=true
 DOCS_VK_ON=$DOCS_VK_ON DOCS_B1D=$(setup_get DOCS_BUDGET_1D) DOCS_B1M=$(setup_get DOCS_BUDGET_1M) \
 DOCS_VISION_MODEL=$(setup_get DOCS_VISION_MODEL) DOCS_VISION_LOCAL_MODEL=$(setup_get DOCS_VISION_LOCAL_MODEL) \
+DOCS_VISION_LOCAL_ON=$DOCS_VISION_LOCAL_ON DOCS_VISION_URL=$(setup_get DOCS_VISION_URL) \
 GUARD_TEST_ON=$GUARD_TEST_ON GUARD_TEST_PRIVACY_MODEL=$(setup_get GUARD_TEST_PRIVACY_MODEL) \
 GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) \
 GUARD_TEST_B1D=$(setup_get GUARD_TEST_BUDGET_1D) GUARD_TEST_B1M=$(setup_get GUARD_TEST_BUDGET_1M) \
@@ -830,7 +845,8 @@ if E["DOCS_VK_ON"] == "true":
     for m in [E["DOCS_VISION_MODEL"] or "anthropic/claude-sonnet-5-5", E["DOCS_VISION_LOCAL_MODEL"]]:
         if m:
             prov, name = split_model(m)
-            pcs.setdefault(prov, []).append(name)
+            if name not in pcs.setdefault(prov, []):
+                pcs[prov].append(name)
     if E["GUARD_ON"] == "true" and E["GUARD_TEST_ON"] != "true":   # the guard answers locally – the key needs the answer model
         prov, name = split_model("vllm/kira-answer")
         pcs.setdefault(prov, [])
@@ -851,8 +867,10 @@ split = lambda s, d: [x.strip() for x in (s or d).split(",") if x.strip()]
 guard_common = {
     "mode": E["GUARD_MODE"] or "observe",
     "title_alias": "kira/title", "title_model": "anthropic/claude-haiku-5-5",
-    # the document sync's key is checked like the chats (images with personal data: local or not sent)
-    "guarded_key_envs": ["VK_LIBRECHAT"] + (["VK_DOCS"] if E["DOCS_VK_ON"] == "true" else []),
+    # the document sync's key is checked like the chats (images with personal data: local or not sent) – not with a
+    # local image model (nothing leaves the house)
+    "guarded_key_envs": ["VK_LIBRECHAT"] + (["VK_DOCS"] if E["DOCS_VK_ON"] == "true"
+                                            and E["DOCS_VISION_LOCAL_ON"] != "true" else []),
     "timeout_seconds": int(E["GUARD_TIMEOUT"] or (20 if E["GUARD_TEST_ON"] == "true" else 8)),
     "block_categories": split(E["GUARD_BLOCK_CATEGORIES"],
         "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak"),
@@ -928,6 +946,14 @@ else:
     c.get("providers", {}).pop("vllm", None)
     if lc_vk is not None:
         lc_vk["provider_configs"] = [x for x in lc_vk.get("provider_configs", []) if x.get("provider") != "vllm"]
+# Local image model of the document sync (DOCS_VISION_MODE=local): key vllm-vision in the vLLM provider
+if E["DOCS_VISION_LOCAL_ON"] == "true":
+    vp = c.setdefault("providers", {}).setdefault("vllm", {"keys": [], "network_config": {
+        "allow_private_network": True, "default_request_timeout_in_seconds": 600,
+        "stream_idle_timeout_in_seconds": 300, "max_retries": 0}})
+    vp["keys"] = [k for k in vp.get("keys", []) if k.get("name") != "vllm-vision"] + [
+        {"name": "vllm-vision", "value": "env.VLLM_API_KEY", "weight": 1, "models": ["kira-vision"],
+         "vllm_key_config": {"url": E["DOCS_VISION_URL"].rstrip("/"), "model_name": "kira-vision"}}]
 if plugins:
     c["plugins"] = plugins
 else:
@@ -1757,15 +1783,18 @@ ALLOW=$(printf '%s\n' $ALLOW | sed '/^$/d' | sort -u | tr '\n' ' ' | sed 's/ $//
 LC_ONLY="$ALLOW"
 RESOLV=/etc/resolv.conf; [ -f /run/systemd/resolve/resolv.conf ] && RESOLV=/run/systemd/resolve/resolv.conf
 DNS=$(awk '$1=="nameserver" && $2 !~ /^127\./ && $2 !~ /:/ {print $2}' "$RESOLV" | sort -u | tr '\n' ' ' | sed 's/ $//')
-# Privacy guard: Bifrost may reach exactly the vLLM servers (host:port) in the LAN
+# Privacy guard and local image model: Bifrost may reach exactly the vLLM servers (host:port) in the LAN
 GUARD_DST=""
-if is_true PRIVACY_GUARD && ! is_true GUARD_TEST; then
-  for key in GUARD_PRIVACY_URL GUARD_SAFETY_URL GUARD_EMBEDDING_URL GUARD_ANSWER_URL; do
+VLLM_KEYS=""
+is_true PRIVACY_GUARD && ! is_true GUARD_TEST && VLLM_KEYS="GUARD_PRIVACY_URL GUARD_SAFETY_URL GUARD_EMBEDDING_URL GUARD_ANSWER_URL"
+[ "$DOCS_VISION_LOCAL_ON" = true ] && VLLM_KEYS="$VLLM_KEYS DOCS_VISION_URL"
+if [ -n "$VLLM_KEYS" ]; then
+  for key in $VLLM_KEYS; do
     url=$(setup_get "$key"); hp=${url#*://}; hp=${hp%%/*}; host=${hp%%:*}; port=${hp##*:}
     [ "$port" = "$hp" ] && { case "$url" in https:*) port=443 ;; *) port=80 ;; esac; }
     if [[ $host =~ $IPV4_RE ]]; then ips=$host
     else ips=$( { getent ahostsv4 "$host" 2>/dev/null || true; } | awk '{print $1}' | sort -u | tr '\n' ' '); fi
-    [ -n "$ips" ] || warn "Privacy guard: $host ($key) cannot be resolved – no firewall exception."
+    [ -n "$ips" ] || warn "vLLM: $host ($key) cannot be resolved – no firewall exception."
     for ip in $ips; do GUARD_DST="$GUARD_DST $ip:$port"; done
   done
   # shellcheck disable=SC2086  # word splitting intended
@@ -1780,7 +1809,7 @@ ALLOW_PRIVATE_DST="$ALLOW"
 ALLOW_DNS="$DNS"
 # Keycloak in the LAN: LibreChat gets no internet, only Keycloak:443 and DNS (empty = internet as the other stacks)
 LIBRECHAT_ONLY_DST="$LC_ONLY"
-# Privacy guard: vLLM servers in the LAN that Bifrost (bifrost-outbound) may reach, as ip:port (empty = none)
+# Privacy guard and local image model: vLLM servers in the LAN that Bifrost (bifrost-outbound) may reach, as ip:port
 BIFROST_LAN_DST="$GUARD_DST"
 # Documents: the NAS (SMB) that only docs-sync (docs-outbound) may reach, as ip:445 (empty = documents off)
 DOCS_NAS_DST="${DOCS_IP:+$DOCS_IP:445}"
@@ -1956,7 +1985,7 @@ if is_true DOCS_ENABLED; then
   if docker image inspect "$DOCS_IMAGE" >/dev/null 2>&1; then
     info "Image $DOCS_IMAGE exists."
   else
-    info "Building $DOCS_IMAGE (Python, Tesseract OCR – a few minutes) …"
+    info "Building $DOCS_IMAGE (Python – a few minutes) …"
     docker build --pull --build-arg PYTHON_IMAGE="$PY_IMG" -t "$DOCS_IMAGE" "$DOCS/app" \
       || die "Build of $DOCS_IMAGE failed – details above (docs/README.md)."
   fi

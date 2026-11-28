@@ -148,6 +148,13 @@ for a, s in sorted(st.get("agents", {}).items()):
     else
       printf '  [info] no sync pass finished yet – docker logs -f docs-sync\n'
     fi
+    if [ "$(setup_get DOCS_VISION)" = "true" ] && [ "$(setup_get DOCS_VISION_MODE)" = "local" ]; then
+      url=$(setup_get DOCS_VISION_URL); url=${url%/}
+      res=$(docker exec bifrost sh -c 'wget -q -T 10 -O - --header "Authorization: Bearer $VLLM_API_KEY" "$0/v1/models"' "$url" 2>&1)
+      if [[ $res == *'"kira-vision"'* ]]; then ok "Bifrost -> local image model kira-vision ($url)"
+      else bad "Bifrost -> local image model kira-vision ($url): ${res:0:150}"
+        hint "vLLM there with --served-model-name kira-vision and the same --api-key? Firewall: BIFROST_LAN_DST in config/egress.env"; fi
+    fi
     "$KIRA_DIR/scripts/templates-reload.sh" --status >/dev/null \
       || printf '  [info] template skills changed – active after the nightly LibreChat restart (or now: %s/scripts/templates-reload.sh)\n' "$KIRA_DIR"
   fi

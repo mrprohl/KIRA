@@ -90,7 +90,7 @@ Large version as an image: [docs/architecture.png](docs/architecture.png).
 | websearch | SearXNG | meta search (Google, Bing, Brave, Startpage, Mojeek) without account or API costs | returns the result list |
 | | Firecrawl (+ Playwright, Redis, RabbitMQ, Postgres) | fetches the result pages and turns them into readable text | the model itself cannot access the internet via the API |
 | onyx | Onyx Community Edition | indexes SharePoint (documents, notes …), provides the search via MCP | intranet knowledge without uploading per agent; needs 12–16 GB RAM |
-| docs | docs-sync, docs-search, docs-download, docs-login (oauth2-proxy) | one folder per agent on the NAS → Onyx (text, OCR, image model for handwriting); search only in the agent's own folder; templates as skill; links to the originals behind login | documents per agent with sources and rights like the agents – [docs/README.md](../docs/README.md) |
+| docs | docs-sync, docs-search, docs-download, docs-login (oauth2-proxy) | one folder per agent on the NAS → Onyx (text, image model for scans and handwriting – cloud or local); search only in the agent's own folder; templates as skill; links to the originals behind login | documents per agent with sources and rights like the agents – [docs/README.md](../docs/README.md) |
 | codeinterpreter | code interpreter ([ClickHouse/code-interpreter](https://github.com/ClickHouse/code-interpreter), Apache 2.0): API, worker, KVM sandbox, file server, Redis, MinIO | runs Python written by the model in a small VM per run: analyses, charts and documents (Word, Excel, PowerPoint, PDF, CSV) | files appear directly in the chat with preview and download; built from source, needs `/dev/kvm` – [codeinterpreter/README.md](../codeinterpreter/README.md) |
 
 ## Connections and networks
@@ -397,8 +397,8 @@ OpenSearch needs `vm.max_map_count=262144` on the host (`setup.sh` warns; in a c
 Switch `DOCS_ENABLED` (needs Onyx). Each agent with `DOCS=true` searches only its own folder on the NAS
 (`\\<nas>\<share>\<NAME>\`, SMB 2/3, read only, synchronised every 15 minutes) and names its sources as links to
 the original file – the download asks for the Keycloak login (client `kira-docs`) and checks the same groups as the
-agents. Scans are read with OCR, handwriting and photos with the image model via Bifrost (own key `vk-docs` with budget;
-checked by the privacy guard when it is on). Agents with `TEMPLATES=true` write letters from the Word/Excel/PowerPoint
+agents. Scans, handwriting and photos are read by an image model via Bifrost – in the cloud (own key
+`vk-docs` with budget, checked by the privacy guard when it is on) or local on a vLLM server (`DOCS_VISION_MODE=local`). Agents with `TEMPLATES=true` write letters from the Word/Excel/PowerPoint
 templates in `<NAME>/_vorlagen` (skill `vorlagen-<NAME>`, needs the code interpreter; changes take effect after the
 nightly LibreChat restart or `scripts/templates-reload.sh`). Setup, Keycloak client, folders, security and
 troubleshooting: [docs/README.md](../docs/README.md).

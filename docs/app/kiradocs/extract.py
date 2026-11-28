@@ -1,17 +1,17 @@
-"""Text from documents in three stages: read the text directly → OCR (Tesseract, German) → image model via Bifrost.
+"""Text from documents in two stages: read the text directly (text layer, Office, text files) → image model via
+Bifrost for pages without text (scans, photos, handwriting) – in the cloud or local on vLLM (DOCS_VISION_MODE). No OCR
+on the KIRA server: without an image model such pages stay empty.
 
-extract(path, vision) returns a list of pages: {"page": n | None, "text": str, "method": "text" | "ocr" | "vision" |
-"none" | "skipped-privacy" | "error"} – one entry per PDF page, one entry for other files.
+extract(path, vision) returns a list of pages: {"page": n | None, "text": str, "method": "text" | "vision" | "none" |
+"skipped-privacy" | "error"} – one entry per PDF page, one entry for other files.
 """
 import base64
-import csv
 import io
 import os
 import subprocess
 import tempfile
 
-MIN_TEXT = 40          # characters below which a page counts as "no text"
-MIN_CONF = 60          # mean Tesseract confidence below which OCR counts as unreliable (handwriting, poor scans)
+MIN_TEXT = 40          # characters below which a page counts as "no text" (→ image model)
 MAX_PAGES = 300        # pages per PDF that are read at all
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
 TEXT_EXT = {".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm"}
@@ -31,7 +31,7 @@ VISION_PROMPT = (
 
 
 class Vision:
-    """Image model via Bifrost (OpenAI-compatible). enabled=False: never called (OCR result is kept)."""
+    """Image model via Bifrost (OpenAI-compatible). enabled=False: never called (the page stays empty)."""
 
     def __init__(self, enabled, url, key, model, http_json, log):
         self.enabled, self.url, self.key, self.model = enabled, url.rstrip("/"), key, model
@@ -71,30 +71,6 @@ def _run(cmd, data=None, timeout=300):
     return subprocess.run(cmd, input=data, capture_output=True, timeout=timeout, check=False)
 
 
-def ocr_png(png_path):
-    """Tesseract (German + English) → (text, mean confidence of the words)."""
-    res = _run(["tesseract", png_path, "stdout", "-l", "deu+eng", "--psm", "3", "tsv"])
-    if res.returncode != 0:
-        return "", 0.0
-    lines, confs, words = {}, [], 0
-    for row in csv.reader(io.StringIO(res.stdout.decode("utf-8", "replace")), delimiter="\t"):
-        if len(row) < 12 or row[0] == "level":
-            continue
-        try:
-            conf = float(row[10])
-        except ValueError:
-            continue
-        word = row[11].strip()
-        if conf < 0 or not word:
-            continue
-        words += 1
-        confs.append(conf)
-        key = (row[2], row[3], row[4])          # block, paragraph, line
-        lines.setdefault(key, []).append(word)
-    text = "\n".join(" ".join(w) for w in lines.values())
-    return text, (sum(confs) / len(confs) if confs else 0.0)
-
-
 def _page_png(pdf, page, max_px=2400):
     """One PDF page as PNG, long side max_px (A4 ≈ 200 dpi) – also for oversized pages (no memory blow-up)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -109,7 +85,7 @@ def _page_png(pdf, page, max_px=2400):
 
 
 def _image_png(path):
-    """Any image → PNG (max. 2400 px on the long side), for OCR and the image model."""
+    """Any image → PNG (max. 2400 px on the long side), for the image model."""
     from PIL import Image  # pillow
     with Image.open(path) as img:
         img.seek(0)
@@ -120,29 +96,10 @@ def _image_png(path):
         return buf.getvalue()
 
 
-def _ocr_or_vision(png, vision):
-    """One image (page): OCR first; unreliable or empty → image model."""
-    with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
-        tmp.write(png)
-        tmp.flush()
-        text, conf = ocr_png(tmp.name)
-    if len(text) >= MIN_TEXT and conf >= MIN_CONF:
-        return text, "ocr"
-    vtext, method = vision.transcribe(png)
-    if method == "vision":
-        return vtext, "vision"
-    if text and len(text) >= MIN_TEXT:
-        return text, "ocr"            # weak OCR is better than nothing
-    return "", method if method != "none" else ("ocr" if text else "none")
-
-
-def needs_vision(png):
-    """For the estimate: would this image go to the image model?"""
-    with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
-        tmp.write(png)
-        tmp.flush()
-        text, conf = ocr_png(tmp.name)
-    return not (len(text) >= MIN_TEXT and conf >= MIN_CONF)
+def _vision(png, vision):
+    """One image (page) → image model; without one (or not sent) the page stays empty."""
+    text, method = vision.transcribe(png)
+    return (text, "vision") if method == "vision" else ("", method)
 
 
 def pdf_pages(path):
@@ -169,11 +126,11 @@ def extract(path, vision):
             if png is None:
                 pages.append({"page": no, "text": "", "method": "error"})
                 continue
-            t, m = _ocr_or_vision(png, vision)
+            t, m = _vision(png, vision)
             pages.append({"page": no, "text": t, "method": m})
         return pages
     if ext in IMAGE_EXT:
-        t, m = _ocr_or_vision(_image_png(path), vision)
+        t, m = _vision(_image_png(path), vision)
         return [{"page": None, "text": t, "method": m}]
     if ext == ".docx":
         import docx
@@ -215,17 +172,10 @@ def extract(path, vision):
 
 
 def estimate(path):
-    """Number of pages/images that would go to the image model (OCR runs, no model call)."""
+    """Number of pages/images that would go to the image model (no model call)."""
     ext = os.path.splitext(path)[1].lower()
     if ext == ".pdf":
-        n = 0
-        for no, text in pdf_pages(path):
-            if len(text.strip()) >= MIN_TEXT:
-                continue
-            png = _page_png(path, no)
-            if png is not None and needs_vision(png):
-                n += 1
-        return n
+        return sum(1 for _no, text in pdf_pages(path) if len(text.strip()) < MIN_TEXT)
     if ext in IMAGE_EXT:
-        return 1 if needs_vision(_image_png(path)) else 0
+        return 1
     return 0

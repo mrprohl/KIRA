@@ -1,5 +1,5 @@
 """docs-sync – every INTERVAL seconds (default 900): agent folders on the NAS (SMB 2/3, read only) → copy on the KIRA server,
-text (direct, OCR, image model) → Onyx (one connector + document set per agent); templates (_vorlagen) are only copied.
+text (direct, image model in the cloud or local) → Onyx (one connector + document set per agent); templates (_vorlagen) are only copied.
 
   python -m kiradocs.sync              run forever
   python -m kiradocs.sync --once       one pass
@@ -152,12 +152,12 @@ def safe_join(base, rel):
 def make_document(agent, rel, pages, url):
     name = os.path.basename(rel)
     sections, methods = [], {p["method"] for p in pages}
-    auto = bool(methods & {"ocr", "vision"})
+    auto = "vision" in methods
     for p in pages:
         text = (p.get("text") or "").strip()
         if not text:
             continue
-        if p["method"] in ("ocr", "vision"):
+        if p["method"] == "vision":
             text = "[Automatisch übertragen – Lesefehler möglich]\n" + text
         link = f"{url}#page={p['page']}" if p.get("page") else url
         for i in range(0, len(text), SECTION_CHARS):
@@ -196,7 +196,7 @@ class Syncer:
                                      env("DOCS_VK", ""), env("VISION_MODEL", "anthropic/claude-sonnet-5-5"),
                                      http_json, log)
         # agents with CONFIDENTIAL=true: images only to a local model (VISION_LOCAL_MODEL, e.g. vllm/kira-vision via
-        # Bifrost); without one only the OCR text is used
+        # Bifrost; with DOCS_VISION_MODE=local the same as VISION_MODEL); without one such pages stay empty
         local = env("VISION_LOCAL_MODEL", "")
         self.vision_local = extract.Vision(bool(local) and env("VISION", "false") == "true",
                                            env("BIFROST_URL", "http://bifrost:8080/v1"), env("DOCS_VK", ""), local,

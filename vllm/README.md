@@ -1,6 +1,7 @@
-# vLLM servers for the privacy guard
+# vLLM servers for the privacy guard and the local image model
 
-Templates for the GPU servers of the [privacy guard](../kira/PRIVACY-GUARD.md). They run **on the GPU servers, not on
+Templates for the GPU servers of the [privacy guard](../kira/PRIVACY-GUARD.md) and of the local image model of the
+document sync ([docs/README.md](../docs/README.md), `DOCS_VISION_MODE=local` – also without the privacy guard). They run **on the GPU servers, not on
 the KIRA server** – one vLLM instance per model, each with its own env file.
 
 | Instance | Template | Served name | Port | Server |
@@ -9,6 +10,7 @@ the KIRA server** – one vLLM instance per model, each with its own env file.
 | Safety checker | `safety.env.example` | `kira-safety` | 8102 | safety |
 | Embeddings | `embedding.env.example` | `kira-embedding` | 8103 | embedding (own server, small GPU) |
 | Local answer model | `answer.env.example` | `kira-answer` | 8104 | answer |
+| Local image model (documents, optional) | `vision.env.example` | `kira-vision` | 8105 | vision (or next to another instance) |
 
 The **served names** are fixed – KIRA addresses the models by them. Which model is behind a name is up to you (`MODEL=`).
 The ports are only proposals; KIRA gets the full address of each instance in `setup.sh`.

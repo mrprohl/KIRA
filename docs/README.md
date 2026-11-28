@@ -19,7 +19,7 @@ Browser ── /dokumente/<agent>/<id> ──> Caddy ── login (docs-login, K
 | `docs-download` | hands out the original files from the copy, after login and rights check | `kira-docsweb` |
 | `docs-login` | Keycloak login for the downloads (oauth2-proxy, client `kira-docs`) | `kira-docsweb`, `docs-auth` (Keycloak) |
 
-The image `kira/docs:<hash>` (Python, Tesseract OCR) is built by `setup.sh` from `docs/app/`; the login service comes from
+The image `kira/docs:<hash>` (Python, poppler) is built by `setup.sh` from `docs/app/`; the login service comes from
 `quay.io/oauth2-proxy/oauth2-proxy` (`OAUTH2_PROXY_TAG` in `env/versions.env`).
 
 ## Folders on the NAS
@@ -62,19 +62,25 @@ Onyx – including every other agent's folder. The agent "Intranet" searches its
 | File | How | Costs |
 |---|---|---|
 | PDF with text, Word, Excel, PowerPoint, text, CSV | text read directly | none |
-| scanned PDF, images with printed text | OCR (Tesseract, German and English) in the container | none |
-| handwriting, photos, poor scans | image model via Bifrost (`DOCS_VISION`, key `vk-docs`, budget per day/month) | one model call per page |
+| scanned PDF pages, images, photos, handwriting | image model via Bifrost (`DOCS_VISION`, key `vk-docs`) – **cloud** (`DOCS_VISION_MODE=cloud`, e.g. Claude Sonnet, budget per day/month) or **local** (`DOCS_VISION_MODE=local`, own vLLM server with a vision model, served name `kira-vision`) | cloud: one model call per page; local: none (GPU time) |
 
-- Text from OCR or the image model is marked "Automatisch übertragen – Lesefehler möglich"; the agents point this out.
+There is no OCR on the KIRA server: without an image model (`DOCS_VISION=false`) pages without a text layer stay empty
+(the agent only finds the file name).
+
+- **Local image model:** a vLLM instance with a vision model, e.g. from the Qwen-VL series (template
+  `vllm/vision.env.example`, served name `kira-vision`); `setup.sh` asks for its address (`DOCS_VISION_URL`) and the
+  vLLM API key, adds it to Bifrost (key `vllm-vision`) and to the firewall exception. Nothing leaves the house, so the
+  privacy guard does not check `vk-docs` then; also used for `CONFIDENTIAL` agents.
+- Text from the image model is marked "Automatisch übertragen – Lesefehler möglich"; the agents point this out.
 - Results are kept per file (`state.db`): only new or changed files are read again. Files that were not sent
   (privacy guard) or failed are tried again after a day.
 - Estimate before the first real run: `docker exec docs-sync python -m kiradocs.sync --estimate` (counts pages and
   images that would go to the image model; no model calls).
-- **Privacy guard** (`PRIVACY_GUARD`): off → images go to the image model's provider (as configured,
+- **Privacy guard** (`PRIVACY_GUARD`, cloud image model): off → images go to the image model's provider (as configured,
   `DOCS_VISION_MODEL`, default Claude Sonnet). On → the guard checks the key `vk-docs` like the chats (same mode
   observe/inform/enforce); with personal data the file is answered locally or not sent (`inform`: transcribed anyway,
   the notice is removed). Agents with `CONFIDENTIAL=true` never
-  send images to Claude/OpenAI: only to `DOCS_VISION_LOCAL_MODEL` (empty = OCR only).
+  send images to Claude/OpenAI: only to `DOCS_VISION_LOCAL_MODEL` (empty = such pages stay empty).
 
 ## Templates (skill per agent)
 
@@ -144,10 +150,11 @@ the identity provider – the login service refuses unverified e-mails).
 | `DOCS_ENABLED` | document search per agent (only with Onyx) |
 | `DOCS_NAS_HOST`, `DOCS_NAS_SHARE`, `DOCS_NAS_DOMAIN`, `DOCS_NAS_USER` | NAS (name or IP), share, Windows domain (empty = local account), account |
 | `DOCS_EXCLUDE` | more sub-folders to skip (comma-separated; `_vorlagen`, `_archiv` always) |
-| `DOCS_VISION`, `DOCS_BUDGET_1D`, `DOCS_BUDGET_1M` | image model for handwriting/photos and its budget in USD per day and month (key `vk-docs`) |
+| `DOCS_VISION`, `DOCS_VISION_MODE`, `DOCS_VISION_URL` | image model for scans, photos and handwriting: `cloud` or `local` (vLLM address of `kira-vision`) |
+| `DOCS_BUDGET_1D`, `DOCS_BUDGET_1M` | budget of the cloud image model in USD per day and month (key `vk-docs`) |
 | `DOCS_DOWNLOAD_LOG`, `DOCS_DOWNLOAD_LOG_DAYS` | download log on/off and days (empty = 90d) |
 | `DOCS_CLIENT_ID` | Keycloak client (default `kira-docs`) |
-| `DOCS_VISION_MODEL`, `DOCS_VISION_LOCAL_MODEL` | image model (default `anthropic/claude-sonnet-5-5`); local image model for `CONFIDENTIAL` agents (empty = OCR only) |
+| `DOCS_VISION_MODEL`, `DOCS_VISION_LOCAL_MODEL` | image model (default `anthropic/claude-sonnet-5-5`); local image model for `CONFIDENTIAL` agents (empty = none); both `vllm/kira-vision` with `DOCS_VISION_MODE=local` |
 
 Secrets only in `/opt/docs/env/` (600): NAS password and Onyx admin key (`docs-sync.env`), search key (`docs-search.env`),
 client and cookie secret (`docs-login.env`); `DOCS_SEARCH_KEY` also in `kira/env/librechat.env`, `VK_DOCS` in
