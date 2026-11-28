@@ -35,7 +35,8 @@ for line in sys.stdin:
     for c in sorted(set(src.split(","))):
         if c and c != "-":
             cats[d][c] += 1
-names = {"external": "Nach außen (sauber)", "local": "Lokal beantwortet", "refuse": "Abgelehnt"}
+names = {"external": "Nach außen (sauber)", "local": "Lokal beantwortet (Datenschutz, leichte/mittlere Sicherheitsbefunde)",
+         "refuse": "Abgelehnt (schwere Sicherheitsbefunde, Bilder/Sprache mit Daten)"}
 total = sum(dec.values())
 if not total:
     print("Keine Anfragen im Zeitraum."); sys.exit()
@@ -56,10 +57,10 @@ print("\n".join(out))
 ')
 
 label="letzte $((hours / 24)) Tage"; [ "$hours" -lt 48 ] && label="letzte $hours Stunden"
-echo "KIRA – Datenschutzprüfung ($label)"
+echo "KIRA – Datenschutz- und Sicherheitsprüfung ($label)"
 echo "$text"
 if [ -n "${SLACK_WEBHOOK_URL:-}" ]; then
-  slack ":shield: *KIRA – Datenschutzprüfung ($label)*
+  slack ":shield: *KIRA – Datenschutz- und Sicherheitsprüfung ($label)*
 \`\`\`
 $text
 \`\`\`"

@@ -346,7 +346,7 @@ if is_true PRIVACY_GUARD; then
   info "Modes: observe = only count, users notice nothing · inform = the agent model always answers, users get a notice"
   info "about the finding · enforce = refuse or answer locally$(is_true GUARD_TEST && printf ' (test mode: the agent model instead of the local one)')."
   ensure_optional GUARD_MODE "Mode: observe, inform or enforce (empty = observe – start with this)" '^(observe|inform|enforce)$' "observe, inform or enforce."
-  ensure_yesno GUARD_SLACK "Privacy guard: weekly counts (no content) to Slack?"
+  ensure_yesno GUARD_SLACK "Privacy guard: weekly counts of the privacy and safety checks (no content) to Slack?"
 fi
 
 ensure_yesno AGENT_GROUPS "Restrict agents per Keycloak group? (mapping in agents/groups.env, needs the \"groups\" claim in Keycloak)"
