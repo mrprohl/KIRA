@@ -81,7 +81,7 @@ Large version as an image: [docs/architecture.png](docs/architecture.png).
 | Stack | Service | Task | Why it is included |
 |---|---|---|---|
 | caddy | Caddy | certificates (Let's Encrypt), HTTPS, forwarding to the services | the only way in from outside; services publish no ports |
-| bifrost | Bifrost | one OpenAI-compatible interface for Claude and OpenAI: virtual key per service, budgets, rate limits, fallback, logs | provider keys stay in one place; costs per service (and optionally per user) are visible |
+| bifrost | Bifrost | one OpenAI-compatible interface for Claude, OpenAI and Azure OpenAI: virtual key per service, budgets, rate limits, fallback, replacement models for a missing provider, logs | provider keys stay in one place; costs per service (and optionally per user) are visible |
 | | PostgreSQL | configuration and logs of Bifrost | |
 | kira | LibreChat | KIRA web interface, SSO, agents, file upload, speech, images | ChatGPT-like, MIT licence, agents fixed by configuration |
 | | MongoDB | users, chats, agents | LibreChat's database |
@@ -181,6 +181,7 @@ restarts the affected services.
 | `LLM_API_DOMAIN`, `BIFROST_UI_DOMAIN` (+ `…_ALLOWED_IPS`) | LLM API for external applications and Bifrost web interface from outside |
 | `AGENT_BUILDER` | only switch via `scripts/agent-builder.sh on|off` |
 | `CODE_INTERPRETER`, `CODE_PARALLEL` | code interpreter (stack codeinterpreter, needs `/dev/kvm`): analyses, charts and documents in the chat; `CODE_PARALLEL` = runs at the same time (1–16, default 4) – section "Code interpreter" |
+| `AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`, `MODEL_REPLACEMENTS` | Azure OpenAI as third provider; replacement models for the models of a missing provider (Bifrost routing) – section "Model providers and replacement models" |
 | `DOCS_ENABLED`, `DOCS_*` | documents per agent from the NAS (needs Onyx): NAS address, share, account, excluded folders, image model and its budget, download log – [docs/README.md](../docs/README.md) |
 | `PRIVACY_GUARD`, `GUARD_*` | privacy guard with own LLMs on vLLM servers: personal/secret data answered locally, harmful requests refused; without GPU servers a test mode with Claude, OpenAI or Azure OpenAI (`GUARD_TEST`) – [PRIVACY-GUARD.md](PRIVACY-GUARD.md). `false` = as without it |
 
@@ -424,6 +425,21 @@ LibreChat ── kira-code ──► codeapi (API) ─► worker ─► sandbox:
   `CODE=true`, with agents per group only groups that have such an agent.
 - Operation: `bash /opt/codeinterpreter/codeapi.sh ps | logs --tail 50 <service> | restart` – details in
   [codeinterpreter/README.md](../codeinterpreter/README.md).
+
+## Model providers and replacement models
+
+Bifrost knows up to three providers: Claude (Anthropic), OpenAI and Azure OpenAI (`AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`
+in `env/setup.env`, models `azure/<deployment>`). `setup.sh` asks for each key; at least one is needed.
+
+If a provider is missing, `setup.sh` lists every model in use from it – agents (`agents/*.env`), model groups of own
+agents, titles and summaries, embeddings, images, speech, image transcription of the documents, the test mode of the
+privacy guard – and asks for a **replacement model** of an available provider. The agent files stay unchanged: Bifrost
+redirects the request with a routing rule (`rp-…` in `bifrost.json`, e.g. `openai/gpt-6.1-terra` → `azure/gpt-mini`),
+the virtual keys may use the replacement, and LibreChat puts the agent on the endpoint of the replacement (no Claude
+prompt caching for other providers). The fallback rules between Claude and OpenAI (`fb-…`) stay only while both are set
+up. The answers are stored in `MODEL_REPLACEMENTS` in `env/setup.env` (`provider/model=provider/model …`) – to change
+one, edit or delete it there and run `setup.sh` again. Embeddings, images and speech can stay without replacement
+(Anthropic has none of them) – these functions then do not work.
 
 ## Operations
 

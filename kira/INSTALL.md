@@ -12,7 +12,10 @@ code interpreter an additional 30–60 minutes (first build).
 
 Have ready (do not paste into chats or tickets):
 
-- [ ] Anthropic API key and OpenAI API key (`sk-proj-…`). Anthropic: preferably a **service account key** (does not
+- [ ] keys of the model providers you have – Claude (Anthropic), OpenAI, Azure OpenAI; at least one. A missing
+      provider is fine: `setup.sh` then asks which replacement model answers its models (see below)
+- [ ] Azure OpenAI (optional): endpoint `https://<resource>.openai.azure.com`, API key and the deployment names
+- [ ] Anthropic API key and OpenAI API key (`sk-proj-…`), if available. Anthropic: preferably a **service account key** (does not
       depend on one person), **scoped to one workspace** – a key without a workspace needs the header
       `anthropic-workspace-id`, which Bifrost does not send (error 400). A personal key (`sk-ant-usr…`) works too,
       but stops working when its owner leaves the organization.
@@ -126,6 +129,9 @@ Answers for this server:
 | LAN block | `yes` |
 | Domain for the LLM API | `llm.example.com`, allowed IPs: `203.0.113.10 203.0.113.20` |
 | Domain for the Bifrost web interface | empty (access via SSH tunnel) – or `bifrost.example.com` with `203.0.113.10` |
+| Anthropic / OpenAI API key | from step 1 – empty if you do not have that provider |
+| Azure OpenAI endpoint, deployment names, API key | from step 1 – endpoint empty = no Azure OpenAI |
+| Replacement model for … | only if a provider is missing: for each model in use of that provider (agents, model groups of own agents, titles, embeddings, images, speech …) a model of an available provider, e.g. `anthropic/claude-sonnet-5-5` or `azure/<deployment>`; for images, speech and embeddings empty = function off |
 | Name of the external service | one name per service (e.g. `automation`, `crm`), then its existing key; empty = done |
 | budgets | from step 1 |
 | Onyx API key | leave **empty** (comes in step 7) |

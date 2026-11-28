@@ -451,9 +451,12 @@ section "Bifrost (LLM gateway)"
 if [ -f "$BIFROST/env/bifrost.env" ]; then
   info "bifrost/env/bifrost.env exists – unchanged."
 else
-  ask ANTHROPIC "Anthropic API key (sk-ant-api…/sk-ant-usr…, scoped to one workspace)" secret
-  ask OPENAI    "OpenAI API key (sk-proj-…, platform.openai.com)" secret
+  info "Model providers: Claude (Anthropic), OpenAI and Azure OpenAI (asked next). Leave a key empty if you do not"
+  info "have that provider – models of a missing provider then go to a replacement model of your choice (Bifrost)."
+  ask_optional ANTHROPIC "Anthropic API key (sk-ant-api…/sk-ant-usr…, scoped to one workspace; empty = no Claude)" secret
+  ask_optional OPENAI    "OpenAI API key (sk-proj-…, platform.openai.com; empty = no OpenAI)" secret
   case $ANTHROPIC in
+    "") ;;
     sk-ant-oat*) warn "This is a subscription/OAuth token (sk-ant-oat…) – it does not work for the API." ;;
     sk-ant-admin*) warn "This is an Admin API key (sk-ant-admin…) – it cannot send requests to Claude." ;;
     sk-ant-*) ;;
@@ -521,17 +524,86 @@ if is_true DOCS_ENABLED && is_true DOCS_VISION && [ -z "$(env_get "$BIFROST/env/
   info "Virtual key VK_DOCS (document sync) added to bifrost/env/bifrost.env."
 fi
 VK_DOCS=$(env_get "$BIFROST/env/bifrost.env" VK_DOCS)
+# Azure OpenAI (optional): endpoint, deployments and key – asked once, kept in setup.env / bifrost.env
+ensure_optional AZURE_ENDPOINT "Azure OpenAI endpoint (e.g. https://my-resource.openai.azure.com; empty = no Azure OpenAI)" '^https://[A-Za-z0-9.-]+/?$' "Form https://<resource>.openai.azure.com"
+if [ -n "$(setup_get AZURE_ENDPOINT)" ]; then
+  ensure_text AZURE_DEPLOYMENTS "Azure OpenAI deployment names, comma-separated – used as models azure/<name> (e.g. gpt-mini,text-embedding-3-small)" '^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$' "Names separated by commas, no spaces."
+  env_set "$BIFROST/env/bifrost.env" AZURE_ENDPOINT "$(setup_get AZURE_ENDPOINT)"
+  if [ -z "$(env_get "$BIFROST/env/bifrost.env" AZURE_API_KEY)" ]; then
+    ask AZURE_KEY "Azure OpenAI API key (resource → Keys and Endpoint)" secret
+    env_set "$BIFROST/env/bifrost.env" AZURE_API_KEY "$AZURE_KEY"
+    unset AZURE_KEY
+  fi
+fi
+HAVE_PROVIDERS=""
+[ -n "$(env_get "$BIFROST/env/bifrost.env" ANTHROPIC_API_KEY)" ] && HAVE_PROVIDERS="$HAVE_PROVIDERS anthropic"
+[ -n "$(env_get "$BIFROST/env/bifrost.env" OPENAI_API_KEY)" ] && HAVE_PROVIDERS="$HAVE_PROVIDERS openai"
+[ -n "$(setup_get AZURE_ENDPOINT)" ] && [ -n "$(env_get "$BIFROST/env/bifrost.env" AZURE_API_KEY)" ] && HAVE_PROVIDERS="$HAVE_PROVIDERS azure"
+HAVE_PROVIDERS=${HAVE_PROVIDERS# }
+[ -n "$HAVE_PROVIDERS" ] || die "No model provider: enter at least one key (Anthropic or OpenAI in $BIFROST/env/bifrost.env, or Azure OpenAI)."
+info "Model providers: $HAVE_PROVIDERS"
+# Replacement models: every model in use whose provider is missing is answered by a replacement model – via a
+# routing rule in Bifrost (the agent files keep their model; Bifrost redirects the request)
+models_in_use() {  # lines "<model>|<used by>"
+  local f
+  for f in "$KIRA"/agents/*.env; do
+    [ "$(basename "$f")" = groups.env ] && continue
+    [ -n "$(env_get "$f" MODEL)" ] && echo "$(env_get "$f" MODEL)|agent $(env_get "$f" NAME)"
+  done
+  local ge="$KIRA/agents/groups.env"; [ -f "$ge" ] || ge="$ge.example"   # created from the template later on
+  if [ -f "$ge" ]; then   # model groups of own agents (builder.<group>=model,model,…)
+    sed -n 's/^builder\.\([^=]*\)=//p' "$ge" | tr -d '"' | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d' \
+      | while read -r m; do echo "$m|model groups of own agents"; done
+  fi
+  echo "anthropic/claude-haiku-5-5|titles, summaries and the image agent's prompts"
+  if ! is_true PRIVACY_GUARD || is_true GUARD_TEST; then echo "openai/$EMBEDDING_MODEL|document search (embeddings)"; fi
+  is_true IMAGE_GENERATION && echo "openai/$(setup_get IMAGE_MODEL)|image generation"
+  if is_true SPEECH; then
+    echo "openai/$(setup_get STT_MODEL)|speech input"
+    [ -n "$(setup_get TTS_MODEL)" ] && echo "openai/$(setup_get TTS_MODEL)|speech output"
+  fi
+  if is_true DOCS_ENABLED && is_true DOCS_VISION; then echo "$(setup_get DOCS_VISION_MODEL)|document sync (scans, handwriting)"; fi
+  if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
+    echo "$(setup_get GUARD_TEST_PRIVACY_MODEL)|privacy guard test: privacy check"
+    echo "$(setup_get GUARD_TEST_SAFETY_MODEL)|privacy guard test: safety check"
+    echo "$(setup_get GUARD_TEST_ANSWER_MODEL)|privacy guard test: answers"
+  fi
+}
+REPL=" $(setup_get MODEL_REPLACEMENTS) "
+declare -A USED_BY=()
+while IFS='|' read -r m who; do
+  [ -n "$m" ] || continue
+  USED_BY[$m]="${USED_BY[$m]:+${USED_BY[$m]}, }$who"
+done < <(models_in_use)
+for m in $(printf '%s\n' "${!USED_BY[@]}" | sort); do
+  prov=${m%%/*}
+  [[ " $HAVE_PROVIDERS " == *" $prov "* ]] && continue
+  [[ $prov == vllm ]] && continue
+  [[ $REPL == *" $m="* ]] && continue
+  optional=false; [[ ${USED_BY[$m]} != *agent* && ${USED_BY[$m]} != *titles* ]] && optional=true
+  info "Model $m is used by: ${USED_BY[$m]} – but ${prov} is not set up."
+  while :; do
+    if [ "$optional" = true ]; then
+      ask_optional val "Replacement model for $m (available: $HAVE_PROVIDERS – e.g. ${HAVE_PROVIDERS%% *}/…; empty = none, the function will not work)"
+    else
+      ask val "Replacement model for $m (available: $HAVE_PROVIDERS – e.g. ${HAVE_PROVIDERS%% *}/…)"
+    fi
+    [ -z "$val" ] && [ "$optional" = true ] && { warn "No replacement for $m – ${USED_BY[$m]} will not work."; break; }
+    if [[ $val =~ $GUARD_MODEL_RE ]] && [[ " $HAVE_PROVIDERS " == *" ${val%%/*} "* ]]; then
+      if [[ ${val%%/*} == azure ]] && [[ ",$(setup_get AZURE_DEPLOYMENTS)," != *",${val#azure/},"* ]]; then
+        echo "  azure/${val#azure/}: no such deployment (AZURE_DEPLOYMENTS: $(setup_get AZURE_DEPLOYMENTS))." >&2; continue
+      fi
+      REPL="$REPL$m=$val "; break
+    fi
+    echo "  Form provider/model with an available provider ($HAVE_PROVIDERS)." >&2
+  done
+done
+REPL=$(printf '%s\n' $REPL | sed '/^$/d' | sort -u | tr '\n' ' ' | sed 's/ $//')
+setup_set MODEL_REPLACEMENTS "$REPL"
+[ -n "$REPL" ] && info "Replacement models (Bifrost routing): $REPL"
 if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
   # test mode: the checks go through Bifrost with an own virtual key that the guard does not check
   [ -n "$(env_get "$BIFROST/env/bifrost.env" VK_GUARD)" ] || env_set "$BIFROST/env/bifrost.env" VK_GUARD "sk-bf-$(random_hex 24)"
-  if [ -n "$(setup_get AZURE_ENDPOINT)" ]; then
-    env_set "$BIFROST/env/bifrost.env" AZURE_ENDPOINT "$(setup_get AZURE_ENDPOINT)"
-    if [ -z "$(env_get "$BIFROST/env/bifrost.env" AZURE_API_KEY)" ]; then
-      ask AZURE_KEY "Azure OpenAI API key (resource → Keys and Endpoint)" secret
-      env_set "$BIFROST/env/bifrost.env" AZURE_API_KEY "$AZURE_KEY"
-      unset AZURE_KEY
-    fi
-  fi
 elif is_true PRIVACY_GUARD && [ -z "$(env_get "$BIFROST/env/bifrost.env" VLLM_API_KEY)" ]; then
   info "Privacy guard: API key of the vLLM servers (vllm serve … --api-key <key>, the same on all of them)."
   ask_optional VLLM_KEY "vLLM API key (empty = generate one now)" secret
@@ -670,13 +742,15 @@ GUARD_TEST_ON=$GUARD_TEST_ON GUARD_TEST_PRIVACY_MODEL=$(setup_get GUARD_TEST_PRI
 GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) GUARD_TEST_ANSWER_MODEL=$(setup_get GUARD_TEST_ANSWER_MODEL) \
 GUARD_TEST_B1D=$(setup_get GUARD_TEST_BUDGET_1D) GUARD_TEST_B1M=$(setup_get GUARD_TEST_BUDGET_1M) \
 GUARD_TEST_NOTICE=$(setup_get GUARD_TEST_NOTICE) \
+HAVE_PROVIDERS=$HAVE_PROVIDERS MODEL_REPLACEMENTS=$(setup_get MODEL_REPLACEMENTS) \
+AZURE_DEPLOYMENTS=$(setup_get AZURE_DEPLOYMENTS) \
 GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_get GUARD_PRIVACY_URL) \
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
 GUARD_EMBEDDING_URL=$(setup_get GUARD_EMBEDDING_URL) GUARD_TIMEOUT=$(setup_get GUARD_TIMEOUT) \
 GUARD_BLOCK_CATEGORIES=$(setup_get GUARD_BLOCK_CATEGORIES) GUARD_LOG_CATEGORIES=$(setup_get GUARD_LOG_CATEGORIES) \
 SEND_HEADERS=$(setup_get SEND_USER_HEADERS) LOG_CONTENT=$(setup_get LOG_CHAT_CONTENT) LOG_DAYS=${log_days:-90} \
 EXTRA_MODELS=$EXTRA_MODELS ORIGINS=$ORIGINS python3 -I - "$BIFROST_JSON" <<'PY'
-import json, os, sys
+import json, os, re, sys
 p = sys.argv[1]
 c = json.load(open(p, encoding="utf-8"))
 before = json.dumps(c, sort_keys=True)
@@ -752,13 +826,13 @@ gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") !
 provs = c.setdefault("providers", {})
 test_models = ([E["GUARD_TEST_PRIVACY_MODEL"], E["GUARD_TEST_SAFETY_MODEL"], E["GUARD_TEST_ANSWER_MODEL"]]
                if E["GUARD_TEST_ON"] == "true" else [])
-azure_deps = sorted({m.split("/", 1)[1] for m in test_models if m.startswith("azure/")})
-if (provs.get("azure", {}).get("keys") or [{}])[0].get("name") == "azure-guard" and not azure_deps:
-    provs.pop("azure")
-    for v in gov["virtual_keys"]:
-        v["provider_configs"] = [x for x in v.get("provider_configs", []) if x.get("provider") != "azure"]
-if azure_deps:
-    provs["azure"] = {"keys": [{"name": "azure-guard", "value": "env.AZURE_API_KEY", "weight": 1, "models": azure_deps,
+have = set(E["HAVE_PROVIDERS"].split())
+# Azure OpenAI (AZURE_ENDPOINT, AZURE_DEPLOYMENTS): provider "azure", deployment name = model name
+azure_deps = sorted({d for d in E["AZURE_DEPLOYMENTS"].split(",") if d}
+                    | {m.split("/", 1)[1] for m in test_models if m.startswith("azure/")})
+provs.pop("azure", None)
+if "azure" in have:
+    provs["azure"] = {"keys": [{"name": "azure-main", "value": "env.AZURE_API_KEY", "weight": 1, "models": azure_deps,
                                 "azure_key_config": {"endpoint": "env.AZURE_ENDPOINT"}}]}
 for m in test_models:                 # Claude/OpenAI models of the test must be known to their provider
     prov, name = m.split("/", 1)
@@ -822,6 +896,52 @@ if plugins:
     c["plugins"] = plugins
 else:
     c.pop("plugins", None)
+# Model providers that are not set up (no key): removed; their models go to the replacement models from setup.env
+# (MODEL_REPLACEMENTS "provider/model=provider/model …") – one routing rule per model, the virtual keys may use the
+# replacement instead. The fallback rules between Claude and OpenAI stay only while both are set up.
+repl = dict(x.split("=", 1) for x in E["MODEL_REPLACEMENTS"].split() if "=" in x)
+for prov in ("anthropic", "openai"):
+    if prov not in have:
+        provs.pop(prov, None)
+if lc_vk is not None and "azure" in have:
+    for d in azure_deps:
+        allow(lc_vk, "azure/" + d)
+for m in set(repl.values()):           # replacement targets must be known to their provider
+    prov, name = m.split("/", 1)
+    keys = provs.get(prov, {}).get("keys") or []
+    if keys and name not in keys[0].setdefault("models", []):
+        keys[0]["models"].append(name)
+missing = lambda prov: prov not in have and prov in ("anthropic", "openai", "azure")
+for v in gov.get("virtual_keys", []):
+    kept = []
+    for pcfg in v.get("provider_configs", []):
+        if missing(pcfg.get("provider")):
+            for name in pcfg.get("allowed_models", []):
+                target = repl.get(f"{pcfg['provider']}/{name}")
+                if target:
+                    kept.append(target)
+        else:
+            kept.append(pcfg)
+    v["provider_configs"] = [x for x in kept if isinstance(x, dict)]
+    for target in [x for x in kept if isinstance(x, str)]:
+        allow(v, target)
+    if not v["provider_configs"]:
+        print(f"WARNING: virtual key {v.get('id')} has no model left (provider missing, no replacement).")
+rules = [r for r in gov.get("routing_rules", []) if not str(r.get("id", "")).startswith("rp-")]
+def rule_ok(r):
+    provs_in = set(re.findall(r'provider == "([a-z]+)"', r.get("cel_expression", "")))
+    provs_in |= {f.split("/", 1)[0] for f in r.get("fallbacks", []) if isinstance(f, str)}
+    return not any(missing(p) for p in provs_in)
+rules = [r for r in rules if rule_ok(r)]
+for i, (src, dst) in enumerate(sorted(repl.items())):
+    sp, sm = src.split("/", 1)
+    dp, dm = dst.split("/", 1)
+    if not missing(sp) or missing(dp):
+        continue
+    rules.append({"id": f"rp-{i + 1}", "name": f"Replacement {src} → {dst}", "enabled": True, "scope": "global",
+                  "priority": 10 + i, "cel_expression": f'provider == "{sp}" && model.endsWith("{sm}")',
+                  "targets": [{"provider": dp, "model": dm, "weight": 1}]})
+gov["routing_rules"] = rules
 if json.dumps(c, sort_keys=True) != before:
     with open(p, "w", encoding="utf-8") as fh:
         json.dump(c, fh, indent=2, ensure_ascii=False)

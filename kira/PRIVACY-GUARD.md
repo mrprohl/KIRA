@@ -29,8 +29,10 @@ To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`G
 | embeddings | – | OpenAI as without the guard | `kira-embedding` |
 
 - Models as Bifrost IDs: `anthropic/<model>`, `openai/<model>` or `azure/<deployment name>`. For Azure `setup.sh` asks for
-  the endpoint (`https://<resource>.openai.azure.com`, `AZURE_ENDPOINT`) and the API key (`AZURE_API_KEY` in
-  `/opt/bifrost/env/bifrost.env`) and adds the provider `azure` to `bifrost.json`; the deployment name is the model name.
+  the endpoint (`https://<resource>.openai.azure.com`, `AZURE_ENDPOINT`), the deployments and the API key (`AZURE_API_KEY`
+  in `/opt/bifrost/env/bifrost.env`) like for every other use of Azure OpenAI (README, section "Model providers and
+  replacement models"); the deployment name is the model name. A default model of a provider you do not have is
+  answered by its replacement model.
 - The checks run through Bifrost itself with an own virtual key `vk-guard` (`VK_GUARD`, not checked by the guard) and a
   budget per day and month (`GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`). Timeout 20 s instead of 8 s.
 - No vLLM provider, no firewall exceptions in the LAN.

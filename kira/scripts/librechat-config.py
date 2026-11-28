@@ -554,9 +554,19 @@ def builder_endpoint_name(model):
     return PROVIDER_LABELS.get(prov, prov.capitalize()).replace(".", "-")
 
 
+# replacement models (setup.env MODEL_REPLACEMENTS, set by setup.sh when a provider is not set up): Bifrost redirects
+# the model; the agents keep their model, only the endpoint (and with it cache_control) follows the replacement
+REPLACE = {}
+
+
+def eff_provider(model):
+    """Provider that really answers the model (after a replacement in Bifrost)."""
+    return provider_of(REPLACE.get(model, model))
+
+
 def fixed_endpoint_name(model):
     """Endpoint of a fixed agent: "Bifrost" for Claude, "Bifrost OpenAI" etc. for other providers (no cache_control)."""
-    prov = provider_of(model)
+    prov = eff_provider(model)
     return ENDPOINT if prov == "anthropic" else f"{ENDPOINT} {PROVIDER_LABELS.get(prov, prov.capitalize())}"
 
 
@@ -578,7 +588,7 @@ def check_allowed(model, where):
                             _ALLOWED.add(f"{pc.get('provider')}/{m}")
         except (OSError, ValueError):
             pass            # no bifrost.json (yet): no check
-    if _ALLOWED and model not in _ALLOWED:
+    if _ALLOWED and REPLACE.get(model, model) not in _ALLOWED:
         fail(f"{where}: model {model!r} is not allowed for the Bifrost key vk-librechat – allowed: "
              f"{', '.join(sorted(_ALLOWED))}")
 
@@ -596,6 +606,7 @@ def write_json(path, data):
 def main():
     s = read_env(os.path.join(KIRA_DIR, "env", "setup.env"))
     lc = read_env(os.path.join(KIRA_DIR, "env", "librechat.env"))
+    REPLACE.update(dict(x.split("=", 1) for x in s.get("MODEL_REPLACEMENTS", "").split() if "=" in x))
     where = "env/setup.env"
     setup = {
         "ONYX_ENABLED": is_yes(s.get("ONYX_ENABLED"), "ONYX_ENABLED", where),
@@ -642,7 +653,7 @@ def main():
         "name": ENDPOINT,
         "apiKey": "${BIFROST_API_KEY}",
         "baseURL": "http://bifrost:8080/v1",
-        "models": {"default": [m for m in models if provider_of(m) == "anthropic"], "fetch": False},
+        "models": {"default": [m for m in models if eff_provider(m) == "anthropic"] or [TITLE_MODEL], "fetch": False},
         "titleConvo": True,
         # privacy guard: titles ask for an alias – the guard sends them to TITLE_MODEL or, with personal data, to the
         # local model, and adds no notice to titles (kira/PRIVACY-GUARD.md)
@@ -652,6 +663,8 @@ def main():
         # through). Repeated parts (history, search results) then cost about 1/10. Only on Claude endpoints.
         "addParams": {"cache_control": {"type": "ephemeral"}},
     }
+    if eff_provider(TITLE_MODEL) != "anthropic":
+        endpoint.pop("addParams")       # no Claude behind it (replacement model) – no Anthropic prompt caching
     if setup["SEND_USER_HEADERS"]:
         # only end up in the Bifrost logs (logging_headers), not at Anthropic/OpenAI
         endpoint["headers"] = {
@@ -669,13 +682,13 @@ def main():
         ep = json.loads(json.dumps(endpoint))
         ep["name"] = name
         ep["models"] = {"default": ep_models, "fetch": False}
-        if any(provider_of(m) != "anthropic" for m in ep_models):
+        if any(eff_provider(m) != "anthropic" for m in ep_models):
             ep.pop("addParams", None)
         return ep
 
     # fixed agents of other providers (e.g. MODEL=openai/gpt-6.1-sol): one endpoint per provider
-    for prov in sorted({provider_of(m) for m in models} - {"anthropic"}):
-        ep_models = [m for m in models if provider_of(m) == prov]
+    for prov in sorted({eff_provider(m) for m in models} - {"anthropic"}):
+        ep_models = [m for m in models if eff_provider(m) == prov]
         ep = variant(fixed_endpoint_name(ep_models[0]), ep_models)
         if prov == "vllm":
             ep["titleModel"] = LOCAL_MODEL         # CONFIDENTIAL agents: titles local as well
