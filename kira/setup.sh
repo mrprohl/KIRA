@@ -542,6 +542,31 @@ HAVE_PROVIDERS=""
 HAVE_PROVIDERS=${HAVE_PROVIDERS# }
 [ -n "$HAVE_PROVIDERS" ] || die "No model provider: enter at least one key (Anthropic or OpenAI in $BIFROST/env/bifrost.env, or Azure OpenAI)."
 info "Model providers: $HAVE_PROVIDERS"
+# Privacy guard test mode: optionally an own provider API key only for the privacy and safety checks (vk-guard is pinned
+# to it) – their costs show up separately at the provider; the answers on a hit stay on the normal key
+GUARD_KEY_PROVIDERS=""
+if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
+  ensure_yesno GUARD_TEST_OWN_KEY "Own provider API key only for the privacy and safety checks (costs separate from the agents)?"
+  if is_true GUARD_TEST_OWN_KEY; then
+    for prov in $(printf '%s\n' "$(setup_get GUARD_TEST_PRIVACY_MODEL)" "$(setup_get GUARD_TEST_SAFETY_MODEL)" | cut -d/ -f1 | sort -u); do
+      case $prov in anthropic) label=Anthropic ;; openai) label=OpenAI ;; azure) label="Azure OpenAI" ;; *) continue ;; esac
+      var="${prov^^}_API_KEY_GUARD"
+      if [ "$prov" = azure ]; then
+        ensure_optional AZURE_GUARD_ENDPOINT "Checks with own key – Azure OpenAI endpoint (empty = $(setup_get AZURE_ENDPOINT))" '^https://[A-Za-z0-9.-]+/?$' "Form https://<resource>.openai.azure.com"
+        ep=$(setup_get AZURE_GUARD_ENDPOINT)
+        env_set "$BIFROST/env/bifrost.env" AZURE_GUARD_ENDPOINT "${ep:-$(setup_get AZURE_ENDPOINT)}"
+      fi
+      if [ -z "$(env_get "$BIFROST/env/bifrost.env" "$var")" ]; then
+        ask GUARD_KEY "Checks with own key – $label API key (used only for the privacy and safety checks)" secret
+        env_set "$BIFROST/env/bifrost.env" "$var" "$GUARD_KEY"
+        unset GUARD_KEY
+      fi
+      GUARD_KEY_PROVIDERS="$GUARD_KEY_PROVIDERS $prov"
+    done
+    GUARD_KEY_PROVIDERS=${GUARD_KEY_PROVIDERS# }
+    info "Privacy and safety checks with own API key: $GUARD_KEY_PROVIDERS (Bifrost key ${GUARD_KEY_PROVIDERS// /-guard, }-guard)"
+  fi
+fi
 # Replacement models: every model in use whose provider is missing is answered by a replacement model – via a
 # routing rule in Bifrost (the agent files keep their model; Bifrost redirects the request)
 models_in_use() {  # lines "<model>|<used by>"
@@ -564,8 +589,11 @@ models_in_use() {  # lines "<model>|<used by>"
   fi
   if is_true DOCS_ENABLED && is_true DOCS_VISION; then echo "$(setup_get DOCS_VISION_MODEL)|document sync (scans, handwriting)"; fi
   if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
-    echo "$(setup_get GUARD_TEST_PRIVACY_MODEL)|privacy guard test: privacy check"
-    echo "$(setup_get GUARD_TEST_SAFETY_MODEL)|privacy guard test: safety check"
+    local gm   # checks with an own key of their provider need no replacement
+    for gm in "$(setup_get GUARD_TEST_PRIVACY_MODEL)|privacy guard test: privacy check" \
+              "$(setup_get GUARD_TEST_SAFETY_MODEL)|privacy guard test: safety check"; do
+      [[ " $GUARD_KEY_PROVIDERS " == *" ${gm%%/*} "* ]] || echo "$gm"
+    done
     echo "$(setup_get GUARD_TEST_ANSWER_MODEL)|privacy guard test: answers"
   fi
 }
@@ -741,7 +769,7 @@ DOCS_VISION_MODEL=$(setup_get DOCS_VISION_MODEL) DOCS_VISION_LOCAL_MODEL=$(setup
 GUARD_TEST_ON=$GUARD_TEST_ON GUARD_TEST_PRIVACY_MODEL=$(setup_get GUARD_TEST_PRIVACY_MODEL) \
 GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) GUARD_TEST_ANSWER_MODEL=$(setup_get GUARD_TEST_ANSWER_MODEL) \
 GUARD_TEST_B1D=$(setup_get GUARD_TEST_BUDGET_1D) GUARD_TEST_B1M=$(setup_get GUARD_TEST_BUDGET_1M) \
-GUARD_TEST_NOTICE=$(setup_get GUARD_TEST_NOTICE) \
+GUARD_TEST_NOTICE=$(setup_get GUARD_TEST_NOTICE) GUARD_KEY_PROVIDERS=$GUARD_KEY_PROVIDERS \
 HAVE_PROVIDERS=$HAVE_PROVIDERS MODEL_REPLACEMENTS=$(setup_get MODEL_REPLACEMENTS) \
 AZURE_DEPLOYMENTS=$(setup_get AZURE_DEPLOYMENTS) \
 GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_get GUARD_PRIVACY_URL) \
@@ -912,10 +940,11 @@ for m in set(repl.values()):           # replacement targets must be known to th
     if keys and name not in keys[0].setdefault("models", []):
         keys[0]["models"].append(name)
 missing = lambda prov: prov not in have and prov in ("anthropic", "openai", "azure")
+own_guard = set(E["GUARD_KEY_PROVIDERS"].split()) if E["GUARD_ON"] == "true" and E["GUARD_TEST_ON"] == "true" else set()
 for v in gov.get("virtual_keys", []):
     kept = []
     for pcfg in v.get("provider_configs", []):
-        if missing(pcfg.get("provider")):
+        if missing(pcfg.get("provider")) and not (v.get("id") == "vk-guard" and pcfg.get("provider") in own_guard):
             for name in pcfg.get("allowed_models", []):
                 target = repl.get(f"{pcfg['provider']}/{name}")
                 if target:
@@ -942,6 +971,36 @@ for i, (src, dst) in enumerate(sorted(repl.items())):
                   "priority": 10 + i, "cel_expression": f'provider == "{sp}" && model.endsWith("{sm}")',
                   "targets": [{"provider": dp, "model": dm, "weight": 1}]})
 gov["routing_rules"] = rules
+# Own provider key for the checks (GUARD_KEY_PROVIDERS): key <provider>-guard next to <provider>-main, vk-guard may use
+# only that key, all other virtual keys only the main key – so the checks show up separately at the provider.
+# Switched off: the -guard keys are removed and the virtual keys may use all keys again.
+guard_provs = own_guard
+for prov, pcfg in list(provs.items()):
+    pcfg["keys"] = [k for k in pcfg.get("keys", []) if k.get("name") != f"{prov}-guard"]
+    for k in pcfg["keys"]:
+        if k.get("name") == f"{prov}-main":
+            k["id"] = k["name"]
+for prov in sorted(guard_provs):
+    names = sorted({m.split("/", 1)[1] for m in test_models[:2] if m.startswith(prov + "/")})
+    key = {"id": f"{prov}-guard", "name": f"{prov}-guard", "value": f"env.{prov.upper()}_API_KEY_GUARD",
+           "weight": 1, "models": names}
+    if prov == "azure":
+        key["azure_key_config"] = {"endpoint": "env.AZURE_GUARD_ENDPOINT"}
+    provs.setdefault(prov, {}).setdefault("keys", []).append(key)
+for v in gov.get("virtual_keys", []):
+    for pcfg in v.get("provider_configs", []):
+        prov = pcfg.get("provider")
+        if prov not in ("anthropic", "openai", "azure"):
+            continue
+        if prov in guard_provs:
+            pcfg["key_ids"] = [f"{prov}-guard" if v.get("id") == "vk-guard" else f"{prov}-main"]
+        else:
+            pcfg["key_ids"] = ["*"]
+if guard_provs:   # replacement rules (provider without main key) must not catch the checks on their own key
+    for r in rules:
+        sp = re.match(r'provider == "([a-z]+)"', r.get("cel_expression", ""))
+        if str(r.get("id", "")).startswith("rp-") and sp and sp.group(1) in guard_provs:
+            r["cel_expression"] += ' && virtual_key_id != "vk-guard"'
 if json.dumps(c, sort_keys=True) != before:
     with open(p, "w", encoding="utf-8") as fh:
         json.dump(c, fh, indent=2, ensure_ascii=False)
@@ -1100,6 +1159,7 @@ fi
 # Help link in the user menu ("/" hides the entry)
 help_url=$(setup_get HELP_URL); env_set "$LC_ENV" HELP_AND_FAQ_URL "${help_url:-/}"
 # Create the terms of use text once from the template (freely editable afterwards)
+(umask 022; mkdir -p "$KIRA/config")
 if is_true TERMS_ENABLED && [ ! -f "$KIRA/config/terms-of-use.md" ]; then
   install -m 644 "$KIRA/terms-of-use.md.example" "$KIRA/config/terms-of-use.md"
   warn "Terms of use: template copied to $KIRA/config/terms-of-use.md – fill in the contact line (last line); deletion periods are filled in from setup.env."

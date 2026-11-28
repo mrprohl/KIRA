@@ -35,6 +35,16 @@ To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`G
   answered by its replacement model.
 - The checks run through Bifrost itself with an own virtual key `vk-guard` (`VK_GUARD`, not checked by the guard) and a
   budget per day and month (`GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`). Timeout 20 s instead of 8 s.
+- **Own API key for the checks (optional, `GUARD_TEST_OWN_KEY=true`):** `setup.sh` asks per provider of the two check
+  models for a separate API key (`ANTHROPIC_API_KEY_GUARD`, `OPENAI_API_KEY_GUARD`, `AZURE_API_KEY_GUARD` with
+  `AZURE_GUARD_ENDPOINT`, empty = the normal endpoint – all in `/opt/bifrost/env/bifrost.env`). Bifrost gets a second key
+  `<provider>-guard` next to `<provider>-main`; `vk-guard` may use only the guard key, all other virtual keys only the
+  main key. So the costs of the checks show up separately at the provider (e.g. an own Anthropic workspace or OpenAI
+  project). The answers on a hit stay on the normal key (they run with LibreChat's key). The provider needs no main
+  key: with only a guard key for e.g. Anthropic the checks use Claude, the agents the replacement models. For Azure a
+  second key of the same resource only separates the Bifrost log – for separate bills use a second resource
+  (`AZURE_GUARD_ENDPOINT`) with a deployment of the same name. Switching off: `GUARD_TEST_OWN_KEY=false`, run
+  `setup.sh` – the guard keys are removed from `bifrost.json`.
 - No vLLM provider, no firewall exceptions in the LAN.
 - Users get the **same answers and notices as in live operation** ("⚠️ Lokal beantwortet – deine Anfrage enthielt
   Namen. Sie hat die KIRA-Umgebung nicht verlassen."), so the test looks exactly like the later operation. That sentence is not
@@ -45,7 +55,7 @@ To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`G
   The test mode shows how the guard decides (counts, wrong hits, refusals), it does not protect data. Test with
   invented example data, or only with the providers your data protection officer has approved.
 - **Switching to the GPU servers later:** `GUARD_TEST=false` in `env/setup.env`, `bash /opt/kira/setup.sh` – it asks for
-  the four vLLM addresses; `vk-guard`, its budgets and the Azure provider are removed. Documents uploaded in the test
+  the four vLLM addresses; `vk-guard`, its budgets, the guard keys and the Azure provider are removed. Documents uploaded in the test
   have OpenAI embeddings and have to be uploaded again (`setup.sh` warns).
 
 ## Components
@@ -132,6 +142,7 @@ with a hit to the local model – without notice.
 | `PRIVACY_GUARD` | `true` = on; `false` = KIRA as without the guard | asked |
 | `GUARD_TEST` | test mode with cloud models instead of vLLM (section "Test mode") | asked |
 | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_ANSWER_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
+| `GUARD_TEST_OWN_KEY` | own provider API key only for the two checks (section "Test mode") | asked (test mode) |
 | `GUARD_TEST_NOTICE` | `true` = test notice naming the answer model instead of the live notice | `false` |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `enforce` | `observe` |
