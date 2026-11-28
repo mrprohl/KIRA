@@ -248,13 +248,13 @@ claim from the ID token at login. **Exactly one group applies per user** – wit
 and in once (until then they see no agent).
 
 Once in Keycloak (realm `kira`):
-1. Create the groups (e.g. `kira-users-it`, `kira-users-default`, `kira-users-custom`); put each user in exactly one group.
+1. Create the groups (e.g. `kira-users-default`, `kira-users-all`); put each user in exactly one group.
 2. *Clients* → `kira` → *Client scopes* → `kira-dedicated` → *Add mapper* → *By configuration* →
    **Group Membership**: name and *Token Claim Name* `groups`, **Full group path off**, *Add to ID token* on.
 3. **Default group:** *Realm settings* → *User registration* → *Default groups* → `kira-users-default`. New accounts (also on
    first login via Microsoft 365) land in `kira-users-default` automatically; assign existing accounts without a group once by
    hand (default groups do not apply retroactively).
-4. Check: *Client scopes* → *Evaluate* → test user → *Generated ID token*: `"groups": ["kira-users-it"]`.
+4. Check: *Client scopes* → *Evaluate* → test user → *Generated ID token*: `"groups": ["kira-users-default"]`.
 
 To change: edit `agents/groups.env`, `bash /opt/kira/setup.sh` (or just `scripts/agent-groups.sh`); the script
 deletes removed groups in LibreChat. To switch off: `AGENT_GROUPS=false`, `setup.sh` – login via the roles
@@ -266,7 +266,7 @@ Optional, only with `AGENT_GROUPS=true`. Three kinds of Keycloak groups, each wi
 
 | Group | Says | Example |
 |---|---|---|
-| agent group | which fixed agents someone sees | `kira-users-it` |
+| agent group | which fixed agents someone sees | `kira-users-default` |
 | `BUILDER_GROUP` | whether someone may build own agents (yes/no) | `kira-builder` |
 | model group | which models they may use for that | `kira-model-default` |
 
@@ -281,11 +281,11 @@ Examples (groups as in `agents/groups.env.example`):
 
 | User | Keycloak groups | Fixed agents | Agent builder | Models in the builder |
 |---|---|---|---|---|
-| Anna | `kira-users-it` | IT agents | no | – |
-| Ben | `kira-users-it`, `kira-builder`, `kira-model-default` | IT agents | yes | Haiku, Luna, Terra |
+| Anna | `kira-users-default` | default agents | no | – |
+| Ben | `kira-users-all`, `kira-builder`, `kira-model-default` | all agents | yes | Haiku, Luna, Terra |
 | Clara | `kira-users-default`, `kira-builder`, `kira-model-default`, `kira-model-plus` | default agents | yes | Haiku, Sonnet, Luna, Terra, Sol |
 | David | `kira-users-default`, `kira-model-premium` | default agents | no – `kira-builder` missing | – |
-| Eva | `kira-users-custom`, `kira-builder` | custom agents | no – model group missing (the sync reports it) | – |
+| Eva | `kira-users-default`, `kira-builder` | default agents | no – model group missing (the sync reports it) | – |
 | Admin | `kira-admins` | all | yes | all, with all parameters |
 
 ```
