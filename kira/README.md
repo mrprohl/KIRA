@@ -378,16 +378,20 @@ could search the indexed intranet content. KIRA itself talks to Onyx internally 
    admin. Then restrict sign-up in the Onyx admin settings to invited users (invite-only; the label may differ between
    versions). (Optionally SSO via Keycloak later: Admin → Organization → SSO Providers → OIDC; included in the
    Community Edition.)
-2. **LLM:** Admin → LLM providers → OpenAI-compatible/custom: base URL `http://bifrost:8080/v1`,
-   API key `VK_ONYX` (`grep ^VK_ONYX /opt/bifrost/env/bifrost.env`), models e.g. `anthropic/claude-sonnet-5-5`.
-3. **API key for KIRA:** Admin → API Keys → new key (role Basic), then `bash /opt/kira/setup.sh` – it asks for the key
-   and shows the agent "Intranet".
+2. **LLM:** Admin → Language Models → *Gateways & Routers* → **Bifrost** (or *Custom Models* → OpenAI-compatible):
+   base URL `http://bifrost:8080/v1`, API key `VK_ONYX` (`grep ^VK_ONYX /opt/bifrost/env/bifrost.env`), models e.g.
+   `anthropic/claude-sonnet-5-5`.
+3. **Key for KIRA:** service accounts (API keys) need a Business/Enterprise plan; in the Community Edition an
+   **access token** of the Onyx admin (Settings → Accounts & Access → Access Tokens, *Full access*). Then
+   `bash /opt/kira/setup.sh` – it asks for the key and shows the agent "Intranet". The token acts as that admin: if
+   the account is deleted or the token expires, KIRA loses the access (a separate Onyx admin account just for KIRA
+   keeps it independent of people).
 4. **SharePoint:** in Entra create an app registration with the application permission **`Sites.Selected`** (instead of
    `Sites.Read.All`) and grant it read access only to the released sites via Microsoft Graph (e.g. documents,
    notes). In Onyx create the connector "SharePoint" with tenant ID, client ID, secret and the site URLs. Onyx then only
    sees what everyone may see – taking over SharePoint permissions is only available in the paid version.
-5. **With the documents per agent** (`DOCS_ENABLED`): additionally an API key with role **Admin** for the document sync
-   and optionally one with role Basic for the search (`setup.sh` asks). Each agent's folder becomes the document set
+5. **With the documents per agent** (`DOCS_ENABLED`): a key with admin rights for the document sync (the admin's
+   access token, or a service account with the group Admin) and optionally one for the search (`setup.sh` asks). Each agent's folder becomes the document set
    `kira-<agent>`; a SharePoint connector for an agent goes into the same set ([docs/README.md](../docs/README.md)).
    Everyone with an Onyx account sees all document sets – keep Onyx accounts to admins.
 

@@ -1226,8 +1226,9 @@ if is_true TERMS_ENABLED && [ ! -f "$KIRA/config/terms-of-use.md" ]; then
 fi
 if is_true IMAGE_GENERATION; then env_set "$LC_ENV" IMAGE_GEN_OAI_MODEL "$(image_id)"; fi
 if is_true ONYX_ENABLED && [ -z "$(env_get "$LC_ENV" ONYX_API_KEY)" ]; then
-  info "Agent \"Intranet\": the Onyx API key is still missing. It is created in the Onyx admin area (README, section Onyx)."
-  ask_optional ONYX_KEY "Onyx API key (empty = later, then run setup.sh again)" secret
+  info "Agent \"Intranet\": the Onyx key is still missing – Community Edition: as the Onyx admin Settings → Accounts & Access"
+  info "→ Access Tokens → new token (Full access); with a Business/Enterprise plan a service account (README, section Onyx)."
+  ask_optional ONYX_KEY "Onyx API key or access token (empty = later, then run setup.sh again)" secret
   [ -n "$ONYX_KEY" ] && env_set "$LC_ENV" ONYX_API_KEY "$ONYX_KEY" && info "ONYX_API_KEY stored."
   unset ONYX_KEY
 fi
@@ -1454,12 +1455,13 @@ if is_true DOCS_ENABLED; then
   if [ -z "$NAS_PW" ]; then ask NAS_PW "Password of the NAS account $(setup_get DOCS_NAS_USER)" secret; fi
   ONYX_ADMIN=$(env_get "$SYNC_ENV" ONYX_ADMIN_KEY)
   if [ -z "$ONYX_ADMIN" ]; then
-    info "Document sync: needs a key from the Onyx admin area → API Keys, role Admin (creates connectors and document sets)."
-    ask_optional ONYX_ADMIN "Onyx admin API key (empty = later, then run setup.sh again)" secret
+    info "Document sync: needs an Onyx key with admin rights (creates connectors and document sets) – an access token of"
+    info "the Onyx admin (Full access) or a service account with the group Admin; it may be the same token as above."
+    ask_optional ONYX_ADMIN "Onyx admin API key or access token (empty = later, then run setup.sh again)" secret
   fi
   ONYX_SEARCH=$(env_get "$DOCS/env/docs-search.env" ONYX_SEARCH_KEY)
   if [ -z "$ONYX_SEARCH" ] && [ ! -f "$DOCS/env/docs-search.env" ]; then
-    info "Document search: a key with role Basic is enough. Empty = the key of LibreChat (ONYX_API_KEY)."
+    info "Document search: a key with search rights is enough. Empty = the key of LibreChat (ONYX_API_KEY)."
     ask_optional ONYX_SEARCH "Onyx search API key (empty = ONYX_API_KEY)" secret
   fi
   CLIENT_SECRET=$(env_get "$LOGIN_ENV" OAUTH2_PROXY_CLIENT_SECRET)

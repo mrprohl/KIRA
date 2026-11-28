@@ -158,8 +158,10 @@ the identity provider – the login service refuses unverified e-mails).
 
 Secrets only in `/opt/docs/env/` (600): NAS password and Onyx admin key (`docs-sync.env`), search key (`docs-search.env`),
 client and cookie secret (`docs-login.env`); `DOCS_SEARCH_KEY` also in `kira/env/librechat.env`, `VK_DOCS` in
-`bifrost/env/bifrost.env`. Onyx keys: admin area → API Keys – role **Admin** for the sync (creates connectors and
-document sets), role **Basic** for the search (empty = LibreChat's `ONYX_API_KEY`).
+`bifrost/env/bifrost.env`. Onyx keys: in the Community Edition access tokens of the Onyx admin (Settings → Accounts &
+Access → Access Tokens, *Full access*) – the sync needs admin rights (creates connectors and document sets); with a
+Business/Enterprise plan service accounts (group Admin for the sync, Basic for the search). Search key empty =
+LibreChat's `ONYX_API_KEY`.
 
 `setup.sh` resolves the NAS name on every run and allows exactly this IP on port 445 (`DOCS_NAS_DST` in
 `config/egress.env`); after starting it checks the connection (`python -m kiradocs.sync --check`).

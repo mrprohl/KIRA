@@ -217,13 +217,16 @@ nano /opt/kira/agents/40-images.env                    # enter AGENT_ID=agent_�
 
 1. `https://<onyx-domain>` from an allowed IP (`ONYX_ALLOWED_IPS`) → create the first account right away (becomes
    admin), then restrict sign-up to invited users in the Onyx admin settings (label may differ between versions).
-2. **LLM:** Admin → LLM providers → OpenAI-compatible: base URL `http://bifrost:8080/v1`, API key
-   `grep ^VK_ONYX /opt/bifrost/env/bifrost.env`, model `anthropic/claude-sonnet-5-5` (fast model `anthropic/claude-haiku-5-5`).
+2. **LLM:** Admin → Language Models → *Gateways & Routers* → **Bifrost** → Connect (or *Custom Models* →
+   OpenAI-compatible): base URL `http://bifrost:8080/v1`, API key `grep ^VK_ONYX /opt/bifrost/env/bifrost.env`,
+   model `anthropic/claude-sonnet-5-5` (fast model `anthropic/claude-haiku-5-5`).
 3. **SharePoint:** in Entra create an app registration "KIRA Onyx" with the application permission **Sites.Selected**
    (admin consent), create a client secret; via Microsoft Graph give the app **read access only to the released
    sites** (e.g. manuals, notes, documents). In Onyx: Connectors → SharePoint → tenant ID, client ID, secret,
    site URLs → start indexing.
-4. **API key for KIRA:** Admin → API Keys → new key (role Basic) → copy, then:
+4. **Key for KIRA:** service accounts (API keys) need a Business/Enterprise plan – in the Community Edition use an
+   **access token** of the Onyx admin: Settings → Accounts & Access → Access Tokens → new token, *Full access*, no
+   expiry (or 365 days, then renew) → copy, then:
 
 ```bash
 bash /opt/kira/setup.sh                                # asks for the Onyx API key, start with "yes"
@@ -287,8 +290,9 @@ In KIRA (agent **KIRA**):
 
 ## Step 8d – Documents per agent (only if enabled)
 
-1. Onyx admin area → API Keys: one key with role **Admin** (document sync) and one with role **Basic** (search), then
-   `bash /opt/kira/setup.sh` – it asks for both (search empty = the key of LibreChat), start with `yes`.
+1. A key with admin rights for the document sync: the access token from step 7 (Full access of the admin) or a
+   second one; with Business/Enterprise a service account with the group Admin. Then `bash /opt/kira/setup.sh` – it
+   asks for it and for the search key (empty = the key of LibreChat), start with `yes`.
 2. Checks:
 
 ```bash

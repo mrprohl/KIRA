@@ -163,8 +163,10 @@ Tested with real traffic (network namespaces, iptables as on the server):
   (`DOCS_VISION_MODE=local`, Bifrost reaches exactly its ip:port, nothing leaves the house). There is no OCR on the
   KIRA server any more – fewer packages in the image, but in the cloud mode every page without a text layer goes to
   the provider.
-- The Onyx key of `docs-sync` has the role Admin (the ingestion API needs it) – it stays in the container that parses
-  the files; `docs-search` uses its own key with role Basic.
+- The Onyx key of `docs-sync` has admin rights (the ingestion API needs it) – it stays in the container that parses
+  the files. In the Community Edition there are no service accounts: the keys are access tokens of an Onyx admin
+  (full access) – `docs-search` and LibreChat then also hold an admin token; use a separate Onyx admin account just for
+  KIRA, keep the tokens only in `env/` (600) and renew them when they expire.
 
 ### Secrets
 
