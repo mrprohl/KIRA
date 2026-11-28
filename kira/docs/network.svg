@@ -47,7 +47,7 @@
 <text x="230" y="246" text-anchor="middle">kira-llm</text>
 <text x="128" y="326">kira-search</text>
 <text x="300" y="438">kira-onyx</text>
-<text x="348" y="326">privacy guard: ip:port only</text>
+<text x="348" y="326">guard, image model: ip:port only</text>
 <text x="26" y="440">kira-code</text>
 <text x="222" y="540">kira-docs</text>
 <text x="650" y="644" text-anchor="end">kira-docsweb: /dokumente/ after login</text>

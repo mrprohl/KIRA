@@ -3,9 +3,9 @@
 # KIRA
 
 Personal AI assistant on its own server: [LibreChat](https://www.librechat.ai) as the chat interface, fixed agents per
-Keycloak group, [Bifrost](https://docs.getbifrost.ai) as the LLM gateway (Anthropic, OpenAI) with budgets, web search
+Keycloak group, [Bifrost](https://docs.getbifrost.ai) as the LLM gateway (Anthropic, OpenAI, Azure OpenAI) with budgets, web search
 with SearXNG and Firecrawl, optional intranet search with Onyx, documents per agent from a NAS and a code interpreter in
-a KVM sandbox – everything behind Caddy, login via Keycloak SSO.
+a KVM sandbox – everything behind Caddy (optionally behind an upstream proxy such as nginx), login via Keycloak SSO.
 Optionally a privacy guard checks every request with own LLMs before it leaves the house.
 
 ## Features
@@ -15,13 +15,14 @@ Optionally a privacy guard checks every request with own LLMs before it leaves t
 - **LLM gateway** Bifrost: one virtual key per application, budgets per time window, cost logs, fallbacks
 - **Web search** without a search API (SearXNG, Firecrawl), **document search** (RAG), **intranet search** (Onyx, optional)
 - **Documents per agent** (optional, [details](docs/README.md)): each agent searches its own folder on the NAS (also
-  scans and handwriting), cites sources with a link to the original (login and rights check) and writes letters from
+  scans and handwriting – image model in the cloud or local on vLLM), cites sources with a link to the original (login and rights check) and writes letters from
   its own templates
 - **Code interpreter and documents** (optional, needs KVM on the server): Python in a sandbox for analyses and
   charts; Word, Excel, PowerPoint and PDF files appear directly in the chat with preview and download
 - **Images and speech** (optional), own logo, favicon and agent icons
 - **Privacy guard** (optional, [details](kira/PRIVACY-GUARD.md)): personal or secret data and light safety findings
-  are answered by a local model on own vLLM servers, severe ones are refused, only clean requests go to the agent's model
+  are answered by a local model on own vLLM servers, severe ones are refused, only clean requests go to the agent's model;
+  modes observe / inform / enforce, and a test mode with cloud models before the GPU servers exist
 - **Security:** only Caddy is published, egress firewall (no LAN access for the containers), secrets generated on the
   server – [security review](kira/SECURITY.md)
 - **Operation:** one `setup.sh` for everything, self-test, monitoring (Uptime Kuma), backups, Slack reports
@@ -33,7 +34,7 @@ The folders are extracted to `/opt` on the server, one Docker Compose stack each
 | Folder | Content |
 |---|---|
 | [`kira/`](kira/) | LibreChat, `setup.sh` (sets up all stacks), scripts, agents, branding (logo, favicon), documentation |
-| [`caddy/`](caddy/) | reverse proxy with Let's Encrypt |
+| [`caddy/`](caddy/) | reverse proxy with Let's Encrypt, or behind an upstream proxy that holds the certificates |
 | [`bifrost/`](bifrost/) | LLM gateway with virtual keys and budgets; `plugins/privacy-guard/` for the optional privacy guard |
 | [`websearch/`](websearch/) | SearXNG and Firecrawl |
 | [`onyx/`](onyx/) | optional intranet search (SharePoint and more) |

@@ -46,7 +46,7 @@ flowchart LR
   end
 
   subgraph docs["/opt/docs (optional)"]
-    DS[docs-sync<br/>NAS → Onyx, templates]
+    DS[docs-sync<br/>NAS → Onyx, image model, templates]
     DQ[docs-search<br/>search per agent]
     DD[docs-login + docs-download<br/>original files]
   end
@@ -64,12 +64,13 @@ flowchart LR
   LC -->|run code, files back into the chat| CI
   LC -->|MCP: documents of the agent| DQ
   DQ & DS --> OX
-  DS -->|image model| BF
+  DS -->|image model, cloud or local| BF
   C -->|/dokumente/| DD
   DS ==>|SMB, only the NAS| NAS([NAS: one folder per agent])
   BF --> BDB
   LC -.->|OIDC| KC([Keycloak → Microsoft 365])
-  BF ==>|internet| AI([Anthropic, OpenAI])
+  BF ==>|internet| AI([Anthropic, OpenAI, Azure OpenAI])
+  BF -.->|privacy guard, local image model| VL([vLLM servers in the LAN, optional])
   SX & FC ==>|internet| WEB([search engines, web pages])
   OX ==>|internet| SP([SharePoint / Graph])
 ```
@@ -80,7 +81,7 @@ Large version as an image: [docs/architecture.png](docs/architecture.png).
 
 | Stack | Service | Task | Why it is included |
 |---|---|---|---|
-| caddy | Caddy | certificates (Let's Encrypt), HTTPS, forwarding to the services | the only way in from outside; services publish no ports |
+| caddy | Caddy | certificates (Let's Encrypt, or internal ones behind an upstream proxy that holds the certificates), HTTPS, forwarding to the services | the only way in from outside; services publish no ports |
 | bifrost | Bifrost | one OpenAI-compatible interface for Claude, OpenAI and Azure OpenAI: virtual key per service, budgets, rate limits, fallback, replacement models for a missing provider, logs | provider keys stay in one place; costs per service (and optionally per user) are visible |
 | | PostgreSQL | configuration and logs of Bifrost | |
 | kira | LibreChat | KIRA web interface, SSO, agents, file upload, speech, images | ChatGPT-like, MIT licence, agents fixed by configuration |
@@ -114,7 +115,7 @@ With Keycloak in the LAN (`KEYCLOAK_INTERNAL_IP`) LibreChat gets no internet at 
 | `*_backend` | 172.30.24–27.0/24, internal | each stack's databases | databases only within their own stack |
 | `codeinterpreter_backend` | 172.30.30.0/24, internal | all code interpreter services | sandbox ↔ egress gateway, file server, Redis, MinIO – no internet |
 | `kira-edge` | 172.31.60.0/24 | Caddy | certificates |
-| `bifrost-outbound` | 172.31.61.0/24 | Bifrost | Anthropic, OpenAI |
+| `bifrost-outbound` | 172.31.61.0/24 | Bifrost | Anthropic, OpenAI, Azure OpenAI; vLLM servers in the LAN (exactly ip:port) |
 | `kira-outbound` | 172.31.62.0/24 | LibreChat | Keycloak (OIDC) – with `KEYCLOAK_INTERNAL_IP` nothing else (no internet) |
 | `websearch-outbound` | 172.31.63.0/24 | SearXNG, Firecrawl | search engines, web pages |
 | `onyx-outbound` | 172.31.64.0/24 | Onyx | SharePoint, Hugging Face (models on first start) |
@@ -177,7 +178,7 @@ restarts the affected services.
 | `UPLOAD_OFFICE_ONLY` | only PDF, Word/Excel/PowerPoint, OpenDocument, RTF, text (incl. CSV, Markdown, code) and images; no ZIP, audio, video or program files |
 | `LAN_BLOCK` | LAN block for all containers with internet access |
 | `UPSTREAM_PROXY_IP` | upstream reverse proxy: Caddy only trusts it for the client IP, certificates via HTTP-01 only |
-| `UPSTREAM_PROXY_CERTS` | `true` = the upstream proxy gets the certificates (Let's Encrypt there); Caddy uses an internal certificate (`local_certs`), needs no Let's Encrypt and no port 80 from the internet – the proxy connects with HTTPS without checking the certificate |
+| `UPSTREAM_PROXY_CERTS` | `true` = the upstream proxy gets the certificates (Let's Encrypt there); Caddy uses an internal certificate (`local_certs`), needs no Let's Encrypt and no port 80 from the internet – the proxy connects with HTTPS; to check Caddy's certificate there, trust Caddy's root (`docker exec caddy cat /data/caddy/pki/authorities/local/root.crt`, nginx: `proxy_ssl_verify on; proxy_ssl_trusted_certificate …`) |
 | `KEYCLOAK_INTERNAL_IP` | Keycloak directly in the LAN (extra_hosts + exception in the LAN block); LibreChat then gets no internet, only Keycloak:443 and DNS |
 | `LLM_API_DOMAIN`, `BIFROST_UI_DOMAIN` (+ `…_ALLOWED_IPS`) | LLM API for external applications and Bifrost web interface from outside |
 | `AGENT_BUILDER` | only switch via `scripts/agent-builder.sh on|off` |

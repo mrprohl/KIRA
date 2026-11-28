@@ -82,9 +82,9 @@ is internal) – the sandbox VMs only reach the egress gateway, and LibreChat on
 
 | Egress network | Container | Destinations |
 |---|---|---|
-| `kira-edge` | Caddy | Let's Encrypt |
+| `kira-edge` | Caddy | Let's Encrypt (not needed with `UPSTREAM_PROXY_CERTS=true`) |
 | `kira-outbound` | LibreChat | Keycloak only (with Keycloak in the LAN nothing else) |
-| `bifrost-outbound` | Bifrost | Anthropic, OpenAI; with the privacy guard also the four vLLM servers in the LAN (exactly ip:port, `BIFROST_LAN_DST`) |
+| `bifrost-outbound` | Bifrost | Anthropic, OpenAI, Azure OpenAI; with the privacy guard the four vLLM servers and with `DOCS_VISION_MODE=local` the image model in the LAN (exactly ip:port, `BIFROST_LAN_DST`) |
 | `websearch-outbound` | SearXNG, Firecrawl, browser | search engines, web pages |
 | `onyx-outbound` | Onyx API, indexing, models | SharePoint/Graph, Hugging Face, Keycloak (optional SSO) |
 | `docs-outbound` | docs-sync | the NAS, exactly ip:445 (`DOCS_NAS_DST`) – nothing else |

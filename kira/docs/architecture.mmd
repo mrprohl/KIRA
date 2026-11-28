@@ -1,7 +1,8 @@
 %% Source of docs/architecture.png – render: mmdc -i architecture.mmd -o architecture.png -b white -w 3600 -s 3 -c <config with "layout":"elk">
 flowchart LR
-  U([<b>Browser / PWA</b><br/>users]) -->|HTTPS| C
-  EXT([<b>External applications</b><br/>own virtual key]) -->|HTTPS, allowed IPs only| C
+  U([<b>Browser / PWA</b><br/>users]) -->|HTTPS| UP
+  EXT([<b>External applications</b><br/>own virtual key]) -->|HTTPS, allowed IPs only| UP
+  UP([<b>Upstream proxy</b> optional<br/>e.g. nginx – certificates]) -->|HTTPS| C
 
   subgraph caddy["/opt/caddy"]
     C[<b>Caddy</b><br/>TLS, reverse proxy<br/>only published ports]
@@ -40,7 +41,7 @@ flowchart LR
   end
 
   subgraph gpu["GPU servers in the LAN (optional)"]
-    VL[<b>vLLM</b><br/>privacy and safety checker,<br/>local answers, embeddings]
+    VL[<b>vLLM</b><br/>privacy and safety checker,<br/>local answers, embeddings,<br/>image model for documents]
   end
 
   C --> LC
@@ -55,15 +56,15 @@ flowchart LR
   OX -->|LLM| BF
   BF --> BDB
   LC -.->|OIDC login| KC([<b>Keycloak</b><br/>→ Microsoft 365])
-  BF ==>|internet| AI([<b>Anthropic, OpenAI</b>])
+  BF ==>|internet| AI([<b>Anthropic, OpenAI,<br/>Azure OpenAI</b>])
   SX & FC ==>|internet| WEB([<b>Search engines,<br/>web pages</b>])
   OX ==>|internet| SP([<b>SharePoint / Graph</b>])
-  BF -.->|privacy guard| VL
+  BF -.->|privacy guard, local models| VL
   LC -->|run code, files into the chat| CI
   LC -->|MCP: documents of the agent| DQ
   DQ -->|document set of the agent| OX
   DS -->|ingest| OX
-  DS -->|image model| BF
+  DS -->|image model, cloud or local| BF
   C -->|/dokumente/| DD
   DS ==>|SMB, only ip:445| NAS([<b>NAS</b><br/>one folder per agent])
   DD -.->|login| KC
@@ -72,7 +73,7 @@ flowchart LR
   classDef svc fill:#EEEDFE,stroke:#534AB7,color:#26215C,stroke-width:1.5px
   classDef data fill:#E1F5EE,stroke:#0F6E56,color:#04342C,stroke-width:1.5px
   classDef net fill:#FAECE7,stroke:#993C1D,color:#4A1B0C,stroke-width:1.5px
-  class U,EXT,KC,NAS ext
+  class U,EXT,KC,NAS,UP ext
   class C,LC,ME,RAG,BF,SX,FC,OX svc
   class MO,VDB,BDB data
   class AI,WEB,SP net
@@ -87,10 +88,10 @@ flowchart LR
   style docs fill:#FAFAF7,stroke:#B4B2A9,stroke-width:1px,stroke-dasharray:5 4,color:#444441
   style gpu fill:#FAFAF7,stroke:#B4B2A9,stroke-width:1px,stroke-dasharray:5 4,color:#444441
   linkStyle default stroke:#5F5E5A,stroke-width:1.6px
-  linkStyle 17,18,19,20 stroke:#993C1D,stroke-width:3px
-  linkStyle 16 stroke:#5F5E5A,stroke-width:1.6px,stroke-dasharray:6 5
-  linkStyle 21 stroke:#854F0B,stroke-width:2px,stroke-dasharray:6 5
-  linkStyle 22 stroke:#854F0B,stroke-width:2px
-  linkStyle 23,24,25,26,27 stroke:#854F0B,stroke-width:2px
-  linkStyle 28 stroke:#993C1D,stroke-width:3px
-  linkStyle 29 stroke:#854F0B,stroke-width:1.6px,stroke-dasharray:6 5
+  linkStyle 18,19,20,21 stroke:#993C1D,stroke-width:3px
+  linkStyle 17 stroke:#5F5E5A,stroke-width:1.6px,stroke-dasharray:6 5
+  linkStyle 22 stroke:#854F0B,stroke-width:2px,stroke-dasharray:6 5
+  linkStyle 23 stroke:#854F0B,stroke-width:2px
+  linkStyle 24,25,26,27,28 stroke:#854F0B,stroke-width:2px
+  linkStyle 29 stroke:#993C1D,stroke-width:3px
+  linkStyle 30 stroke:#854F0B,stroke-width:1.6px,stroke-dasharray:6 5

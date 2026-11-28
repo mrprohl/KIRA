@@ -80,7 +80,7 @@ There is no OCR on the KIRA server: without an image model (`DOCS_VISION=false`)
   `DOCS_VISION_MODEL`, default Claude Sonnet). On → the guard checks the key `vk-docs` like the chats (same mode
   observe/inform/enforce); with personal data the file is answered locally or not sent (`inform`: transcribed anyway,
   the notice is removed). Agents with `CONFIDENTIAL=true` never
-  send images to Claude/OpenAI: only to `DOCS_VISION_LOCAL_MODEL` (empty = such pages stay empty).
+  send images to a cloud model: only to `DOCS_VISION_LOCAL_MODEL` (empty = such pages stay empty).
 
 ## Templates (skill per agent)
 
@@ -174,7 +174,7 @@ document sets), role **Basic** for the search (empty = LibreChat's `ONYX_API_KEY
   LibreChat reaches only `docs-search` (network `kira-docs`), not the Onyx API (`kira-docs-onyx`).
 - Everyone with an account in Onyx's web interface sees all document sets – keep Onyx accounts to admins.
 - All containers: `read_only`, `no-new-privileges`, `cap_drop: ALL`, memory limits; the Python services run as uid 10001.
-- **Residual risks:** with `CONFIDENTIAL=false` search hits go to the answering model (Claude/OpenAI) and images to the
+- **Residual risks:** with `CONFIDENTIAL=false` search hits go to the answering model (Claude, OpenAI or Azure OpenAI) and images to the
   image model – covered by the data processing agreements; clarify member data with data protection first. The Onyx
   search itself uses the LLM configured in Onyx (Claude via `vk-onyx`) – with `CONFIDENTIAL=true` switch it to the local
   model in the Onyx admin area. Texts in the documents can try to steer the agent (prompt injection, e.g. misleading

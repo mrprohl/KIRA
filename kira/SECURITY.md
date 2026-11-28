@@ -1,7 +1,7 @@
 # KIRA – security review
 
 Review of the KIRA stack package (stacks `caddy`, `kira`, `bifrost`, `websearch`, `onyx`, `codeinterpreter`, `docs`) as of
-**27.11.2026**, versions LibreChat v0.8.9, Bifrost v2.6, Firecrawl 2.11, code interpreter v1.9.1. Checked: code,
+**28.11.2026**, versions LibreChat v0.8.9 (latest release), Bifrost v2.6.0, Firecrawl 2.11, code interpreter v1.9.1. Checked: code,
 scripts, generated configuration and the network rules (firewall rules tested with real traffic in network
 namespaces). Not checked: the running server, Keycloak, the hypervisor, the upstream proxy – see "Outside the package".
 
@@ -31,10 +31,13 @@ No critical finding. The controls are listed by area below; some small residual 
 
 ### Exposure (Caddy)
 
-- Only Caddy publishes ports: 80, 443 and `127.0.0.1:8080` (Bifrost interface via SSH tunnel).
+- Only Caddy publishes ports: 80, 443 and `127.0.0.1:8080` (Bifrost interface via SSH tunnel as a fallback; the
+  normal way is its own domain from the allowed IPs, asked by `setup.sh`).
 - Onyx, the LLM API and the Bifrost interface only from allowed IPs (`*_ALLOWED_IPS`); the LLM API only forwards
   `/v1/chat/completions`, `/v1/responses` and `/v1/models`, everything else gets 404.
-- Behind an upstream proxy only that proxy is trusted for the client IP (`trusted_proxies_strict`).
+- Behind an upstream proxy only that proxy is trusted for the client IP (`trusted_proxies_strict`). If the proxy holds
+  the certificates (`UPSTREAM_PROXY_CERTS=true`), Caddy uses certificates of its own internal CA (`local_certs`, no
+  Let's Encrypt, no port 80 from the internet); the hop from the proxy is still encrypted.
 - Security headers: HSTS, `nosniff`, `X-Frame-Options: DENY`, referrer policy, no `Server` header; upload limit
   50 MB (KIRA) and 10 MB (LLM API).
 - Values from the setup (domains, IP lists, e-mail) are checked against strict patterns before they are written into
@@ -63,8 +66,10 @@ No critical finding. The controls are listed by area below; some small residual 
 - CORS (`allowed_origins`) only for the Bifrost interface itself – scripts on other pages, including the KIRA page,
   cannot use the admin API with a logged-in admin's session.
 - Chat contents are not logged unless switched on (`LOG_CHAT_CONTENT`); log retention configurable.
-- Optional privacy guard ([PRIVACY-GUARD.md](PRIVACY-GUARD.md)): requests with personal or secret data are answered
-  by a local model, harmful requests refused; fail-closed when a checker is down. Bifrost then runs as an own build with
+- Optional privacy guard ([PRIVACY-GUARD.md](PRIVACY-GUARD.md)): requests with personal or secret data or a light
+  safety finding are answered by a local model, severe safety findings (blocked categories) refused; fail-closed when a
+  checker is down. Modes: `observe` (only counts), `inform` (notice, the agent model answers), `enforce`; test mode
+  with cloud models (own virtual key `vk-guard`, optionally its own provider key). Bifrost then runs as an own build with
   the plugin and may reach exactly the vLLM servers in the LAN (ip:port). The checkers are language models – no
   guarantee, the data processing agreements stay necessary.
 - Optional code interpreter (`CODE_INTERPRETER`): code written by the model runs in a KVM microVM per run (own guest
@@ -154,6 +159,10 @@ Tested with real traffic (network namespaces, iptables as on the server):
   within LibreChat's limits (an invalid skill would stop LibreChat from starting).
 - The NAS account only reads; secrets in `/opt/docs/env/` (600). Download log (e-mail, file) and the login log of
   `docs-login` only if switched on, with daily deletion after the configured days (Docker log rotation for the login log).
+- Image model: in the cloud (`vk-docs` with budget, checked by the privacy guard) or local on vLLM
+  (`DOCS_VISION_MODE=local`, Bifrost reaches exactly its ip:port, nothing leaves the house). There is no OCR on the
+  KIRA server any more – fewer packages in the image, but in the cloud mode every page without a text layer goes to
+  the provider.
 - The Onyx key of `docs-sync` has the role Admin (the ingestion API needs it) – it stays in the container that parses
   the files; `docs-search` uses its own key with role Basic.
 
@@ -198,9 +207,13 @@ Tested with real traffic (network namespaces, iptables as on the server):
 | Code interpreter: the Redis password is on the command line of `codeapi-redis` (project default) | visible only on the host (`docker inspect`); Redis is reachable only in its internal network |
 | Users can run any code in the sandbox (also via "Run code" on code blocks) | that is the feature; it runs isolated, with time, memory and parallel limits |
 | Documents: whoever sees an agent sees all files of its folder; NAS file permissions are not taken over | wanted (decision 27.11.2026); smaller circles get their own agent/folder |
-| Documents: with `CONFIDENTIAL=false` hits go to Claude/OpenAI and images to the image model; the Onyx search uses Onyx's LLM | data processing agreements; member data only after clarification with data protection; `CONFIDENTIAL=true` with the privacy guard for sensitive folders |
+| Documents: with `CONFIDENTIAL=false` hits go to the agent model (Claude, OpenAI or Azure OpenAI) and, with a cloud image model, every page without a text layer (scans, photos) to its provider; the Onyx search uses Onyx's LLM | data processing agreements; member data only after clarification with data protection; `CONFIDENTIAL=true` with the privacy guard for sensitive folders |
 | Documents: template skills are deployment skills; with the capability `skills` on, a builder could try to enable them for an own agent by a hand-made request | the skills area and API are off for users (`SKILLS` permission); only fixed agents list them; templates (letterheads) are not secret |
 | Privacy guard in test mode (`GUARD_TEST`): checks by cloud models, the agent model stands in for the local model – all chat content reaches the chosen providers; refusals and notices as in live operation | for testing only, with invented data or approved providers – the notice "hat die KIRA-Umgebung nicht verlassen" is not true in the test, the testers must know it is a test; `vk-guard` with its own budget (optionally its own provider key) |
+| Privacy guard in mode `inform`: nothing is refused or kept in the house – also severe findings reach the agent model, users only get a notice | for awareness and the test phase; the provider's own moderation still applies; `enforce` for protection |
+| Upstream proxy with `UPSTREAM_PROXY_CERTS=true`: the proxy connects to Caddy with HTTPS, but does not check Caddy's internal certificate by default – someone in the LAN between proxy and KIRA server could read along | firewall: 443 on the KIRA server only from the proxy; to check it, trust Caddy's root on the proxy (`docker exec caddy cat /data/caddy/pki/authorities/local/root.crt`, nginx `proxy_ssl_verify on`) |
+| vLLM servers (privacy guard, local image model) speak plain HTTP with an API key – requests and page images cross the LAN unencrypted | own VLAN or firewall rules between KIRA and GPU servers; in an untrusted LAN a TLS proxy in front of vLLM (`https://…` in `setup.sh`) |
+| Bifrost v2.7.0 (27.11.2026) is out; the package stays on v2.6.0 until the plugin build is tested with it | v2.7.0 lists no security fixes relevant here (relay features, not used); the known critical Bifrost CVEs (CVE-2026-90898, CVE-2026-86242) are fixed since v2.1.0, and the admin login is on |
 | Documents: the login service refuses users whose e-mail is not verified | intended; Keycloak *Trust Email* for the Microsoft provider |
 | Documents: texts in the files can try to steer the agent (prompt injection), e.g. towards misleading links | only trusted people write to the NAS folders; agents without web search cannot send data out; answers are drafts |
 | Documents: a changed Keycloak group takes effect for downloads after at most one hour (session refresh) | short enough for the use case; immediately: the user logs out (`/dokumente/oauth2/sign_out`) |
@@ -208,7 +221,8 @@ Tested with real traffic (network namespaces, iptables as on the server):
 
 ## Outside the package (recommended, not checkable from here)
 
-- **Firewall** of the server (or the hypervisor): TCP 80/443 only from the upstream proxy (<PROXY-IP>); SSH and
+- **Firewall** of the server (or the hypervisor): TCP 80/443 only from the upstream proxy (<PROXY-IP>; with
+  `UPSTREAM_PROXY_CERTS=true` port 80 is not needed from outside at all); SSH and
   Portainer (9443 = root on the host) only from the admin network.
 - **Backups** in `/var/backups/kira` contain the secrets, all chats and the transcribed document texts unencrypted (folder 700) – copy them only
   encrypted to another system.
@@ -233,3 +247,5 @@ ss -tlnp | grep -E ':(80|443|8080) '                      # only Caddy (docker-p
 - [Bifrost – security best practices](https://docs.getbifrost.ai/deployment-guides/how-to/security-best-practices)
 - [Bifrost – client configuration](https://docs.getbifrost.ai/deployment-guides/config-json/client)
 - [NVD – CVE-2024-56800 (Firecrawl SSRF)](https://nvd.nist.gov/vuln/detail/CVE-2024-56800)
+- [Bifrost – CVE-2026-90898 and CVE-2026-86242 fixed in v2.1.0](https://www.getmaxim.ai/bifrost/blog/security-update-cve-2026-90898-and-cve-2026-86242-are-fixed-in-bifrost-v2-1-0)
+- [LibreChat v0.8.9 changelog (security updates)](https://www.librechat.ai/changelog/v0.8.9)
