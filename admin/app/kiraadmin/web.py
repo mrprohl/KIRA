@@ -461,13 +461,13 @@ def page_findings(ctx):
     active = bool(want_cat or want_dec or want_kind)
     filters = (
         f'<form class="filters" method="get" action="/findings"><input type="hidden" name="d" value="{ctx.days}">'
-        f'<label for="f_cat">{e(tr("Kategorie", "Category"))}</label><select id="f_cat" name="cat">'
-        + options([("", tr("alle", "all"))] + [(c, c) for c in all_cats], want_cat) + "</select>"
-        f'<label for="f_dec">{e(tr("Entscheidung", "Decision"))}</label><select id="f_dec" name="dec">'
+        f'<span><label for="f_cat">{e(tr("Kategorie", "Category"))}</label><select id="f_cat" name="cat">'
+        + options([("", tr("alle", "all"))] + [(c, c) for c in all_cats], want_cat) + "</select></span>"
+        f'<span><label for="f_dec">{e(tr("Entscheidung", "Decision"))}</label><select id="f_dec" name="dec">'
         + options([("", tr("alle", "all")), ("refuse", tr(*DECISIONS["refuse"])), ("local", tr(*DECISIONS["local"])),
-                   ("failed", tr("Prüfung fehlgeschlagen", "Check failed"))], want_dec) + "</select>"
-        f'<label for="f_kind">{e(tr("Art", "Kind"))}</label><select id="f_kind" name="kind">'
-        + options([("", tr("alle", "all")), ("chat", kinds["chat"]), ("title", kinds["title"])], want_kind) + "</select>"
+                   ("failed", tr("Prüfung fehlgeschlagen", "Check failed"))], want_dec) + "</select></span>"
+        f'<span><label for="f_kind">{e(tr("Art", "Kind"))}</label><select id="f_kind" name="kind">'
+        + options([("", tr("alle", "all")), ("chat", kinds["chat"]), ("title", kinds["title"])], want_kind) + "</select></span>"
         f'<button>{e(tr("Filtern", "Filter"))}</button>'
         + (f' <a href="/findings?d={ctx.days}">{e(tr("Filter aufheben", "Clear filter"))}</a>' if active else "")
         + f'</form><p class="hint" role="status">{e(tr(f"{fmt_num(matches)} Befunde", f"{fmt_num(matches)} findings"))}'
