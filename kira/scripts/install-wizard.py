@@ -113,7 +113,7 @@ def step_fields(step):
             rows.append(f'<div class="field{dim}"{S.cond_attrs(b)}><label for="b_{b["id"]}">{e(b["label"][ST.lang])}</label>{hint}'
                         f'<input id="b_{b["id"]}" name="b_{b["id"]}" value="{e(ST.secrets.get(b["id"], ""))}" inputmode="decimal" autocomplete="off"></div>')
         return "".join(rows)
-    return S.render(SCHEMA, step, ST.values, ST.lang, first=True, given=set(ST.secrets))
+    return S.render(SCHEMA, step, ST.values, ST.lang, first=True, given=set(ST.secrets), examples=models_env())
 
 
 def page_step(step, errors=()):

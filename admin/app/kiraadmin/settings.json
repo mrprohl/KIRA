@@ -327,8 +327,8 @@
       "en": "Image model in Bifrost"
      },
      "help": {
-      "de": "Welches Modell die Bilder erzeugt, in der Form openai/<Modell> oder azure/<Deployment>.",
-      "en": "Which model creates the images, in the form openai/<model> or azure/<deployment>."
+      "de": "Welches Modell die Bilder erzeugt. Mit OpenAI z. B. openai/{EXAMPLE_IMAGE_MODEL}; mit Azure OpenAI azure/ und dahinter der Name des Deployments, z. B. azure/{EXAMPLE_IMAGE_MODEL}.",
+      "en": "Which model creates the images. With OpenAI e.g. openai/{EXAMPLE_IMAGE_MODEL}; with Azure OpenAI azure/ followed by the name of the deployment, e.g. azure/{EXAMPLE_IMAGE_MODEL}."
      },
      "pattern": "^((openai|azure)/)?[A-Za-z0-9][A-Za-z0-9._-]*$",
      "when": "IMAGE_GENERATION",
@@ -356,8 +356,8 @@
      "when": "SPEECH",
      "required": true,
      "help": {
-      "de": "OpenAI-Modell, das Gesprochenes in Text wandelt – nur der Modellname, ohne „openai/“ davor.",
-      "en": "OpenAI model that turns speech into text – the model name only, without \"openai/\" in front."
+      "de": "OpenAI-Modell, das Gesprochenes in Text wandelt – nur der Modellname, ohne „openai/“ davor, z. B. {EXAMPLE_STT_MODEL}.",
+      "en": "OpenAI model that turns speech into text – the model name only, without \"openai/\" in front, e.g. {EXAMPLE_STT_MODEL}."
      }
     },
     {
@@ -368,8 +368,8 @@
       "en": "OpenAI model for speech output"
      },
      "help": {
-      "de": "OpenAI-Modell, das Antworten vorliest – nur der Modellname, ohne „openai/“ davor. Leer = keine Sprachausgabe, nur Spracheingabe.",
-      "en": "OpenAI model that reads answers aloud – the model name only, without \"openai/\" in front. Empty = no speech output, speech input only."
+      "de": "OpenAI-Modell, das Antworten vorliest – nur der Modellname, ohne „openai/“ davor, z. B. {EXAMPLE_TTS_MODEL}. Leer = keine Sprachausgabe, nur Spracheingabe.",
+      "en": "OpenAI model that reads answers aloud – the model name only, without \"openai/\" in front, e.g. {EXAMPLE_TTS_MODEL}. Empty = no speech output, speech input only."
      },
      "when": "SPEECH"
     },
@@ -637,8 +637,8 @@
      },
      "when": "GUARD_TEST",
      "help": {
-      "de": "Cloud-Modell für die Datenschutzprüfung im Testbetrieb, in der Form anbieter/modell (anthropic, openai oder azure).",
-      "en": "Cloud model for the privacy check in test mode, in the form provider/model (anthropic, openai or azure)."
+      "de": "Cloud-Modell für die Datenschutzprüfung im Testbetrieb, in der Form anbieter/modell (anthropic, openai oder azure), z. B. {GUARD_TEST_DEFAULT}.",
+      "en": "Cloud model for the privacy check in test mode, in the form provider/model (anthropic, openai or azure), e.g. {GUARD_TEST_DEFAULT}."
      }
     },
     {
@@ -650,8 +650,8 @@
      },
      "when": "GUARD_TEST",
      "help": {
-      "de": "Cloud-Modell für die Sicherheitsprüfung im Testbetrieb, in der Form anbieter/modell (anthropic, openai oder azure).",
-      "en": "Cloud model for the safety check in test mode, in the form provider/model (anthropic, openai or azure)."
+      "de": "Cloud-Modell für die Sicherheitsprüfung im Testbetrieb, in der Form anbieter/modell (anthropic, openai oder azure), z. B. {GUARD_TEST_DEFAULT}.",
+      "en": "Cloud model for the safety check in test mode, in the form provider/model (anthropic, openai or azure), e.g. {GUARD_TEST_DEFAULT}."
      }
     },
     {

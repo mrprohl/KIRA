@@ -619,7 +619,8 @@ def page_settings(ctx, values=None, sec_id=None):
     tabs = "".join(f'<a href="/settings?s={e(s["id"])}"{ui.CURRENT if s["id"] == section["id"] else ""}>{e(s["title"][LANG])}</a>'
                    for s in schema["sections"])
     disabled = "" if ctx.role == "admin" else " disabled"
-    fields = cfgschema.render(schema, section, shown, LANG, locked=locked, given=cfg.get("secrets_set") or ())
+    fields = cfgschema.render(schema, section, shown, LANG, locked=locked, given=cfg.get("secrets_set") or (),
+                             examples=dict(cfg.get("models") or {}, **(cfg.get("models_own") or {})))
     form = (f'<form class="form form-wide settings" method="post" action="/settings/save">{ctx.csrf_field()}'
             f'<input type="hidden" name="_section" value="{e(section["id"])}">{fields}'
             f'<button{disabled}>{e(tr("Änderungen ansehen", "Review changes"))}</button></form>')
