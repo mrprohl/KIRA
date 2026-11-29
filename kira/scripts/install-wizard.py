@@ -87,9 +87,9 @@ def page(title, body, step=None):
         items.append(f'<a href="/summary"{cur}>{e(tr("Zusammenfassung und Start", "Summary and start"))}</a>')
         nav = f'<nav class="side" aria-label="{e(tr("Schritte", "Steps"))}">{"".join(items)}</nav>'
     return f"""<!doctype html><html lang="{ST.lang}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(title)} – KIRA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(title)} – KIRAhub</title>
 <link rel="stylesheet" href="/static/app.css"><link rel="icon" href="/static/icon.svg"></head><body>
-<header class="top"><span class="brand"><img src="/static/icon.svg" alt="" width="28" height="28">{e(tr("KIRA einrichten", "Set up KIRA"))}</span></header>
+<header class="top"><span class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><span>KIRA<span class="hub">hub</span> {e(tr("einrichten", "setup"))}</span></span></header>
 <div class="frame">{nav or "<span></span>"}<main id="main"><div class="head"><h1>{e(title)}</h1></div>{body}</main></div></body></html>"""
 
 
@@ -390,7 +390,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.daemon_threads = True
     print(f"""
-KIRA – installation in the browser
+KIRAhub – installation in the browser
 
   1. On your computer:   ssh -L {PORT}:127.0.0.1:{PORT} <user>@<this server>
   2. In the browser:     http://localhost:{PORT}

@@ -61,12 +61,12 @@ def page(ctx, active, title, body, periods=True):
     return f"""<!doctype html>
 <html lang="{e(tr('de', 'en'))}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{e(title)} – KIRA Admin</title>
+<title>{e(title)} – KIRAhub Admin</title>
 <link rel="stylesheet" href="/static/app.css"><link rel="icon" href="/static/icon.svg">
 <script src="/static/app.js" defer></script></head>
 <body>
 <a class="skip" href="#main">{e(tr("Zum Inhalt", "Skip to content"))}</a>
-<header class="top"><a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28">KIRA Admin</a>
+<header class="top"><a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28"><span>KIRA<span class="hub">hub</span> Admin</span></a>
 <p class="who">{e(ctx.user)}<span>{e(role)}</span></p></header>
 {band}
 <div class="frame"><nav class="side" aria-label="{e(tr('Bereiche', 'Sections'))}">{''.join(nav)}</nav>

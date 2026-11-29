@@ -1,4 +1,4 @@
-# KIRA
+# KIRAhub
 
 Persönliche KI-Assistentin auf eigenem Server: [LibreChat](https://www.librechat.ai) als Chat-Oberfläche, feste Agenten
 je Keycloak-Gruppe, [Bifrost](https://docs.getbifrost.ai) als LLM-Gateway (Anthropic, OpenAI, Azure OpenAI) mit Budgets,

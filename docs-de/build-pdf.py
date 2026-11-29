@@ -85,10 +85,10 @@ def build_html(pages):
             toc_rows.append(f'<li class="t2"><a href="#{h2["id"]}">{html.escape(h2["name"])}<span class="pg">{pg}</span></a></li>')
     today = datetime.date.today().strftime("%d.%m.%Y")
     css = (S / "pdf.css").read_text(encoding="utf-8")
-    return f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><title>KIRA – Dokumentation</title>
+    return f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><title>KIRAhub – Dokumentation</title>
 <style>{css}</style></head><body>
 <section class="cover">
-  <div class="brand">KIRA</div>
+  <div class="brand"><span class="name">KIRA</span><span class="hub">hub</span></div>
   <h1 class="cover-title">Dokumentation</h1>
   <p class="cover-sub">Installation, Betrieb, Sicherheit, Privacy Guard, Dokumente, Agenten und Updates</p>
   <p class="cover-meta">Deutsche Fassung der öffentlichen Dokumentation (github.com/mrprohl/KIRA)<br>Stand: {today}</p>
@@ -101,7 +101,7 @@ def build_html(pages):
 
 
 FOOTER = """<div style="width:100%;font-family:Inter,sans-serif;font-size:7.5pt;color:#7a7f87;padding:0 16mm;display:flex;justify-content:space-between">
-<span>KIRA – Dokumentation</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>"""
+<span>KIRAhub – Dokumentation</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>"""
 
 
 async def pdf(html_text, out):

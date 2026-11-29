@@ -1,6 +1,6 @@
 <img src="kira/agents/10-kira.svg" alt="KIRA logo: a white speech bubble with a spark on an indigo tile" width="96">
 
-# KIRA
+# KIRAhub
 
 Personal AI assistant on its own server: [LibreChat](https://www.librechat.ai) as the chat interface, fixed agents per
 Keycloak group, [Bifrost](https://docs.getbifrost.ai) as the LLM gateway (Anthropic, OpenAI, Azure OpenAI) with budgets, web search
