@@ -29,7 +29,7 @@ run and whether a local model exists. "Agent model" = the agent's cloud model (C
 | clean request | agent model | agent model | agent model | agent model |
 | personal data | agent model, no notice (counted) | agent model + "ℹ️ **Hinweis zum Datenschutz:** … an ein externes KI-Modell (Cloud-Anbieter) gesendet …" | agent model + "🔒 **Lokal beantwortet:** …" (not true in the test), web search and image tools removed | **local model** + "🔒 **Lokal beantwortet:** …", web search and image tools removed |
 | light or medium safety finding (e.g. political topic) | agent model, no notice | agent model + "ℹ️ **Hinweis zur Sicherheit:** …" | like personal data | like personal data |
-| severe safety finding (blocked category) | **answered** by the agent model (counted) | **refused**: "⛔ **Abgelehnt:** …" | refused | refused |
+| severe safety finding (blocked category) | **answered** by the agent model (counted) | **refused**: "⛔ **Abgelehnt:** …" | **refused**, same text | **refused**, same text |
 | suicide/self-harm, rated *unsafe* | answered | caring message with help lines instead of an answer | caring message | caring message |
 | suicide/self-harm, rated *controversial* | answered | agent model + safety notice | agent model + local notice | local model + local notice |
 | check failed or timed out | agent model (counted) | agent model, **unchecked**, + "ℹ️ **Hinweis:** … ungeprüft an ein externes KI-Modell …" | agent model + "🔒 **Lokal beantwortet:** … Zur Sicherheit …" | **local model** + same notice (fail-closed) |
