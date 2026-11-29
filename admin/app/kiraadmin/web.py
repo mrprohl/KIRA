@@ -172,6 +172,7 @@ def page_overview(ctx):
     chats = ctx.get(lambda: app.chats.totals(today, ctx.end), {}, "LibreChat")
     week = ctx.end - datetime.timedelta(days=7)
     events = ctx.get(lambda: app.status.guard_events(week, ctx.end), [], tr("Privacy Guard", "Privacy guard"))
+    events = [ev for ev in events if ev.get("endpoint") != "title"]      # the title of a chat is checked too – not a message
     found = sum(ev.get("decision") in ("local", "refuse") for ev in events)
     containers = st.get("containers", [])
     healthy = sum(c.get("state") == "running" and c.get("health") != "unhealthy" for c in containers)
@@ -189,7 +190,7 @@ def page_overview(ctx):
         (tr("Aktive Personen heute", "Active people today"), fmt_num(chats.get("active") or 0),
          tr(f"{fmt_num(chats.get('messages') or 0)} Fragen", f"{fmt_num(chats.get('messages') or 0)} questions"), ""),
         (tr("Befunde in 7 Tagen", "Findings in 7 days"), fmt_num(found),
-         tr(f"bei {fmt_num(len(events))} geprüften Anfragen", f"in {fmt_num(len(events))} checked requests"), ""),
+         tr(f"bei {fmt_num(len(events))} geprüften Nachrichten", f"in {fmt_num(len(events))} checked messages"), ""),
     ])
     if issues:
         rows = [[ui.pill(state), e(text)] for state, text in issues]
@@ -391,13 +392,18 @@ def page_findings(ctx):
     if setup.get("PRIVACY_GUARD") == "false":
         ctx.notes.append(("warning", tr("Der Privacy Guard ist ausgeschaltet – es gibt keine Befunde.",
                                         "The privacy guard is switched off – there are no findings.")))
+    # LibreChat asks for a title for every new chat – the guard checks that request as well and decides the same way.
+    # Counted are the messages; the title requests are listed below, marked as such.
+    titles = [ev for ev in events if ev.get("endpoint") == "title"]
+    every = events
+    events = [ev for ev in events if ev.get("endpoint") != "title"]
     count = {k: sum(ev.get("decision") == k for ev in events) for k in DECISIONS}
     failed = sum(bool(ev.get("failed")) for ev in events)
     n = len(events) or 1
     mode = setup.get("GUARD_MODE") or "?"
     body = ui.tiles([
-        (tr("Geprüfte Anfragen", "Checked requests"), fmt_num(len(events)),
-         tr(f"Modus {mode}", f"mode {mode}"), ""),
+        (tr("Geprüfte Nachrichten", "Checked messages"), fmt_num(len(events)),
+         tr(f"Modus {mode} · dazu {fmt_num(len(titles))} Chat-Titel", f"mode {mode} · plus {fmt_num(len(titles))} chat titles"), ""),
         (tr(*DECISIONS["local"]), fmt_num(count["local"]),
          tr(f"{fmt_num(100 * count['local'] / n, 1)} % – personenbezogene oder heikle Inhalte",
             f"{fmt_num(100 * count['local'] / n, 1)} % – personal or sensitive content"), ""),
@@ -418,8 +424,9 @@ def page_findings(ctx):
                        ui.bar_chart(days, [("local", tr(*DECISIONS["local"])), ("refuse", tr(*DECISIONS["refuse"]))],
                                     fmt_num, tr("Lokal beantwortete und abgelehnte Anfragen je Tag",
                                                 "Requests answered locally and refused per day")),
-                       tr("Der Privacy Guard protokolliert weder Inhalte noch Personen – nur Entscheidung und Kategorie.",
-                          "The privacy guard logs neither content nor people – only decision and category."))
+                       tr("Gezählt werden Nachrichten. Der Privacy Guard protokolliert weder Inhalte noch Personen – nur "
+                          "Entscheidung und Kategorie.",
+                          "Messages are counted. The privacy guard logs neither content nor people – only decision and category."))
     cats = {}
     for ev in events:
         if ev.get("decision") in ("local", "refuse"):
@@ -431,16 +438,23 @@ def page_findings(ctx):
                        ui.bar_list(sorted(cats.values(), key=lambda r: -r["total"]), "name", "total", fmt_num,
                                    tr("Befunde", "Findings"),
                                    [(tr(*DECISIONS["local"]), "local", fmt_num), (tr(*DECISIONS["refuse"]), "refuse", fmt_num)]))
-    latest = [ev for ev in events if ev.get("decision") in ("local", "refuse") or ev.get("failed")][-200:][::-1]
+    latest = [ev for ev in every if ev.get("decision") in ("local", "refuse") or ev.get("failed")][-200:][::-1]
+    kinds = {"chat": tr("Nachricht", "Message"), "title": tr("Chat-Titel (automatisch)", "Chat title (automatic)")}
     rows = [[e(fmt_dt(ev["ts"], seconds=True)),
              e(tr(*DECISIONS["external"])) if ev.get("decision") == "external" else
              ui.pill("critical" if ev.get("decision") == "refuse" else "warning",
                      tr(*DECISIONS.get(ev.get("decision"), ("?", "?")))),
-             e(", ".join(ev.get("categories") or []) or "–"), e(ev.get("endpoint") or ""), e(ev.get("mode") or ""),
+             e(", ".join(ev.get("categories") or []) or "–"), e(kinds.get(ev.get("endpoint"), ev.get("endpoint") or "")), e(ev.get("mode") or ""),
              ui.pill("warning", tr("fehlgeschlagen", "failed")) if ev.get("failed") else ""] for ev in latest]
     body += ui.section(tr("Letzte Befunde", "Latest findings"),
                        ui.table([tr("Zeit", "Time"), tr("Entscheidung", "Decision"), tr("Kategorien", "Categories"),
-                                 tr("Art", "Kind"), tr("Modus", "Mode"), tr("Prüfung", "Check")], rows))
+                                 tr("Art", "Kind"), tr("Modus", "Mode"), tr("Prüfung", "Check")], rows),
+                       tr("Zu jedem neuen Chat lässt KIRA automatisch einen Titel erzeugen. Der Privacy Guard prüft auch diese "
+                          "Anfrage und entscheidet wie bei der Nachricht – deshalb steht eine abgelehnte erste Nachricht hier zweimal. "
+                          "In den Zahlen oben zählt sie einmal.",
+                          "For every new chat KIRA has a title created automatically. The privacy guard checks that request as well "
+                          "and decides as for the message – so a refused first message appears twice here. In the numbers above it "
+                          "counts once."))
     return ui.page(ctx, "findings", tr("Datenschutz und Sicherheit", "Privacy and safety"), body)
 
 

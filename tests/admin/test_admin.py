@@ -132,6 +132,24 @@ class WebTests(unittest.TestCase):
         self.assertEqual(s.request("GET", "/static/../web.py", user=None)[0], 404)
         self.assertEqual(s.request("GET", "/nothing")[0], 404)
 
+    def test_findings_count_messages_not_titles(self):
+        """Every new chat causes a second checked request for its title – counted are the messages."""
+        import datetime
+        demo, kept = self.site.demo, self.site.demo.events
+        ts = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=5)
+        base = {"ts": ts, "mode": "inform", "categories": [], "failed": False, "ms": 200}
+        demo.events = [dict(base, decision=d, endpoint=kind, categories=["illegal"] if d == "refuse" else [])
+                       for d in ("external", "external", "external", "refuse") for kind in ("chat", "title")]
+        try:
+            text = self.site.request("GET", "/findings?d=1")[2]
+        finally:
+            demo.events = kept
+        tiles = dict(re.findall(r'tile-label">([^<]+)</p><p class="tile-value">([^<]+)<', text))
+        self.assertEqual(tiles.get("Geprüfte Nachrichten"), "4", tiles)
+        self.assertEqual(tiles.get("Abgelehnt"), "1", tiles)
+        self.assertIn("dazu 4 Chat-Titel", text)
+        self.assertIn("Chat-Titel (automatisch)", text)           # the refused title is still listed, marked as such
+
     def test_pages_show_no_names_without_unlock(self):
         for path in ("/", "/operations", "/costs", "/usage", "/findings", "/requests", "/chats", "/audit",
                      "/costs?d=7", "/usage?d=90", "/requests?s=error", "/costs?csv=person", "/costs?csv=day"):
