@@ -17,7 +17,7 @@
 #
 # Networks:
 #   onyx-outbound 172.31.64.0/24  internet (connectors, Hugging Face) – LAN/host blocked except Keycloak:443
-#   kira-proxy / kira-llm / kira-onyx / kira-docs-onyx   internal, created externally (setup.sh)
+#   kira-proxy-onyx / kira-llm-onyx / kira-onyx / kira-docs-onyx   internal, created externally (setup.sh)
 #   backend                         internal
 # Resources: expect at least 12–16 GB of RAM for Onyx alone (OpenSearch 2 GB heap + model servers).
 # ============================================================================
@@ -65,7 +65,7 @@ services:
     networks:
       backend: {}
       outbound: {}
-      kira-llm: {}               # LLM via Bifrost (configure in the Onyx admin area)
+      kira-llm-onyx: {}               # LLM via Bifrost (configure in the Onyx admin area)
       kira-docs-onyx: {}         # document sync and search per agent (optional stack docs)
     volumes:
       - api_server_logs:/var/log/onyx
@@ -104,7 +104,7 @@ services:
     networks:
       backend: {}
       outbound: {}               # connectors (SharePoint/Microsoft Graph)
-      kira-llm: {}
+      kira-llm-onyx: {}
     volumes:
       - background_logs:/var/log/onyx
       - file-system:/app/file-system
@@ -253,7 +253,7 @@ services:
       MCP_SERVER_ENABLED: "true"
     networks:
       backend: {}
-      kira-proxy: {}             # Caddy -> onyx-nginx:80
+      kira-proxy-onyx: {}        # Caddy -> onyx-nginx:80
     volumes:
       - /opt/onyx/nginx:/nginx-templates:ro   # templates unchanged from Onyx v5.1.3 (deployment/data/nginx, MIT licence)
     # as in the official package, but without the sed line-ending fix (setup.sh already strips CRLF)
@@ -287,10 +287,10 @@ networks:
   backend:
     internal: true
     ipam: { config: [{ subnet: 172.30.27.0/24 }] }
-  kira-proxy:
-    external: true
-  kira-llm:
-    external: true
+  kira-proxy-onyx:
+    external: true            # 172.30.35.0/24, created by /opt/kira/setup.sh
+  kira-llm-onyx:
+    external: true            # 172.30.37.0/24, created by /opt/kira/setup.sh
   kira-onyx:
     external: true
   kira-docs-onyx:

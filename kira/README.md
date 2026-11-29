@@ -104,14 +104,14 @@ With Keycloak in the LAN (`KEYCLOAK_INTERNAL_IP`) LibreChat gets no internet at 
 
 | Network | Subnet | Who | Purpose |
 |---|---|---|---|
-| `kira-proxy` | 172.30.20.0/24, internal | Caddy (.2), LibreChat, Bifrost, Onyx nginx | Caddy → services |
-| `kira-llm` | 172.30.21.0/24, internal | Bifrost, LibreChat, RAG API, Onyx, docs-sync | models/embeddings via Bifrost |
+| `kira-proxy-librechat`, `-bifrost`, `-onyx` | 172.30.20.0/24 (Caddy .2), 172.30.34.0/24, 172.30.35.0/24, internal | Caddy and one service each: LibreChat, Bifrost, Onyx nginx | Caddy → services (the services do not see each other) |
+| `kira-llm-librechat`, `-rag`, `-onyx`, `-docs` | 172.30.21.0/24, 172.30.36.0/24, 172.30.37.0/24, 172.30.38.0/24, internal | Bifrost and one client each: LibreChat, RAG API, Onyx, docs-sync | models/embeddings via Bifrost (the clients do not see each other) |
 | `kira-search` | 172.30.22.0/24, internal | LibreChat, SearXNG, Firecrawl | web search |
 | `kira-onyx` | 172.30.23.0/24, internal | LibreChat, Onyx MCP | agent "Intranet" |
 | `kira-code` | 172.30.29.0/24, internal | LibreChat, code interpreter API (`codeapi`) | run code |
 | `kira-docs` | 172.30.31.0/24, internal | LibreChat, docs-search | document search per agent |
 | `kira-docs-onyx` | 172.30.33.0/24, internal | docs-sync, docs-search, Onyx API | documents into Onyx, search in Onyx |
-| `kira-docsweb` | 172.30.32.0/24, internal | Caddy, docs-login, docs-download | login and download of the original files |
+| `kira-docsweb-login`, `-download` | 172.30.32.0/24, 172.30.39.0/24, internal | Caddy and docs-login / docs-download | login and download of the original files |
 | `*_backend` | 172.30.24–27.0/24, internal | each stack's databases | databases only within their own stack |
 | `codeinterpreter_backend` | 172.30.30.0/24, internal | all code interpreter services | sandbox ↔ egress gateway, file server, Redis, MinIO – no internet |
 | `kira-edge` | 172.31.60.0/24 | Caddy | certificates |

@@ -8,8 +8,9 @@
 # Networks:
 #   bifrost-outbound 172.31.61.0/24  internet (Anthropic, OpenAI, price list) – LAN/host blocked (LAN block);
 #                                    with the privacy guard also the vLLM servers in the LAN (exact host:port only)
-#   kira-llm         internal, created externally   clients: LibreChat, RAG API, Onyx
-#   kira-proxy       internal, created externally   Caddy (LLM API for external services, Bifrost web interface)
+#   kira-llm-*       internal, created externally   one network per client (librechat, rag, onyx, docs): each client
+#                                                   reaches Bifrost, but not the other clients
+#   kira-proxy-bifrost internal, created externally Caddy (LLM API for external services, Bifrost web interface)
 #   backend          internal                       bifrost <-> db
 # ============================================================================
 
@@ -38,8 +39,11 @@ services:
     networks:
       backend: {}
       outbound: {}
-      kira-llm: {}
-      kira-proxy: {}
+      kira-llm-librechat: {}     # LibreChat
+      kira-llm-rag: {}           # RAG API (embeddings)
+      kira-llm-onyx: {}          # Onyx (optional)
+      kira-llm-docs: {}          # document sync (optional, image model)
+      kira-proxy-bifrost: {}     # Caddy
     volumes:
       - bifrost:/app/data
       - /opt/bifrost/config/bifrost.json:/app/data/config.json:ro
@@ -88,10 +92,16 @@ networks:
   backend:
     internal: true
     ipam: { config: [{ subnet: 172.30.24.0/24 }] }
-  kira-llm:
-    external: true
-  kira-proxy:
-    external: true
+  kira-llm-librechat:
+    external: true            # 172.30.21.0/24, created by /opt/kira/setup.sh
+  kira-llm-rag:
+    external: true            # 172.30.36.0/24
+  kira-llm-onyx:
+    external: true            # 172.30.37.0/24
+  kira-llm-docs:
+    external: true            # 172.30.38.0/24
+  kira-proxy-bifrost:
+    external: true            # 172.30.34.0/24
 
 volumes:
   bifrost:

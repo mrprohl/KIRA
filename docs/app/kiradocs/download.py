@@ -2,7 +2,7 @@
 
 Caddy: /dokumente/oauth2/* → login service (oauth2-proxy); /dokumente/* → forward_auth at the login service, which
 answers with X-Auth-Request-Email / X-Auth-Request-Groups (Caddy copies only these, client values are dropped),
-then here. Only reachable in the network kira-docsweb (Caddy, login service, this service).
+then here. Only reachable in the network kira-docsweb-download (Caddy and this service – not the login service).
 
   GET /dokumente/<agent>/<document id>   the file, if the user may see this agent
 """

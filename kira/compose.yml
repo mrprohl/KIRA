@@ -11,7 +11,9 @@
 #
 # Networks:
 #   kira-outbound 172.31.62.0/24  LibreChat -> Keycloak (OIDC); with KEYCLOAK_INTERNAL_IP only Keycloak:443 + DNS, no internet
-#   kira-proxy / kira-llm / kira-search / kira-onyx / kira-code / kira-docs   internal, created externally (setup.sh)
+#   kira-proxy-librechat / kira-llm-librechat / kira-search / kira-onyx / kira-code / kira-docs   internal, created
+#                 externally (setup.sh) – each only LibreChat and one service (Caddy, Bifrost, …)
+#   kira-llm-rag  internal        RAG API -> Bifrost (embeddings), without LibreChat
 #   (kira-docs: only LibreChat ↔ docs-search; the Onyx API is in kira-docs-onyx, without LibreChat)
 #   backend       internal        LibreChat <-> MongoDB, Meilisearch, RAG API; RAG API <-> pgvector
 # MongoDB, Meilisearch, pgvector and the RAG API have NO internet access.
@@ -40,8 +42,8 @@ services:
     networks:
       backend: {}
       outbound: {}
-      kira-proxy: {}
-      kira-llm: {}
+      kira-proxy-librechat: {}   # Caddy
+      kira-llm-librechat: {}     # Bifrost
       kira-search: {}
       kira-onyx: {}
       kira-code: {}              # code interpreter API (optional stack codeinterpreter)
@@ -136,7 +138,7 @@ services:
     mem_limit: 2g
     networks:
       backend: {}
-      kira-llm: {}               # embeddings via Bifrost
+      kira-llm-rag: {}           # embeddings via Bifrost
     volumes:
       - rag-uploads:/app/uploads
     env_file:
@@ -184,9 +186,11 @@ networks:
   backend:
     internal: true
     ipam: { config: [{ subnet: 172.30.25.0/24 }] }
-  kira-proxy:
+  kira-proxy-librechat:
     external: true
-  kira-llm:
+  kira-llm-librechat:
+    external: true
+  kira-llm-rag:
     external: true
   kira-search:
     external: true

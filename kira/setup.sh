@@ -2041,14 +2041,21 @@ create_net() {   # create_net <name> <subnet> [ip-range]
     info "Network $1 (internal, $2) created."
   fi
 }
-create_net kira-proxy  172.30.20.0/24 172.30.20.128/25   # Caddy has the fixed address .2
-create_net kira-llm    172.30.21.0/24
+# one network per client of Caddy and Bifrost: the clients reach the service, but not each other
+create_net kira-proxy-librechat 172.30.20.0/24 172.30.20.128/25   # Caddy -> LibreChat (Caddy has the fixed address .2)
+create_net kira-proxy-bifrost   172.30.34.0/24                    # Caddy -> Bifrost (LLM API, web interface)
+create_net kira-proxy-onyx      172.30.35.0/24                    # Caddy -> Onyx nginx
+create_net kira-llm-librechat   172.30.21.0/24                    # LibreChat -> Bifrost
+create_net kira-llm-rag         172.30.36.0/24                    # RAG API -> Bifrost (embeddings)
+create_net kira-llm-onyx        172.30.37.0/24                    # Onyx -> Bifrost
+create_net kira-llm-docs        172.30.38.0/24                    # docs-sync -> Bifrost (image model)
 create_net kira-search 172.30.22.0/24
 create_net kira-onyx   172.30.23.0/24
 create_net kira-code   172.30.29.0/24                     # LibreChat -> code interpreter API
 create_net kira-docs   172.30.31.0/24                     # LibreChat -> docs-search
 create_net kira-docs-onyx 172.30.33.0/24                  # docs-sync, docs-search -> Onyx API
-create_net kira-docsweb 172.30.32.0/24                    # Caddy -> docs-login, docs-download
+create_net kira-docsweb-login    172.30.32.0/24                 # Caddy -> docs-login
+create_net kira-docsweb-download 172.30.39.0/24                 # Caddy -> docs-download
 
 # ---------------------------------------------------------------- 9. LAN block (host firewall)
 section "LAN block"

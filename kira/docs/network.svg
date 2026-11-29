@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="680" height="720" viewBox="0 0 680 720" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="740" viewBox="0 0 680 740" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img">
 <title>KIRA networks</title>
-<desc>Internet to Caddy; Caddy via kira-proxy to LibreChat, Bifrost and Onyx nginx; LibreChat via kira-llm to Bifrost, via kira-search to web search and via kira-onyx to the Onyx MCP server and via kira-code to the optional code interpreter (no internet); with the optional privacy guard Bifrost reaches the vLLM servers in the LAN (exact ip:port only); the optional documents per agent: LibreChat via kira-docs to docs-search, Caddy via kira-docsweb to login and download, docs-sync reaches only the NAS on port 445.</desc>
+<desc>Internet to Caddy; Caddy via one kira-proxy network per service to LibreChat, Bifrost and Onyx nginx; LibreChat via kira-llm-librechat to Bifrost (RAG API, Onyx and the document sync each via a kira-llm network of their own), via kira-search to web search and via kira-onyx to the Onyx MCP server and via kira-code to the optional code interpreter (no internet); with the optional privacy guard Bifrost reaches the vLLM servers in the LAN (exact ip:port only); the optional documents per agent: LibreChat via kira-docs to docs-search, Caddy via kira-docsweb-login and kira-docsweb-download to login and download, docs-sync reaches only the NAS on port 445.</desc>
 <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
-<rect width="680" height="720" fill="#ffffff"/>
+<rect width="680" height="740" fill="#ffffff"/>
 <g font-size="14" font-weight="600" text-anchor="middle">
 <rect x="260" y="20" width="160" height="40" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/><text x="340" y="45" fill="#444441">Internet</text>
 <rect x="240" y="100" width="200" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/><text x="340" y="123" fill="#085041">Caddy</text>
@@ -43,19 +43,20 @@
 <line x1="420" y1="588" x2="486" y2="588" stroke-dasharray="5 4"/>
 </g>
 <g font-size="12" fill="#5F5E5A">
-<text x="150" y="178">kira-proxy</text>
-<text x="230" y="246" text-anchor="middle">kira-llm</text>
+<text x="150" y="178">kira-proxy-*</text>
+<text x="230" y="246" text-anchor="middle">kira-llm-*</text>
 <text x="128" y="326">kira-search</text>
 <text x="300" y="438">kira-onyx</text>
 <text x="348" y="326">guard, image model: ip:port only</text>
 <text x="26" y="440">kira-code</text>
 <text x="222" y="540">kira-docs</text>
-<text x="650" y="644" text-anchor="end">kira-docsweb: /dokumente/ after login</text>
+<text x="650" y="644" text-anchor="end">kira-docsweb-*: /dokumente/ after login</text>
 <text x="424" y="578">SMB ip:445</text>
 </g>
 <g font-size="12" fill="#444441">
 <rect x="40" y="672" width="16" height="12" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/><text x="64" y="682">with internet egress (LAN and host blocked)</text>
 <rect x="370" y="672" width="16" height="12" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/><text x="394" y="682">no internet</text>
-<text x="40" y="706">Databases sit in an internal network of their own stack – see the table in NETWORK.md</text>
+<text x="40" y="704">kira-proxy-*, kira-llm-*: one network per service or client – the clients do not see each other</text>
+<text x="40" y="724">Databases sit in an internal network of their own stack – see the table in NETWORK.md</text>
 </g>
 </svg>

@@ -129,7 +129,7 @@ else
       '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}'
     for t in docs-login:4180/ping docs-download:8080/health; do
       if docker exec caddy wget -q -T 10 -O /dev/null "http://$t" 2>/dev/null; then ok "Caddy -> ${t%%/*}"
-      else bad "Caddy -> ${t%%/*}"; hint "docker logs --tail 50 ${t%%:*} – network kira-docsweb"; fi
+      else bad "Caddy -> ${t%%/*}"; hint "docker logs --tail 50 ${t%%:*} – network kira-docsweb-login / kira-docsweb-download"; fi
     done
     # without login (and with a forged header) the download must send the browser to the login
     code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 --resolve "$DOMAIN:443:127.0.0.1" \

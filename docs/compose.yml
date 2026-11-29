@@ -14,8 +14,9 @@
 #   auth       172.31.66.0/24  docs-login → Keycloak:443 (like LibreChat)
 #   kira-docs       internal, 172.30.31.0/24  LibreChat → docs-search (nothing else)
 #   kira-docs-onyx  internal, 172.30.33.0/24  docs-sync, docs-search → Onyx API
-#   kira-docsweb  internal, 172.30.32.0/24  Caddy → docs-login, docs-download
-#   kira-llm      internal                 docs-sync → Bifrost (image model, own virtual key)
+#   kira-docsweb-login     internal, 172.30.32.0/24  Caddy → docs-login
+#   kira-docsweb-download  internal, 172.30.39.0/24  Caddy → docs-download (login and download do not see each other)
+#   kira-llm-docs          internal, 172.30.38.0/24  docs-sync → Bifrost (image model, own virtual key)
 # ============================================================================
 
 x-hardening: &hardening
@@ -48,7 +49,7 @@ services:
     networks:
       outbound: {}
       kira-docs-onyx: {}
-      kira-llm: {}
+      kira-llm-docs: {}
 
   docs-search:
     <<: *hardening
@@ -82,7 +83,7 @@ services:
       - logs:/logs
       - /opt/kira/config/docs-agents.json:/config/docs-agents.json:ro
     networks:
-      kira-docsweb: {}
+      kira-docsweb-download: {}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=5)"]
       interval: 30s
@@ -101,7 +102,7 @@ services:
       - "${KEYCLOAK_HOST:-keycloak.invalid}:${KEYCLOAK_IP:-127.0.0.1}"
     networks:
       auth: {}
-      kira-docsweb: {}
+      kira-docsweb-login: {}
 
 networks:
   outbound:
@@ -114,10 +115,12 @@ networks:
     external: true            # 172.30.31.0/24, created by /opt/kira/setup.sh
   kira-docs-onyx:
     external: true            # 172.30.33.0/24, created by /opt/kira/setup.sh
-  kira-docsweb:
+  kira-docsweb-login:
     external: true            # 172.30.32.0/24, created by /opt/kira/setup.sh
-  kira-llm:
-    external: true
+  kira-docsweb-download:
+    external: true            # 172.30.39.0/24, created by /opt/kira/setup.sh
+  kira-llm-docs:
+    external: true            # 172.30.38.0/24, created by /opt/kira/setup.sh
 
 volumes:
   data:     # copy of the originals, templates, state incl. transcriptions (state.db)

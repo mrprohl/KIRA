@@ -6,8 +6,11 @@
 #   /config, /data, /tmp         -> tmpfs             auto-generated configuration, occupies the image VOLUME
 # Networks: default (kira-edge)  internet (certificates, ports 80/443), fixed subnet 172.31.60.0/24 – the LAN block
 #                                (/opt/kira/scripts/egress-firewall.sh) blocks LAN and host from it
-#           kira-proxy           internal, 172.30.20.0/24, Caddy fixed at .2 – the only way to LibreChat, Bifrost, Onyx
-#           kira-docsweb         internal, 172.30.32.0/24 – login and download of the agents' original files (stack docs)
+#           kira-proxy-*         internal, one network per service – the only way to LibreChat (172.30.20.0/24, Caddy
+#                                fixed at .2), Bifrost (172.30.34.0/24) and Onyx (172.30.35.0/24); the services do not
+#                                see each other
+#           kira-docsweb-*       internal – login (172.30.32.0/24) and download (172.30.39.0/24) of the agents' original
+#                                files (stack docs), each in its own network
 # Reload after changes:  docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 # ============================================================================
 
@@ -29,8 +32,11 @@ services:
     mem_limit: 256m
     networks:
       default: {}
-      kira-proxy: { ipv4_address: 172.30.20.2 }
-      kira-docsweb: {}           # original files of the agents' documents (stack docs): login + download
+      kira-proxy-librechat: { ipv4_address: 172.30.20.2 }
+      kira-proxy-bifrost: {}
+      kira-proxy-onyx: {}        # Onyx (optional)
+      kira-docsweb-login: {}     # original files of the agents' documents (stack docs): login …
+      kira-docsweb-download: {}  # … and download
     ports:
       - "80:80"
       - "443:443"
@@ -47,10 +53,16 @@ networks:
   default:
     name: kira-edge
     ipam: { config: [{ subnet: 172.31.60.0/24 }] }   # source of the LAN block – do not change
-  kira-proxy:
+  kira-proxy-librechat:
     external: true            # 172.30.20.0/24, created by /opt/kira/setup.sh
-  kira-docsweb:
-    external: true            # 172.30.32.0/24, created by /opt/kira/setup.sh
+  kira-proxy-bifrost:
+    external: true            # 172.30.34.0/24
+  kira-proxy-onyx:
+    external: true            # 172.30.35.0/24
+  kira-docsweb-login:
+    external: true            # 172.30.32.0/24
+  kira-docsweb-download:
+    external: true            # 172.30.39.0/24
 
 volumes:
   data:

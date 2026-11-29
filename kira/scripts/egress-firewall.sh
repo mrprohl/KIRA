@@ -28,7 +28,7 @@ CHAIN_DOCS=KIRA-EGRESS-DOCS
 # kira-edge (Caddy), bifrost-outbound, kira-outbound, websearch-outbound, onyx-outbound, docs-outbound, docs-auth –
 # see the stacks' compose.yml
 SOURCES=(172.31.60.0/24 172.31.61.0/24 172.31.62.0/24 172.31.63.0/24 172.31.64.0/24 172.31.65.0/24 172.31.66.0/24)
-# internal networks of all stacks (172.30.20–30.0/24 – kira-proxy, kira-llm …, *_backend, codeinterpreter_backend):
+# internal networks of all stacks (172.30.20–39.0/24 – kira-proxy-*, kira-llm-* …, *_backend, codeinterpreter_backend):
 # Docker keeps them away from LAN and internet, but not from the host's own services – blocked below (INPUT)
 INTERNAL=172.30.0.0/16
 LC_SOURCE=172.31.62.0/24

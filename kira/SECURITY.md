@@ -84,8 +84,10 @@ No critical finding. The controls are listed by area below; some small residual 
 ### Networks and egress
 
 - Databases and caches have no internet and sit only in the internal network of their own stack.
-- Shared internal networks with one purpose each (`kira-llm`, `kira-search`, `kira-onyx`, `kira-code`, `kira-docs`,
-  `kira-docs-onyx`, `kira-docsweb`, `kira-proxy`).
+- Shared internal networks connect one client with one service each: Caddy and Bifrost have one network per client
+  (`kira-proxy-*`, `kira-llm-*`, `kira-docsweb-*`), so a compromised client (e.g. Onyx or the document sync) reaches
+  neither LibreChat nor the RAG API nor another client; `kira-search`, `kira-onyx`, `kira-code`, `kira-docs` (only
+  LibreChat and the service), `kira-docs-onyx`.
 - LAN block (`kira-egress-firewall`): containers with internet cannot reach the LAN or the host. Exceptions:
   DNS servers of the host (port 53), Keycloak on port 443 – **only for LibreChat, Onyx and the documents' login
   service** – and the NAS on port 445 **only for the document sync** (which gets nothing else).

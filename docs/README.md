@@ -14,10 +14,10 @@ Browser ── /dokumente/<agent>/<id> ──> Caddy ── login (docs-login, K
 
 | Service | Job | Networks |
 |---|---|---|
-| `docs-sync` | every 15 minutes: agent folders from the NAS → copy on this server + text → Onyx; `_vorlagen` → skill | `docs-outbound` (only the NAS on port 445), `kira-docs-onyx` (Onyx API), `kira-llm` (image model via Bifrost) |
+| `docs-sync` | every 15 minutes: agent folders from the NAS → copy on this server + text → Onyx; `_vorlagen` → skill | `docs-outbound` (only the NAS on port 445), `kira-docs-onyx` (Onyx API), `kira-llm-docs` (image model via Bifrost) |
 | `docs-search` | MCP server for LibreChat: one tool `dokumente_suchen`, always in the document set of the calling agent | `kira-docs` (LibreChat), `kira-docs-onyx` (Onyx API) |
-| `docs-download` | hands out the original files from the copy, after login and rights check | `kira-docsweb` |
-| `docs-login` | Keycloak login for the downloads (oauth2-proxy, client `kira-docs`) | `kira-docsweb`, `docs-auth` (Keycloak) |
+| `docs-download` | hands out the original files from the copy, after login and rights check | `kira-docsweb-download` |
+| `docs-login` | Keycloak login for the downloads (oauth2-proxy, client `kira-docs`) | `kira-docsweb-login`, `docs-auth` (Keycloak) |
 
 The image `kira/docs:<hash>` (Python, poppler) is built by `setup.sh` from `docs/app/`; the login service comes from
 `quay.io/oauth2-proxy/oauth2-proxy` (`OAUTH2_PROXY_TAG` in `env/versions.env`).

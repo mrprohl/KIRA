@@ -8,13 +8,20 @@ Which container is attached to which Docker network. Source of truth: the `compo
 ## Rules
 
 - **Only Caddy publishes ports** on the host: 80, 443 and `127.0.0.1:8080` (Bifrost UI via SSH tunnel). Every other
-  service is reachable only through Caddy and `kira-proxy`.
+  service is reachable only through Caddy and its `kira-proxy-*` network.
 - **Databases have no internet.** They sit only in the internal network of their own stack (`*_backend`); one
   stack cannot reach the database of another.
-- **Each shared network has one purpose:** `kira-llm` → Bifrost, `kira-search` → web search, `kira-onyx` → Onyx MCP,
-  `kira-code` → code interpreter API, `kira-docs` → document search, `kira-docs-onyx` → document sync and search to
-  the Onyx API, `kira-docsweb` → Caddy to the login and download of the original files, `kira-proxy` → Caddy to the
-  web front ends. LibreChat is in all of them except `kira-docs-onyx` and `kira-docsweb`.
+- **Each shared network connects one client with one service:** the clients of Caddy and Bifrost each have a network
+  of their own, so they reach the service but not each other:
+  - `kira-proxy-librechat`, `kira-proxy-bifrost`, `kira-proxy-onyx` → Caddy to LibreChat, Bifrost, Onyx nginx
+  - `kira-llm-librechat`, `kira-llm-rag`, `kira-llm-onyx`, `kira-llm-docs` → LibreChat, the RAG API, Onyx and the
+    document sync to Bifrost
+  - `kira-docsweb-login`, `kira-docsweb-download` → Caddy to the login and to the download of the original files
+  - `kira-search` → web search, `kira-onyx` → Onyx MCP, `kira-code` → code interpreter API, `kira-docs` → document
+    search (each only LibreChat and that service); `kira-docs-onyx` → document sync and search to the Onyx API
+
+  A compromised client – e.g. Onyx or the document sync – therefore cannot reach LibreChat, the RAG API or another
+  client.
 - **Internet only where needed**, each stack through its own egress network (`172.31.60–66.0/24`). The LAN block
   (`kira-egress-firewall`) drops traffic from these networks to the LAN and to the host – and from all internal
   networks (`172.30.0.0/16`) to the host's own services.
@@ -33,15 +40,17 @@ Which container is attached to which Docker network. Source of truth: the `compo
 `websearch-outbound`, `onyx-outbound`, `docs-outbound`, `docs-auth`). "Stack internal" = `kira_backend`, `bifrost_backend`, `websearch_backend`,
 `onyx_backend`, `codeinterpreter_backend`. All networks except the egress networks are `internal` (no internet).
 
-| Stack | Container | Internet | kira-proxy | kira-llm | kira-search | kira-onyx | kira-code | Stack internal |
+`kira-proxy-*` and `kira-llm-*` name the network of the container (e.g. `librechat` = `kira-proxy-librechat`).
+
+| Stack | Container | Internet | kira-proxy-* | kira-llm-* | kira-search | kira-onyx | kira-code | Stack internal |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| caddy | `caddy` | ✔ | ✔ (.2) | | | | | |
-| kira | `librechat` | ✔ (only Keycloak:443 + DNS) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| caddy | `caddy` | ✔ | all three (`librechat` .2) | | | | | |
+| kira | `librechat` | ✔ (only Keycloak:443 + DNS) | `librechat` | `librechat` | ✔ | ✔ | ✔ | ✔ |
 | kira | `librechat-mongodb` | | | | | | | ✔ |
 | kira | `librechat-meilisearch` | | | | | | | ✔ |
-| kira | `librechat-rag` | | | ✔ | | | | ✔ |
+| kira | `librechat-rag` | | | `rag` | | | | ✔ |
 | kira | `librechat-vectordb` | | | | | | | ✔ |
-| bifrost | `bifrost` | ✔ (AI providers) | ✔ | ✔ | | | | ✔ |
+| bifrost | `bifrost` | ✔ (AI providers) | `bifrost` | all four | | | | ✔ |
 | bifrost | `bifrost-db` | | | | | | | ✔ |
 | websearch | `searxng` | ✔ | | | ✔ | | | |
 | websearch | `firecrawl` | ✔ | | | ✔ | | | ✔ |
@@ -49,9 +58,9 @@ Which container is attached to which Docker network. Source of truth: the `compo
 | websearch | `firecrawl-redis` | | | | | | | ✔ |
 | websearch | `firecrawl-rabbitmq` | | | | | | | ✔ |
 | websearch | `firecrawl-nuq-postgres` | | | | | | | ✔ |
-| onyx | `onyx-nginx` | | ✔ | | | | | ✔ |
-| onyx | `onyx-api` | ✔ | | ✔ | | | | ✔ |
-| onyx | `onyx-background` | ✔ | | ✔ | | | | ✔ |
+| onyx | `onyx-nginx` | | `onyx` | | | | | ✔ |
+| onyx | `onyx-api` | ✔ | | `onyx` | | | | ✔ |
+| onyx | `onyx-background` | ✔ | | `onyx` | | | | ✔ |
 | onyx | `onyx-web` | | | | | | | ✔ |
 | onyx | `onyx-mcp` | | | | | ✔ | | ✔ |
 | onyx | `onyx-inference-model` | ✔ | | | | | | ✔ |
@@ -64,17 +73,18 @@ Which container is attached to which Docker network. Source of truth: the `compo
 
 Documents (stack `docs`, only with `DOCS_ENABLED=true`):
 
-| Container | Egress | kira-docs | kira-docs-onyx | kira-docsweb | kira-llm |
+| Container | Egress | kira-docs | kira-docs-onyx | kira-docsweb-* | kira-llm-* |
 |---|:-:|:-:|:-:|:-:|:-:|
-| `docs-sync` | `docs-outbound`: only the NAS ip:445 | | ✔ | | ✔ |
+| `docs-sync` | `docs-outbound`: only the NAS ip:445 | | ✔ | | `docs` |
 | `docs-search` | | ✔ | ✔ | | |
-| `docs-download` | | | | ✔ | |
-| `docs-login` | `docs-auth`: Keycloak (like LibreChat) | | | ✔ | |
+| `docs-download` | | | | `download` | |
+| `docs-login` | `docs-auth`: Keycloak (like LibreChat) | | | `login` | |
 | `librechat` | | ✔ | | | |
 | `onyx-api` | | | ✔ | | |
-| `caddy` | | | | ✔ | |
+| `caddy` | | | | both | |
+| `bifrost` | | | | | `docs` |
 
-The Onyx containers only run when Onyx is enabled in the setup; otherwise `kira-onyx` stays empty. The code
+The Onyx containers only run when Onyx is enabled in the setup; otherwise `kira-onyx`, `kira-proxy-onyx` and `kira-llm-onyx` stay empty. The code
 interpreter only runs with `CODE_INTERPRETER=true`; it has no internet and no LAN at all (`codeinterpreter_backend`
 is internal) – the sandbox VMs only reach the egress gateway, and LibreChat only the API `codeapi:3112`.
 
