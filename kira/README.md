@@ -596,10 +596,10 @@ LibreChat has no setting for its logo and favicon – they are files in the imag
 | `apple-touch-icon-180x180.png` | 180 px, square without transparency (iOS rounds it) | iPhone/iPad home screen |
 | `icon-192x192.png` | 192 px | installed app (Android, Chrome) |
 | `maskable-icon.png` | 512 px, square, symbol within the inner 80 % (Android crops to circle/squircle) | installed app (Android) |
-| `logo.svg` | any, square | login page |
-| `manifest.webmanifest` | – | name ("KIRA"), colours and icons of the installed app |
+| `logo.svg` | any (shown 40 px high) | login page – icon with the word mark KIRAhub |
+| `manifest.webmanifest` | – | name ("KIRAhub"), colours and icons of the installed app |
 
-The tab title comes from `APP_TITLE=KIRA` (setup.sh). To change the logo: replace the files (same names and sizes), run
+The tab title comes from `APP_TITLE=KIRAhub` (setup.sh). To change the logo: replace the files (same names and sizes), run
 `bash /opt/kira/setup.sh` – it notices the change and restarts LibreChat (a replaced file only reaches the container
 after a restart). `scripts/self-test.sh` checks that the container serves the files from `branding/`.
 Browsers keep favicons for a long time: after a change reload hard (Ctrl+F5) or delete the site data; an installed

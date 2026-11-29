@@ -1430,7 +1430,7 @@ NODE_ENV=production
 DOMAIN_CLIENT=https://$DOMAIN
 DOMAIN_SERVER=https://$DOMAIN
 NO_INDEX=true
-APP_TITLE=KIRA
+APP_TITLE=KIRAhub
 HELP_AND_FAQ_URL=/
 CUSTOM_FOOTER="(setup)"
 MONGO_URI=mongodb://librechat:$MONGO_PW@mongodb:27017/LibreChat?authSource=admin
@@ -1532,8 +1532,8 @@ fi
 # Help link in the user menu ("/" hides the entry)
 help_url=$(setup_get HELP_URL); env_set "$LC_ENV" HELP_AND_FAQ_URL "${help_url:-/}"
 # footer in the language of KIRA – an own text in librechat.env is kept
-FOOTER_DE="KIRA · Antworten können Fehler enthalten – bitte prüfen."
-FOOTER_EN="KIRA · Answers can contain mistakes – please check them."
+FOOTER_DE="KIRAhub · Antworten können Fehler enthalten – bitte prüfen."
+FOOTER_EN="KIRAhub · Answers can contain mistakes – please check them."
 footer=$(env_get "$LC_ENV" CUSTOM_FOOTER)
 if [ -z "$footer" ] || [ "$footer" = "(setup)" ] || [ "$footer" = "$FOOTER_DE" ] || [ "$footer" = "$FOOTER_EN" ]; then
   if [ "$KIRA_LANG" = en ]; then env_set "$LC_ENV" CUSTOM_FOOTER "$FOOTER_EN"; else env_set "$LC_ENV" CUSTOM_FOOTER "$FOOTER_DE"; fi

@@ -543,10 +543,10 @@ das Logo.
 | `apple-touch-icon-180x180.png` | 180 px, quadratisch ohne Transparenz (iOS rundet ab) | Startbildschirm iPhone/iPad |
 | `icon-192x192.png` | 192 px | installierte App (Android, Chrome) |
 | `maskable-icon.png` | 512 px, quadratisch, Symbol in den inneren 80 % (Android schneidet auf Kreis/Squircle zu) | installierte App (Android) |
-| `logo.svg` | beliebig, quadratisch | Anmeldeseite |
-| `manifest.webmanifest` | – | Name („KIRA“), Farben und Symbole der installierten App |
+| `logo.svg` | beliebig (40 px hoch angezeigt) | Anmeldeseite – Symbol mit dem Schriftzug KIRAhub |
+| `manifest.webmanifest` | – | Name („KIRAhub“), Farben und Symbole der installierten App |
 
-Der Tab-Titel kommt aus `APP_TITLE=KIRA` (setup.sh). Logo ändern: die Dateien ersetzen (gleiche Namen und Größen),
+Der Tab-Titel kommt aus `APP_TITLE=KIRAhub` (setup.sh). Logo ändern: die Dateien ersetzen (gleiche Namen und Größen),
 `bash /opt/kira/setup.sh` ausführen – es bemerkt die Änderung und startet LibreChat neu (eine ersetzte Datei erreicht
 den Container erst nach einem Neustart). `scripts/self-test.sh` prüft, dass der Container die Dateien aus `branding/`
 ausliefert. Browser behalten Favicons lange: nach einer Änderung hart neu laden (Strg+F5) oder die Website-Daten

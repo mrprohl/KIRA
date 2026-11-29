@@ -38,3 +38,6 @@ modified version (§ 13 AGPL).
 
 **SSPL / RSALv2 (MongoDB, Redis):** using them internally, as KIRA does, is allowed; offering them themselves as a
 service to third parties is restricted.
+
+**Word mark in `kira/branding/logo.svg`:** the letters are outlines of the typeface Inter (SIL Open Font License 1.1); the font
+itself is not part of the package.
