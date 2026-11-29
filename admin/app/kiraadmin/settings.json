@@ -1500,9 +1500,10 @@
    "first": true,
    "optional": true,
    "help": {
-    "de": "Ein gemeinsamer Schlüssel, mit dem sich dieser Server bei den vLLM-Servern ausweist. Leer = jetzt einen erzeugen; er muss danach auf den vLLM-Servern eingetragen werden.",
-    "en": "A shared key this server identifies itself with at the vLLM servers. Empty = create one now; it then has to be entered on the vLLM servers."
-   }
+    "de": "Das Kennwort, mit dem sich dieser Server bei den eigenen GPU-Servern (vLLM) ausweist, damit niemand sonst im Netz deren Modelle nutzen kann. Auf allen vLLM-Servern muss derselbe Schlüssel stehen (VLLM_API_KEY in deren env-Datei). Leer = jetzt einen erzeugen; danach auf dem Server mit grep ^VLLM_API_KEY /opt/bifrost/env/bifrost.env anzeigen und auf den vLLM-Servern eintragen.",
+    "en": "The password this server identifies itself with at your own GPU servers (vLLM), so nobody else in the network can use their models. All vLLM servers must have the same key (VLLM_API_KEY in their env file). Empty = create one now; then show it on the server with grep ^VLLM_API_KEY /opt/bifrost/env/bifrost.env and enter it on the vLLM servers."
+   },
+   "unless": "GUARD_TEST"
   },
   {
    "id": "SLACK_URL",
