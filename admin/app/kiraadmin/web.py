@@ -9,6 +9,7 @@ reason (audit.py). Every unlock and every plain-text view is written to the audi
 
 This stage is read-only: nothing here changes KIRA.
 """
+import base64
 import csv
 import datetime
 import hashlib
@@ -679,6 +680,31 @@ class Handler(BaseHTTPRequestHandler):
     def _plain(self, code, text):
         self._send(code, text, "text/plain; charset=utf-8")
 
+    def _icon(self, name):
+        """The icon of an agent as the server reported it (config.json) – an image only: no script runs in it."""
+        ctx = self._context("/agents", {})
+        if not ctx:
+            return None
+        kinds = {"svg": "image/svg+xml", "png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
+        data = (ctx.app.status.config().get("icon_files") or {}).get(name) if re.fullmatch(r"[A-Za-z0-9._-]{1,80}", name) else None
+        ext = name.rsplit(".", 1)[-1]
+        if not data or ext not in kinds:
+            return self._plain(404, "Not found")
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except ValueError:
+            return self._plain(404, "Not found")
+        self.send_response(200)
+        self.send_header("Content-Type", kinds[ext])
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+        self.send_header("Cache-Control", "private, max-age=60")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(raw)
+        return None
+
     def _static(self, name):
         if not re.fullmatch(r"[a-z]+\.(css|js|svg)", name):
             return self._plain(404, "Not found")
@@ -739,6 +765,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/static/"):
             return self._static(path[len("/static/"):])
         self._language()
+        if path.startswith("/agent-icon/"):
+            return self._icon(path[len("/agent-icon/"):])
         if path in ("/lang/de", "/lang/en"):             # only a display preference: no login state, nothing is changed
             back = parse_qs(url.query).get("back", ["/"])[0]
             if not re.fullmatch(r"/[A-Za-z0-9/_-]*", back) or back.startswith("//"):

@@ -103,7 +103,8 @@ No critical finding. The controls are listed by area below; some small residual 
   requests in a queue: a script on the host checks them against a fixed list of files and forms, runs `setup.sh` and
   puts the files back if it refuses – a compromised interface can at most request what an admin could, never
   read a secret, write a script, or change a protected setting (allowed IPs, LAN block, privacy guard, logging –
-  only with `ADMIN_EDIT_PROTECTED=true`, set on the server). The first installation in the browser
+  only with `ADMIN_EDIT_PROTECTED=true`, set on the server). An icon drawn by a model is rebuilt on the server from
+  plain shapes only (numbers, white, one accent colour) – nothing else of the answer reaches the file. The first installation in the browser
   (`setup.sh --web`) listens on 127.0.0.1 only and asks for a one-time code (five wrong codes end it) –
   [admin/README.md](../admin/README.md). `setup.sh --web-lan` opens it to the network instead: same code, requests
   only by IP address (no name – DNS rebinding), but without encryption – see "Accepted residual risks".

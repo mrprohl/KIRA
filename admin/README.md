@@ -17,7 +17,7 @@ as well (`bash /opt/kira/setup.sh --web`, [INSTALL.md](../kira/INSTALL.md), step
 | Privacy and safety | decisions of the privacy guard per day and category, the latest findings | Bifrost log |
 | Chats | conversations as a list without names, titles and content; plain text after an unlock | LibreChat database |
 | Audit log | every unlock, every plain-text view, every download, every refused access, every change requested | the interface itself |
-| Agents | all agents with model, abilities, groups; edit, create, hide, delete | files of the server |
+| Agents | all agents with icon, model, abilities, groups; edit, create, hide, delete; icon: choose one, upload an image, or have it drawn from the title by a model | files of the server |
 | Groups | which Keycloak group sees which agent (matrix), admin group, group for agents without the privacy guard, builder group and model groups | `agents/groups.env` |
 | Models | models of the providers, small model, model mapping (replacement models, fallbacks), prices | `models.env`, `env/setup.env` |
 | Access and budgets | upper limits of every budget (KIRA, Onyx, checks, documents, external services) with the amount used in the current window; external services via the LLM API: add (key shown once), remove | `bifrost.json`, `bifrost.env` |
@@ -163,6 +163,17 @@ A user removed from the group keeps access for at most 30 minutes (session refre
 
 The interface is in the language of KIRA (`KIRA_LANGUAGE`); every admin can switch between German and English at the
 top right. The choice is kept in the browser (cookie `kira_lang`) and changes nothing for others.
+
+### Icons of agents
+
+Under "Edit agent" an icon can be chosen from the existing ones, uploaded (PNG, JPEG or WebP, at most 256 KB) or
+created from the title: when the change is applied, the server asks a model for a pictogram
+(`kira/scripts/agent-icon.py`) and puts it on a tile in the style of the supplied icons. The colour follows the file
+name, so an agent keeps it when the icon is drawn again. The model: `ICON_MODEL` (Settings → Functions), otherwise
+`ICON_MODEL_DEFAULT` in `kira/models.env`; the request goes through Bifrost with the key of KIRA and counts towards
+KIRA's budget. The answer of the model is treated as data: only plain shapes with numbers, white and the accent colour
+are kept – no script, style, link, text or address. If there is no usable answer, the whole change is refused. On the
+console: `python3 -I /opt/kira/scripts/agent-icon.py <NN-name> "<title>"`.
 
 ## Operation and troubleshooting
 

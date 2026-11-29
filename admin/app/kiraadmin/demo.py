@@ -1,5 +1,6 @@
 """Invented data with the methods of sources.py – for ADMIN_DEMO=true (look at the interface without a server) and
 the tests. Names, addresses and texts are made up; the same seed gives the same data."""
+import base64
 import datetime
 import random
 
@@ -128,6 +129,9 @@ class DemoStatus:
                   agent("60", "minutes", "Protokolle", "openai/gpt-6.1-sol")]
         return {"time": self.d.end.isoformat(timespec="seconds"), "agents": agents,
                 "icons": [f"{a['file']}.svg" for a in agents],
+                "icon_files": {f"{a['file']}.svg": base64.b64encode(
+                    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#3f43b3"/>'
+                    b'<circle cx="32" cy="32" r="14" fill="#fff"/></svg>').decode() for a in agents},
                 "groups": ("ADMIN_GROUP=kira-admins\n\nkira-users-default=kira,intranet,writing,minutes\n"
                            "kira-users-it=kira,code,intranet,writing,minutes\n\nBUILDER_GROUP=kira-builder\n"
                            "builder.kira-model-default=anthropic/claude-haiku-5-5,openai/gpt-6-luna\n"),
@@ -145,7 +149,7 @@ class DemoStatus:
                                        {"id": "budget-automation-1M", "key": "vk-automation", "limit": 40.0, "reset": "1M"}]},
                 "models": {"ANTHROPIC_MODELS": "claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5",
                            "OPENAI_MODELS": "gpt-6-astra gpt-6.1-sol gpt-6.1-terra gpt-6-luna",
-                           "SMALL_MODEL": "anthropic/claude-haiku-5-5",
+                           "SMALL_MODEL": "anthropic/claude-haiku-5-5", "ICON_MODEL_DEFAULT": "anthropic/claude-sonnet-5-5",
                            "DEFAULT_FALLBACKS": "anthropic/claude-sonnet-5-5=openai/gpt-6.1-sol openai/gpt-6.1-sol=anthropic/claude-sonnet-5-5",
                            "MODEL_PRICES": "claude-haiku-5-5=0.1/0.5 claude-sonnet-5-5=2/10 gpt-6.1-sol=2/10"},
                 "settings": {"KIRA_DOMAIN": "kira.example.org", "KIRA_LANGUAGE": "de", "KIRA_TIMEZONE": "Europe/Berlin",

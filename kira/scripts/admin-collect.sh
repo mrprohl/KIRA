@@ -160,6 +160,17 @@ config = {"time": now.isoformat(timespec="seconds"), "agents": agents,
           "mapping": env_file(os.path.join(KIRA, "env", "setup.env"),
                               {"MODEL_FALLBACKS", "MODEL_REPLACEMENTS", "AZURE_FALLBACK_OUT"}.__contains__),
           "allowed_models": sorted(allowed), "access": access}
+# the icons themselves, so the interface can show them (small files only, 2 MB in total)
+import base64
+config["icon_files"], total = {}, 0
+for name in config["icons"]:
+    try:
+        data = open(os.path.join(agents_dir, name), "rb").read()
+    except OSError:
+        continue
+    if len(data) <= 256 * 1024 and total + len(data) <= 2 * 1024 * 1024:
+        config["icon_files"][name] = base64.b64encode(data).decode()
+        total += len(data)
 # all settings of the schema (admin/app/kiraadmin/settings.json) with their current values – no secrets: of those
 # only whether one is stored
 try:

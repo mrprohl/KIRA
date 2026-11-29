@@ -275,6 +275,36 @@ class ManageTests(unittest.TestCase):
             self.assertEqual(status, 403, path)
         self.assertEqual(self.post("/agents/save", {"_file": "20-code"}, csrf="0" * 32)[0], 403)
 
+    def test_agent_icon(self):
+        """Upload and "create from the title": the form builds the operations; a wrong upload stays on the page."""
+        import base64
+        fields = {"_file": "20-code", "TITLE": "Code", "DESCRIPTION": "Hilft beim Programmieren", "MODEL": "anthropic/claude-opus-5-5",
+                  "ICON": "20-code.svg", "CODE": "true", "ENABLED": "true", "_md": "Du bist Code und hilfst beim Programmieren.\n", "_md_en": ""}
+        ops_of = lambda page: json.loads(base64.b64decode(re.search(r'name="payload" value="([^"]+)"', page).group(1)))["ops"]  # noqa: E731
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 200).decode()
+        page = self.post("/agents/save", dict(fields, _icon_data=png, _icon_type="image/png"))[2]
+        ops = {op.get("path") or op["op"]: op for op in ops_of(page)}
+        self.assertEqual(ops["kira/agents/20-code.png"], {"op": "image", "path": "kira/agents/20-code.png", "data": png})
+        self.assertIn("ICON=20-code.png\n", ops["kira/agents/20-code.env"]["text"])
+        self.apply.validate({"id": "0" * 16, "actor": "a", "title": "t", "ops": list(ops.values())})
+        for bad in (dict(_icon_data=png, _icon_type="image/svg+xml"), dict(_icon_data=base64.b64encode(b"<svg/>").decode(), _icon_type="image/png"),
+                    dict(_icon_data="not base64!", _icon_type="image/png"), dict(_icon_data=png, _icon_type="image/png", _icon_generate="true")):
+            page = self.post("/agents/save", dict(fields, **bad))[2]
+            self.assertNotIn('name="payload"', page, bad)
+        page = self.post("/agents/save", dict(fields, _icon_generate="true"))[2]
+        self.assertIn("aus dem Titel erzeugt", page)
+        ops = ops_of(page)
+        self.assertIn({"op": "icon", "file": "20-code", "title": "Code", "description": "Hilft beim Programmieren"}, ops)
+        self.assertIn("ICON=20-code.svg\n", ops[0]["text"])
+        self.apply.validate({"id": "0" * 16, "actor": "a", "title": "t", "ops": ops})
+        # the interface shows the icons the server reported – as images, nothing else
+        status, headers, body = self.site.request("GET", "/agent-icon/20-code.svg", user=self.admin)
+        self.assertEqual((status, headers["Content-Type"]), (200, "image/svg+xml"))
+        self.assertIn("sandbox", headers["Content-Security-Policy"])
+        self.assertEqual(self.site.request("GET", "/agent-icon/../web.py", user=self.admin)[0], 404)
+        self.assertEqual(self.site.request("GET", "/agent-icon/20-code.svg", user=None)[0], 401)
+        self.assertIn('src="/agent-icon/20-code.svg"', self.site.request("GET", "/agents", user=self.admin)[2])
+
     def test_access_and_budgets(self):
         """External services and budgets: the forms build what admin-apply.py accepts; the key is shown once and logged nowhere."""
         import base64

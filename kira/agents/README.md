@@ -11,7 +11,7 @@ The number at the beginning sets the order in the selection. New agent: copy a p
 | `DESCRIPTION` | subtitle in the selection |
 | `TITLE_EN`, `DESCRIPTION_EN` | optional, used instead with `KIRA_LANGUAGE=en` (the instruction then comes from `NN-name.en.md`, if present) |
 | `MODEL` | Bifrost model ID with provider, e.g. `anthropic/claude-sonnet-5-5`, `openai/gpt-6.1-sol` – must be allowed for the key `vk-librechat` in `/opt/bifrost/config/bifrost.json` (`setup.sh` checks it). Claude models run with prompt caching on the endpoint "Bifrost", other providers on "Bifrost OpenAI" etc. without it |
-| `ICON` | optional, image file in `agents/` (`.webp`, `.png`, `.jpg`, `.svg`, max. 256 KB) shown as the agent's icon – the supplied icons are white symbols on a rounded square with a colour gradient, in the style of the KIRA logo (`<nn-name>.svg`); `40-images.png` is the same icon as avatar for the image agent |
+| `ICON` | optional, image file in `agents/` (`.webp`, `.png`, `.jpg`, `.svg`, max. 256 KB) shown as the agent's icon – the supplied icons are white symbols on a rounded square with a colour gradient, in the style of the KIRA logo (`<nn-name>.svg`); `40-images.png` is the same icon as avatar for the image agent In the admin interface an icon can also be uploaded or drawn from the title by a model (`scripts/agent-icon.py`, model: `ICON_MODEL`) |
 | `TEMPERATURE` | optional, 0 to 1 for Claude, 0 to 2 for OpenAI (low = factual, high = creative); Opus ignores it |
 | `DEFAULT` | `true` = preselected (only one agent) |
 | `WEB_SEARCH` | `true` = may search the internet (SearXNG + Firecrawl) |

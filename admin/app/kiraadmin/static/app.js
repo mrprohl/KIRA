@@ -58,3 +58,28 @@
     if (out) { out.textContent = el.getAttribute('data-word') + ' ' + el.value + ': ' + (texts[el.value - 1] || ''); }
   });
 })();
+
+// Agent icon: the chosen image goes into the form as text (the form is sent as fields, not as a file upload).
+(function () {
+  var input = document.querySelector('[data-icon-upload]');
+  if (!input || !window.FileReader) { return; }
+  var data = document.getElementById('_icon_data'), type = document.getElementById('_icon_type'), note = document.getElementById('icon_note');
+  var de = document.documentElement.lang === 'de';
+  input.addEventListener('change', function () {
+    var file = input.files[0];
+    data.value = ''; type.value = ''; note.textContent = '';
+    if (!file) { return; }
+    if (file.size > 256 * 1024 || ['image/png', 'image/jpeg', 'image/webp'].indexOf(file.type) < 0) {
+      note.textContent = de ? 'Bitte ein PNG, JPEG oder WebP mit höchstens 256 KB wählen.' : 'Please choose a PNG, JPEG or WebP of at most 256 KB.';
+      input.value = '';
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      data.value = String(reader.result).split(',')[1] || '';
+      type.value = file.type;
+      note.textContent = (de ? 'Wird hochgeladen: ' : 'Will be uploaded: ') + file.name + ' (' + Math.ceil(file.size / 1024) + ' KB)';
+    };
+    reader.readAsDataURL(file);
+  });
+})();

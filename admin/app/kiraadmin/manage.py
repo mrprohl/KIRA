@@ -221,6 +221,14 @@ def confirm_page(ctx, active, title, ops, back):
         elif op["op"] == "revert":
             changed = True
             parts.append(f'<p>{e(tr("Die Dateien dieser Änderung werden auf den Stand davor zurückgesetzt.", "The files of this change are put back to the state before it."))}</p>')
+        elif op["op"] == "image":
+            changed = True
+            size = len(op["data"]) * 3 // 4 // 1024 + 1
+            parts.append(f'<h3><code>{e(op["path"])}</code> <span class="muted">{e(tr(f"hochgeladenes Symbol, etwa {size} KB", f"uploaded icon, about {size} KB"))}</span></h3>')
+        elif op["op"] == "icon":
+            changed = True
+            parts.append(f'<h3><code>kira/agents/{e(op["file"])}.svg</code> <span class="muted">{e(tr("Symbol wird beim Anwenden aus dem Titel erzeugt", "icon is created from the title when the change is applied"))}</span></h3>'
+                         f'<p>{e(tr("Gibt das Modell kein brauchbares Symbol zurück, wird die ganze Änderung abgelehnt und nichts geändert.", "If the model returns no usable icon, the whole change is refused and nothing is changed."))}</p>')
         elif op["op"] == "budget":
             old = next((b.get("limit") for b in (cfg.get("access") or {}).get("budgets", []) if b.get("id") == op["id"]), None)
             changed = True
@@ -265,6 +273,7 @@ def submit(ctx, form):
     req = ctx.app.queue.submit(ctx.user, data["title"], data["ops"])
     files = [op.get("path") or ("setup.env: " + ", ".join(op.get("values", {})) if op["op"] in ("setenv", "settings")
                                 else "secret " + op.get("id", "") if op["op"] == "secret"
+                                else "icon " + op.get("file", "") if op["op"] == "icon"
                                 else "budget " + op.get("id", "") if op["op"] == "budget"
                                 else f'service {op.get("action", "")} {op.get("name", "")}' if op["op"] == "service"      # never the key
                                 else "revert " + op.get("id", ""))
@@ -309,6 +318,8 @@ def page_agents(ctx):
         title = e(env.get("TITLE") or name)
         if ctx.role == "admin":
             title = f'<a href="/agents/edit?f={e(a["file"])}">{title}</a>'
+        if env.get("ICON") in (cfg.get("icon_files") or {}):
+            title = f'<img class="agent-icon" src="/agent-icon/{e(env["ICON"])}" alt="" width="28" height="28"> ' + title
         rows.append([title + (f' <span class="muted">{e(tr("vorausgewählt", "preselected"))}</span>' if env.get("DEFAULT") == "true" else ""),
                      f"<code>{e(name)}</code>", e(env.get("MODEL", "")), e(", ".join(on) or "–"), e(", ".join(seen) or "–"),
                      ui.pill("off", tr("ausgeblendet", "hidden")) if hidden else ui.pill("good", tr("sichtbar", "visible"))])
@@ -344,6 +355,15 @@ def agent_form(ctx, cfg, agent, values=None):
                          f'{e(m or tr("(Modell des Bild-Agenten)", "(model of the image agent)"))}</option>' for m in models)
     icons = [""] + list(cfg.get("icons") or [])
     icon_opts = "".join(f'<option value="{e(i)}"{" selected" if i == env.get("ICON", "") else ""}>{e(i or tr("(kein Symbol)", "(no icon)"))}</option>' for i in icons)
+    current_icon = (f'<p><img class="agent-icon large" src="/agent-icon/{e(env["ICON"])}" alt="{e(tr("Aktuelles Symbol", "Current icon"))}" width="56" height="56"></p>'
+                    if env.get("ICON") in (cfg.get("icon_files") or {}) else "")
+    icon_model = (cfg.get("settings") or {}).get("ICON_MODEL") or dict(cfg.get("models") or {}, **(cfg.get("models_own") or {})).get("ICON_MODEL_DEFAULT", "")
+    icon_hint = tr(f"Beim Anwenden zeichnet das Modell {icon_model or '?'} ein Symbol im Stil der mitgelieferten: farbige Kachel, weißes Piktogramm. "
+                   "Das Ergebnis sehen Sie danach hier und in der Liste; gefällt es nicht, erzeugen Sie es erneut oder nehmen die Änderung zurück. "
+                   "Kostet eine kurze Anfrage. Modell ändern: Einstellungen → Funktionen.",
+                   f"When the change is applied, the model {icon_model or '?'} draws an icon in the style of the supplied ones: coloured tile, white "
+                   "pictogram. You see the result here and in the list afterwards; if you do not like it, create it again or revert the change. "
+                   "Costs one short request. To change the model: Settings → Functions.")
     flags = "".join(f'<label class="radio"><input type="checkbox" name="{key}" value="true"{" checked" if env.get(key) == "true" else ""}> {e(tr(*label))}</label>'
                     for key, label in FLAGS)
     ident = (_field(tr("Reihenfolge (00–99)", "Order (00–99)"), "_number", number, attrs='inputmode="numeric" pattern="[0-9]{2}" required size="3"')
@@ -360,7 +380,16 @@ def agent_form(ctx, cfg, agent, values=None):
 {_field(tr("Temperatur (leer = Vorgabe des Modells)", "Temperature (empty = the model's default)"), "TEMPERATURE", env.get("TEMPERATURE", ""),
         tr("0 bis 1 für Claude, 0 bis 2 für OpenAI: niedrig = sachlich, hoch = kreativ.", "0 to 1 for Claude, 0 to 2 for OpenAI: low = factual, high = creative."),
         'inputmode="decimal" size="5"')}
-<label for="ICON">{e(tr("Symbol", "Icon"))}</label><select id="ICON" name="ICON">{icon_opts}</select>
+<fieldset class="icon-choice"><legend>{e(tr("Symbol", "Icon"))}</legend>
+{current_icon}
+<label for="ICON">{e(tr("Vorhandenes Symbol", "Existing icon"))}</label><select id="ICON" name="ICON">{icon_opts}</select>
+<label for="icon_file">{e(tr("Oder ein Bild hochladen", "Or upload an image"))}</label>
+<p class="hint">{e(tr("PNG, JPEG oder WebP, quadratisch, höchstens 256 KB. Es ersetzt die Auswahl oben.", "PNG, JPEG or WebP, square, at most 256 KB. It replaces the choice above."))}</p>
+<input type="file" id="icon_file" accept="image/png,image/jpeg,image/webp" data-icon-upload>
+<input type="hidden" name="_icon_data" id="_icon_data"><input type="hidden" name="_icon_type" id="_icon_type">
+<p class="hint" id="icon_note" role="status"></p>
+<label class="radio"><input type="checkbox" name="_icon_generate" value="true"> {e(tr("Oder: Symbol aus dem Titel erzeugen (KI)", "Or: create the icon from the title (AI)"))}</label>
+<p class="hint">{e(icon_hint)}</p></fieldset>
 <fieldset><legend>{e(tr("Fähigkeiten und Sichtbarkeit", "Abilities and visibility"))}</legend>{flags}</fieldset>
 <label for="_md">{e(tr("Anweisung (Systemprompt)", "Instruction (system prompt)"))}</label>
 <textarea id="_md" name="_md" rows="16" required>{e(md)}</textarea>
@@ -425,6 +454,19 @@ def save_agent(ctx, form):
         env["TEMPERATURE"] = env["TEMPERATURE"].replace(",", ".")
         if env["ICON"] and env["ICON"] not in (cfg.get("icons") or []):
             raise FormError(tr("Dieses Symbol gibt es nicht.", "This icon does not exist."))
+        upload, kind = form.get("_icon_data", ""), form.get("_icon_type", "")
+        if upload:
+            ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(kind)
+            try:
+                raw = base64.b64decode(upload, validate=True)
+            except ValueError:
+                raw = b""
+            magic = {"png": raw[:8] == b"\x89PNG\r\n\x1a\n", "jpg": raw[:3] == b"\xff\xd8\xff", "webp": raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"}
+            if not ext or not raw or len(raw) > 256 * 1024 or not magic[ext]:
+                raise FormError(tr("Das hochgeladene Bild muss ein PNG, JPEG oder WebP mit höchstens 256 KB sein.",
+                                   "The uploaded image must be a PNG, JPEG or WebP of at most 256 KB."))
+        if upload and form.get("_icon_generate") == "true":
+            raise FormError(tr("Bitte entweder ein Bild hochladen oder das Symbol erzeugen lassen.", "Please either upload an image or have the icon created."))
         if len(md.strip()) < 20:
             raise FormError(tr("Die Anweisung fehlt (mindestens 20 Zeichen).", "The instruction is missing (at least 20 characters)."))
         if env.get("CONFIDENTIAL") == "true" and env.get("GUARD_EXEMPT") == "true":
@@ -435,7 +477,14 @@ def save_agent(ctx, form):
         values = dict(env, _md=md, _md_en=md_en, _number=form.get("_number", ""))
         return agent_form(ctx, cfg, agent, values)
     base = f"kira/agents/{stem}"
-    ops = [{"op": "write", "path": base + ".env", "text": agent_env(env)}, {"op": "write", "path": base + ".md", "text": md}]
+    extra = []
+    if upload:
+        env["ICON"] = f"{stem}.{ext}"
+        extra.append({"op": "image", "path": f"{base}.{ext}", "data": upload})
+    elif form.get("_icon_generate") == "true":
+        env["ICON"] = f"{stem}.svg"
+        extra.append({"op": "icon", "file": stem, "title": env["TITLE"], "description": env["DESCRIPTION"]})
+    ops = [{"op": "write", "path": base + ".env", "text": agent_env(env)}, {"op": "write", "path": base + ".md", "text": md}] + extra
     if md_en:
         ops.append({"op": "write", "path": base + ".en.md", "text": md_en + "\n"})
     elif agent and agent.get("md_en"):

@@ -188,6 +188,72 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(self.results()[-1]["status"], "ok")
         self.assertIn(f"VK_EXT_AUTO_TOOL={key}", self.read("bifrost/env/bifrost.env"))
 
+    def test_icon_from_a_model(self):
+        """Operation "icon": the answer of the model is data – only plain shapes reach the file; no usable answer, no change."""
+        import http.server
+        import threading
+        answers = []
+
+        class Model(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):  # noqa: N802
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen.append((self.headers.get("Authorization"), body["model"], body["messages"][0]["content"]))
+                data = json.dumps({"choices": [{"message": {"content": answers.pop(0)}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        seen = []
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        os.environ["KIRA_ICON_URL"] = f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions"
+        try:
+            write(os.path.join(OPT, "kira/models.env"), "ICON_MODEL_DEFAULT=anthropic/claude-x\n")
+            write(os.path.join(OPT, "kira/env/librechat.env"), "BIFROST_API_KEY=sk-bf-test-librechat-key\n")
+            env = AGENT_ENV + "ICON=20-code.svg\n"
+            ops = [{"op": "write", "path": "kira/agents/20-code.env", "text": env},
+                   {"op": "icon", "file": "20-code", "title": "Code und Skripte", "description": "Hilft beim Programmieren"}]
+            # a hostile answer: script, handler, link, foreign address, text – and one real shape
+            answers.append('Here you go: <svg onload="alert(1)"><script>alert(1)</script><a href="https://evil.example.net"><text>x</text></a>'
+                           '<image href="https://evil.example.net/x.png"/><rect x="14" y="16" width="36" height="30" rx="5" fill="#fff" '
+                           'style="background:url(https://evil.example.net)" onclick="x()"/><path d="M20 26h24" stroke="accent" stroke-width="3"/></svg>')
+            self.submit(ops, "a" * 16)
+            apply.main()
+            self.assertEqual(self.results()[-1]["status"], "ok", self.results()[-1])
+            svg = self.read("kira/agents/20-code.svg")
+            self.assertEqual(svg.count("<rect"), 2)                              # the tile and the one shape
+            for bad in ("script", "onload", "onclick", "evil", "href", "style", "<text", "<image", "<a "):
+                self.assertNotIn(bad, svg)
+            self.assertRegex(svg, r'<path d="M20 26h24" stroke="#[0-9a-f]{6}" stroke-width="3" fill="none"/></svg>')
+            self.assertEqual(self.read("kira/agents/20-code.env"), env)
+            self.assertEqual(seen[0][:2], ("Bearer sk-bf-test-librechat-key", "anthropic/claude-x"))
+            self.assertIn("Code und Skripte", seen[0][2])
+            # ICON_MODEL of setup.env wins; two useless answers: refused, nothing changes
+            write(os.path.join(OPT, "kira/env/setup.env"), 'ICON_MODEL="openai/gpt-y"\n')
+            answers.extend(["Sorry, I cannot draw.", "<text>only text</text>"])
+            self.submit([{"op": "write", "path": "kira/agents/20-code.md", "text": "neu\n"},
+                         {"op": "icon", "file": "20-code", "title": "Anderer Titel"}], "b" * 16)
+            apply.main()
+            last = self.results()[-1]
+            self.assertEqual(last["status"], "rejected")
+            self.assertIn("icon could not be drawn", last["log"])
+            self.assertEqual(seen[-1][1], "openai/gpt-y")
+            self.assertEqual((self.read("kira/agents/20-code.svg"), self.read("kira/agents/20-code.md")), (svg, "alt\n"))
+            for ops in ([{"op": "icon", "file": "../../etc/x", "title": "x"}], [{"op": "icon", "file": "20-code", "title": 'a"b'}],
+                        [{"op": "icon", "file": "20-code", "title": "<script>"}], [{"op": "icon", "file": "20-code", "title": ""}],
+                        [{"op": "write", "path": "kira/agents/20-code.svg", "text": "<svg/>"}]):
+                self.submit(ops, "c" * 16)
+                apply.main()
+                self.assertEqual(self.results()[-1]["status"], "rejected", ops)
+        finally:
+            del os.environ["KIRA_ICON_URL"]
+            srv.shutdown()
+            srv.server_close()
+
     def test_settings_and_secrets(self):
         write(os.path.join(OPT, "bifrost/env/bifrost.env"), 'ANTHROPIC_API_KEY="alt"\nBIFROST_ENCRYPTION_KEY="bleibt"\n')
         # ordinary settings in the form of the schema; a key goes to its file and to setup.sh as an answer

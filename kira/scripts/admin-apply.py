@@ -28,6 +28,8 @@
 #              {"op": "service", "action": "remove", "name": …}   external service via the LLM API: virtual key, budget
 #                                                              per day and month, rate limit (scripts/external-service.py)
 #              {"op": "budget", "id": "budget-…", "limit": …}  new upper limit of an existing budget in bifrost.json
+#              {"op": "icon", "file": "NN-name", "title": …, "description": …}   icon of an agent drawn by a model from the
+#                                                              title (scripts/agent-icon.py: only plain shapes are kept)
 #
 #   admin-apply.py            process the queue once
 #   admin-apply.py --check <file>   only validate a request file (exit 1 with the reason)
@@ -70,7 +72,7 @@ QUOTED = r'"[^"$`\\\r\n]*"'
 AGENT_KEYS = {"NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
               "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "DOCS", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT", "IMAGES",
               "CODE", "AGENT_ID", "ENABLED"}
-MODEL_KEYS = {"ANTHROPIC_MODELS", "OPENAI_MODELS", "SMALL_MODEL", "EMBEDDING_MODEL", "DOCS_VISION_DEFAULT",
+MODEL_KEYS = {"ANTHROPIC_MODELS", "OPENAI_MODELS", "SMALL_MODEL", "EMBEDDING_MODEL", "DOCS_VISION_DEFAULT", "ICON_MODEL_DEFAULT",
               "GUARD_TEST_DEFAULT", "EXTERNAL_MODELS", "ONYX_MODELS", "DEFAULT_FALLBACKS", "MODEL_PRICES"}
 # keys of env/setup.env the interface may set (more in a later stage): model mapping
 SETUP_KEYS = {"MODEL_FALLBACKS": r"^[A-Za-z0-9._/=,: -]{0,4000}$", "MODEL_REPLACEMENTS": r"^[A-Za-z0-9._/=,: -]{0,4000}$",
@@ -80,14 +82,36 @@ SETUP_KEYS = {"MODEL_FALLBACKS": r"^[A-Za-z0-9._/=,: -]{0,4000}$", "MODEL_REPLAC
 BIFROST_JSON, BIFROST_ENV = "bifrost/config/bifrost.json", "bifrost/env/bifrost.env"
 
 
-def external():
-    """scripts/external-service.py as a module (its file name is no module name) – the functions that change bifrost.json."""
+def script(name):
+    """A script next to this one as a module (their file names are no module names)."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("external_service", os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                                                                   "external-service.py"))
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_")[:-3], os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def external():
+    """scripts/external-service.py – the functions that change bifrost.json."""
+    return script("external-service.py")
+
+
+def draw_icons(plan):
+    """Replaces every ("icon", path, (file, title, description)) of the plan by the file a model drew – before anything
+    is written, so a model that gives no usable answer leaves everything as it was."""
+    if not any(kind == "icon" for kind, _, _ in plan):
+        return plan
+    icon = script("agent-icon.py")
+    icon.KIRA = os.path.join(ROOT, "kira")
+    out = []
+    for kind, path, content in plan:
+        if kind == "icon":
+            try:
+                content, kind = icon.generate(*content), "write"
+            except icon.Refused as err:
+                raise Rejected(f"the icon could not be drawn – {err}") from None
+        out.append((kind, path, content))
+    return out
 
 
 class Rejected(Exception):
@@ -228,6 +252,14 @@ def validate(req):
             if not ok or (not value and not secret.get("optional")):
                 raise Rejected("secret: unknown name or a value in the wrong form")
             plan.append(("secret", secret["id"], value))
+        elif kind == "icon":
+            stem, title, desc = op.get("file"), op.get("title"), op.get("description", "")
+            path = f"kira/agents/{stem}.svg"
+            if not isinstance(stem, str) or not re.fullmatch(AGENT, f"kira/agents/{stem}") or path in seen \
+                    or not all(isinstance(v, str) and re.fullmatch(r'[^"$`\\\r\n<>]{0,300}', v) for v in (title, desc)) or not title:
+                raise Rejected("icon: file name, title or description have a form that is not allowed")
+            seen.add(path)
+            plan.append(("icon", path, (stem, title, desc)))
         elif kind == "revert":
             if len(ops) != 1 or not ID_RE.match(str(op.get("id", ""))):
                 raise Rejected("revert stands alone and names a request id")
@@ -406,7 +438,7 @@ def process(req_file):
         req = read_request(req_file)
         entry.update(id=str(req.get("id", entry["id"]))[:16], actor=str(req.get("actor", "?"))[:300],
                      title=str(req.get("title", "?"))[:300], requested=str(req.get("time", ""))[:40])
-        plan = validate(req)
+        plan = draw_icons(validate(req))
         if plan[0][0] == "revert":
             source = os.path.join(HISTORY, plan[0][1])
             if not os.path.isfile(os.path.join(source, "manifest.json")):

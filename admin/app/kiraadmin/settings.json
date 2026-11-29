@@ -425,6 +425,18 @@
       "de": "So viele Code-Läufe dürfen gleichzeitig laufen, 1 bis 16; leer = 4. Jeder braucht bis zu 2 GB Arbeitsspeicher.",
       "en": "How many code runs may run at the same time, 1 to 16; empty = 4. Each needs up to 2 GB of RAM."
      }
+    },
+    {
+     "key": "ICON_MODEL",
+     "type": "gmodel",
+     "label": {
+      "de": "Modell für Agenten-Symbole",
+      "en": "Model for agent icons"
+     },
+     "help": {
+      "de": "Mit diesem Modell zeichnet die Admin-Oberfläche das Symbol eines eigenen Agenten aus dessen Titel (Agent bearbeiten → „Symbol aus dem Titel erzeugen“). In der Form anbieter/modell; es muss eines der Modelle von KIRA sein. Leer = {ICON_MODEL_DEFAULT}. Jede Erzeugung kostet eine kurze Anfrage zulasten des Budgets von KIRA.",
+      "en": "With this model the admin interface draws the icon of an own agent from its title (Edit agent → \"Create the icon from the title\"). In the form provider/model; it must be one of the models of KIRA. Empty = {ICON_MODEL_DEFAULT}. Every creation costs one short request charged to the budget of KIRA."
+     }
     }
    ]
   },

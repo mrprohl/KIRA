@@ -17,7 +17,7 @@ laufen (`bash /opt/kira/setup.sh --web`, [Installation](../kira/INSTALL.md), Sch
 | Datenschutz und Sicherheit | Entscheidungen des Privacy Guards je Tag und Kategorie, die letzten Befunde | Bifrost-Log |
 | Chats | Unterhaltungen als Liste ohne Namen, Titel und Inhalte; Klartext nach einer Freischaltung | LibreChat-Datenbank |
 | Protokoll | jede Freischaltung, jeder Klartext-Aufruf, jeder Download, jeder abgewiesene Zugriff, jede beauftragte Änderung | die Oberfläche selbst |
-| Agenten | alle Agenten mit Modell, Fähigkeiten, Gruppen; bearbeiten, anlegen, ausblenden, löschen | Dateien des Servers |
+| Agenten | alle Agenten mit Symbol, Modell, Fähigkeiten, Gruppen; bearbeiten, anlegen, ausblenden, löschen; Symbol: eines wählen, ein Bild hochladen oder von einem Modell aus dem Titel zeichnen lassen | Dateien des Servers |
 | Gruppen | welche Keycloak-Gruppe welchen Agenten sieht (Matrix), Admin-Gruppe, Gruppe für Agenten ohne Privacy Guard, Builder-Gruppe und Modellgruppen | `agents/groups.env` |
 | Modelle | Modelle der Anbieter, kleines Modell, Modellmapping (Ersatzmodelle, Fallbacks), Preise | `models.env`, `env/setup.env` |
 | Zugänge und Budgets | Obergrenze jedes Budgets (KIRA, Onyx, Prüfungen, Dokumente, externe Dienste) mit dem Verbrauch im laufenden Zeitfenster; externe Dienste über die LLM-API: anlegen (Schlüssel einmal gezeigt), entfernen | `bifrost.json`, `bifrost.env` |
@@ -173,6 +173,17 @@ Wer aus der Gruppe entfernt wird, behält den Zugang höchstens 30 Minuten (Erne
 
 Die Oberfläche erscheint in der Sprache von KIRA (`KIRA_LANGUAGE`); jeder Admin kann oben rechts zwischen Deutsch und
 Englisch umschalten. Die Wahl bleibt im Browser (Cookie `kira_lang`) und ändert für andere nichts.
+
+### Symbole der Agenten
+
+Unter „Agent bearbeiten“ lässt sich ein Symbol aus den vorhandenen wählen, hochladen (PNG, JPEG oder WebP, höchstens
+256 KB) oder aus dem Titel erzeugen: Beim Anwenden bittet der Server ein Modell um ein Piktogramm
+(`kira/scripts/agent-icon.py`) und setzt es auf eine Kachel im Stil der mitgelieferten Symbole. Die Farbe folgt dem
+Dateinamen, ein Agent behält sie also, wenn das Symbol neu gezeichnet wird. Das Modell: `ICON_MODEL` (Einstellungen →
+Funktionen), sonst `ICON_MODEL_DEFAULT` in `kira/models.env`; die Anfrage läuft über Bifrost mit dem Schlüssel von KIRA
+und zählt zu KIRAs Budget. Die Antwort des Modells gilt als Daten: Übernommen werden nur einfache Formen mit Zahlen,
+Weiß und der Akzentfarbe – kein Skript, kein Stil, kein Link, kein Text, keine Adresse. Kommt keine brauchbare Antwort,
+wird die ganze Änderung abgelehnt. Auf der Konsole: `python3 -I /opt/kira/scripts/agent-icon.py <NN-name> "<Titel>"`.
 
 ## Betrieb und Fehlersuche
 

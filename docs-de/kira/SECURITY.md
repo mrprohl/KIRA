@@ -110,7 +110,8 @@ akzeptiert und unter „Akzeptierte Restrisiken“ aufgelistet.
   Liste von Dateien und Formen, startet `setup.sh` und legt die Dateien zurück, wenn es ablehnt – eine kompromittierte
   Oberfläche kann höchstens beauftragen, was ein Admin könnte, nie ein Geheimnis lesen, ein Skript schreiben oder
   eine geschützte Einstellung ändern (erlaubte IPs, LAN-Sperre, Privacy Guard, Protokollierung – nur mit
-  `ADMIN_EDIT_PROTECTED=true`, gesetzt auf dem Server). Die Erstinstallation im Browser (`setup.sh --web`) lauscht
+  `ADMIN_EDIT_PROTECTED=true`, gesetzt auf dem Server). Ein von einem Modell gezeichnetes Symbol baut der Server nur aus
+  einfachen Formen neu auf (Zahlen, Weiß, eine Akzentfarbe) – sonst erreicht nichts aus der Antwort die Datei. Die Erstinstallation im Browser (`setup.sh --web`) lauscht
   nur auf 127.0.0.1 und verlangt einen Einmal-Code (fünf falsche Codes beenden sie) –
   [Admin-Oberfläche](../admin/README.md). `setup.sh --web-lan` öffnet sie stattdessen ins Netz: derselbe Code, Anfragen
   nur über die IP-Adresse (kein Name – DNS-Rebinding), aber ohne Verschlüsselung – siehe „Akzeptierte Restrisiken“.
