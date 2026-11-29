@@ -54,7 +54,7 @@ Das Image `kira/docs:<hash>` (Python, poppler) baut `setup.sh` aus `docs/app/`; 
 
 | Feld | Bedeutung |
 |---|---|
-| `DOCS=true` | der Agent durchsucht seinen Ordner `<NAME>` (Werkzeug `dokumente_suchen`, Quellen als Links) – Textstellen, keine ganzen Dateien. Während der Suche zeigt der Chat `Lokale-Dokumente-<Nummer>` (die Nummer der Agentendatei, z. B. `50` bei `50-writing.env` – jeder Agent braucht einen eigenen Eintrag) |
+| `DOCS=true` | der Agent durchsucht seinen Ordner `<NAME>` (Werkzeug `dokumente_suchen`, Quellen als Links) – Textstellen, keine ganzen Dateien. Während der Suche zeigt der Chat `Dokumentensuche-<Nummer>` (die Nummer der Agentendatei, z. B. `50` bei `50-writing.env` – jeder Agent braucht einen eigenen Eintrag) |
 | `DOCS_READ=true` | zusätzlich liest der Agent einzelne Dokumente ganz, für Zusammenfassungen und lange Abschnitte (Werkzeug `dokument_lesen`); dabei geht deutlich mehr Text an das Modell. Vorgabe: aus |
 | `TEMPLATES=true` | der Agent nutzt die Vorlagen aus `<NAME>/_vorlagen` (Skill `vorlagen-<NAME>`; braucht `CODE=true`) |
 | `CONFIDENTIAL=true` | Antworten, Titel und Bildtranskription nur mit dem lokalen Modell (Privacy Guard). Ohne `PRIVACY_GUARD=true` gibt es kein lokales Modell – `setup.sh` bricht mit einem Hinweis ab |

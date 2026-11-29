@@ -172,7 +172,7 @@ Mit echtem Verkehr getestet (Network Namespaces, iptables wie auf dem Server):
 ### Dokumente je Agent (optional)
 
 - Ein Onyx-Document-Set je Agent (`kira-<agent>`); die kostenlose Onyx-Edition kann sie nicht auf Gruppen beschränken,
-  deshalb setzt KIRA die Trennung selbst durch: Jeder Agent hat seinen eigenen MCP-Eintrag `Lokale-Dokumente-<Nummer des Agenten>` (Agentenname in
+  deshalb setzt KIRA die Trennung selbst durch: Jeder Agent hat seinen eigenen MCP-Eintrag `Dokumentensuche-<Nummer des Agenten>` (Agentenname in
   der Konfiguration festgelegt, nicht vom Modell gewählt); `docs-search` prüft einen gemeinsamen Schlüssel, lehnt eigene
   Agenten ab (`X-Agent-Id` ist bei gespeicherten Agenten gesetzt) und prüft die Rolle des Nutzers
   (`{{LIBRECHAT_USER_ROLE}}`) gegen `config/docs-agents.json`. Der Onyx-MCP-Server („intranet“, ganzer Index) ist nicht

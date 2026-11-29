@@ -66,7 +66,7 @@ TEXTS = {
                       "Code-Ausführung."),
         "welcome": "Willkommen bei KIRA – wie kann ich helfen?",
         # first part of the name of an agent's document search, shown in the chat while it runs (docs_server_name)
-        "docs_server": "Lokale-Dokumente",
+        "docs_server": "Dokumentensuche",
         # stand-in agent for members of GUARD_EXEMPT_GROUP until their own list of agents is set (load_groups)
         "setup_label": "Agenten werden eingerichtet",
         "setup_description": "Ihre Agenten erscheinen in wenigen Minuten – bitte die Seite dann neu laden",
@@ -101,7 +101,7 @@ TEXTS = {
                       "Load it when the user wants a letter or document as a file, and create the file with it in the "
                       "code execution."),
         "welcome": "Welcome to KIRA – how can I help?",
-        "docs_server": "Local-documents",
+        "docs_server": "Document-search",
         "setup_label": "Agents are being set up",
         "setup_description": "Your agents appear in a few minutes – please reload the page then",
         "setup_prompt": ("You are a stand-in. Answer every message with this sentence only, nothing else: \"Your agents are "
@@ -551,7 +551,7 @@ def all_agent_names(agents_dir):
 
 def docs_server_name(fname, name, used):
     """Name of an agent's document search in LibreChat (MCP server). The chat shows it while the agent searches
-    ("Lokale-Dokumente-70 aktiv"), and it is part of the tool names the model sees: letters, digits and hyphens only.
+    ("Dokumentensuche-70 aktiv"), and it is part of the tool names the model sees: letters, digits and hyphens only.
     Every agent needs an entry of its own (it fixes whose folder is searched), so the same words for all get the
     number of the agent file – it stays the same when other agents come or go."""
     number = re.match(r"^([0-9]+)-", fname)
