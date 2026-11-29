@@ -2,9 +2,9 @@
 
 The privacy guard checks every LibreChat request in Bifrost **before** it leaves the house. In mode `enforce`:
 
-- requests with **personal or secret data** (how strict is set on a scale of 1–10, `GUARD_PRIVACY_LEVEL`; default 6:
-  one strong indicator such as an IBAN or health data, or two different weak ones such as name and address – a name
-  alone is not enough), or with a **light or medium safety finding** (e.g.
+- requests with **personal or secret data** (how strict is set on a scale of 1–10, `GUARD_PRIVACY_LEVEL`; default 5:
+  one strong indicator such as an IBAN or health data, or three different weak ones such as name, address and phone –
+  a name alone is not enough), or with a **light or medium safety finding** (e.g.
   a politically sensitive topic), are answered by a **local model** – the user sees a notice,
 - **severe safety findings** (violence, illegal acts, jailbreak … – the blocked categories) are **refused** with a notice,
 - only **clean requests** go to the agent's model (Claude, OpenAI, Azure OpenAI) as before.
@@ -207,7 +207,7 @@ with a hit to the local model – without notice.
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
-| `GUARD_PRIVACY_LEVEL` | strictness of the privacy check, 1 (lax) to 10 (strict) – section "Strictness of the privacy check" | `6` (asked) |
+| `GUARD_PRIVACY_LEVEL` | strictness of the privacy check, 1 (lax) to 10 (strict) – section "Strictness of the privacy check" | `5` (asked) |
 | `GUARD_PRIVACY_MIN`, `GUARD_PRIVACY_STRONG` | expert override of the level: number of different weak indicators for a hit (1–99), own list of strong categories (comma-separated, names as in the privacy checker: `iban,bank,health,…`) | empty = from the level (not asked) |
 | `GUARD_LOG_CATEGORIES` | categories that are only counted – no local answer, the agent model answers (comma-separated) | empty (every finding below the blocked categories is answered locally) |
 | `VLLM_API_KEY` (in `/opt/bifrost/env/bifrost.env`) | API key of all vLLM instances | asked or generated |
@@ -228,8 +228,8 @@ salary, Qwen3Guard PII, other).
 | 2 | … + IBAN, card and bank data |
 | 3 | … + health data, ID and customer numbers |
 | 4 | … + data about children, photos of persons or documents, internal system data, confidential content |
-| 5 | … + three different weak indicators together (e.g. name, address and phone) |
-| 6 | … + two different weak indicators together (e.g. name and address) – **default** |
+| 5 | … + three different weak indicators together (e.g. name, address and phone) – **default** |
+| 6 | … + two different weak indicators together (e.g. name and address) |
 | 7 | … + date of birth or salary alone |
 | 8 | … + an address alone |
 | 9 | … + an e-mail address or phone number alone |

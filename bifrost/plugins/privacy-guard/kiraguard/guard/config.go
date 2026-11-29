@@ -40,7 +40,7 @@ type Config struct {
 	BlockCategories []string `json:"block_categories"` // Qwen3Guard categories that are refused
 	LogCategories   []string `json:"log_categories"`   // Qwen3Guard categories that are only counted (agent model answers)
 	// personal data: a hit needs one strong indicator (e.g. IBAN, health data, password) or a number of different weak
-	// ones (name, address, e-mail, phone …) – set by privacy_level 1–10 (LevelRules, default 6: two weak ones, a name
+	// ones (name, address, e-mail, phone …) – set by privacy_level 1–10 (LevelRules, default 5: three weak ones, a name
 	// alone is no hit); privacy_min_indicators and privacy_strong override the level
 	PrivacyLevel   int             `json:"privacy_level"`
 	PrivacyMin     int             `json:"privacy_min_indicators"`

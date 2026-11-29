@@ -355,13 +355,13 @@ if is_true PRIVACY_GUARD; then
   ensure_optional GUARD_MODE "Mode: observe, inform or enforce (empty = observe – start with this)" '^(observe|inform|enforce)$' "observe, inform or enforce."
   if [ -z "$(setup_get GUARD_PRIVACY_LEVEL)" ]; then
     info "Strictness of the privacy check, 1 (lax) to 10 (strict) – what counts as personal data:"
-    info "   1 only secrets (passwords, keys)               6 … + two different details together (name + address) – recommended"
+    info "   1 only secrets (passwords, keys)               6 … + two different details together (name + address)"
     info "   2 … + IBAN, card and bank data                 7 … + date of birth or salary alone"
     info "   3 … + health data, ID and customer numbers     8 … + an address alone"
     info "   4 … + children, photos, internal, confidential 9 … + an e-mail address or phone number alone"
-    info "   5 … + three different details together        10 every single detail, also a name alone"
+    info "   5 … + three different details together – recommended   10 every single detail, also a name alone"
   fi
-  ensure_optional GUARD_PRIVACY_LEVEL "Strictness of the privacy check 1–10 (empty = 6)" '^([1-9]|10)$' "A number from 1 to 10."
+  ensure_optional GUARD_PRIVACY_LEVEL "Strictness of the privacy check 1–10 (empty = 5)" '^([1-9]|10)$' "A number from 1 to 10."
   info "Notices and refusals in the language of KIRA ($KIRA_LANG); own texts (optional): $KIRA/env/guard-messages.json – PRIVACY-GUARD.md, section \"Texts\"."
   ensure_yesno GUARD_SLACK "Privacy guard: weekly counts of the privacy and safety checks (no content) to Slack?"
 fi
@@ -952,9 +952,9 @@ guard_common = {
         "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak"),
     # only counted, the agent model answers (default none: every finding below the blocked ones is answered locally)
     "log_categories": split(E["GUARD_LOG_CATEGORIES"], ""),
-    # personal data: strictness 1–10 (PRIVACY-GUARD.md, default 6: two different details, a name alone is no hit)
+    # personal data: strictness 1–10 (PRIVACY-GUARD.md, default 5: three different details, a name alone is no hit)
     "privacy_level": int(E["GUARD_PRIVACY_LEVEL"]) if E["GUARD_PRIVACY_LEVEL"].strip().isdigit() else
-                     (6 if not E["GUARD_PRIVACY_LEVEL"].strip() else 0),
+                     (5 if not E["GUARD_PRIVACY_LEVEL"].strip() else 0),
     # texts users see: language de/en (plugin file messages/<language>.json), own texts from env/guard-messages.json
     "language": E["GUARD_LANGUAGE"] or E["KIRA_LANG"]}
 if E["GUARD_PRIVACY_STRONG"].strip():   # own list of strong categories (comma-separated), otherwise the plugin default

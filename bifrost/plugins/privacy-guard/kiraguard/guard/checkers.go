@@ -42,8 +42,8 @@ var (
 	levelMore    = []string{"child", "photo_of_person", "document_image", "internal_system", "confidential"}
 )
 
-// DefaultLevel is the privacy level without configuration: all sensitive categories strong, two weak ones needed.
-const DefaultLevel = 6
+// DefaultLevel is the privacy level without configuration: all sensitive categories strong, three weak ones needed.
+const DefaultLevel = 5
 
 // DefaultStrong: the strong categories of the default level.
 var DefaultStrong, _ = LevelRules(DefaultLevel)
