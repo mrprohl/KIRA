@@ -650,7 +650,7 @@ func TestInformAnswersWithNotice(t *testing.T) {
 	if res.Body != nil || res.Response != nil {
 		t.Fatalf("inform must not change the request: %+v", res)
 	}
-	if res.Notice == nil || res.Notice.Text != "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Bitte prüfe, ob diese Angaben nötig sind – die Anfrage wurde an das KI-Modell weitergegeben.\n\n" {
+	if res.Notice == nil || res.Notice.Text != "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind.\n\n" {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
 	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
@@ -757,7 +757,7 @@ func TestNoticeWording(t *testing.T) {
 	if got := noticeText(f); !strings.Contains(got, "Sicherheitsprüfung war gerade nicht möglich. Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet") {
 		t.Fatal(got)
 	}
-	if got := informText(f); got != "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde trotzdem beantwortet.\n\n" {
+	if got := informText(f); got != "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet.\n\n" {
 		t.Fatal(got)
 	}
 	l := Verdict{Decision: DecisionLocal, Sensitive: []string{"Politically Sensitive Topics"}}

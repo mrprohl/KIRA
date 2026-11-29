@@ -173,10 +173,12 @@ Check how often it fires and whether wrongly – Qwen3Guard does not name German
 **Mode `inform`** – the users learn about findings: the request goes unchanged to the agent's model (Claude, OpenAI,
 Azure OpenAI), nothing is answered locally, and the answer starts with
 
-> ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Bitte prüfe, ob diese Angaben nötig sind – die
-> Anfrage wurde an das KI-Modell weitergegeben.
+> ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell
+> (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind.
 
-A light or medium safety finding gets "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…)".
+A light or medium safety finding gets "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die
+Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." The notice deliberately
+names no provider: a replacement model in Bifrost can route the request to another one than the agent's.
 **Severe findings** (blocked categories, `GUARD_BLOCK_CATEGORIES`) are **refused** as in `enforce` – also for image
 generation – never answered: "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie
 wurde an kein KI-Modell weitergegeben."; suicide/self-harm gets the caring message with the Telefonseelsorge instead. Personal data in
