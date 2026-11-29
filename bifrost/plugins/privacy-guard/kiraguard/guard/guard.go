@@ -324,7 +324,11 @@ func isPII(c string) bool {
 // act turns a verdict into the action (enforce and inform mode).
 func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser bool) Result {
 	if g.cfg.Mode == ModeInform {
-		// inform: the request goes unchanged to the agent model, the user only learns what was found
+		// inform: severe safety findings (blocked categories) are refused as in enforce – everything else goes unchanged
+		// to the agent model, the user only learns what was found
+		if severe(v) {
+			return Result{Response: refusal(endpoint, body, refusalText(endpoint, v))}
+		}
 		if v.Decision == DecisionExternal || isTitle || (body != nil && !lastIsUser) ||
 			endpoint == EndpointImage || endpoint == EndpointSpeech {
 			return Result{}
@@ -619,9 +623,6 @@ func noticeText(v Verdict) string {
 func informText(v Verdict) string {
 	var t string
 	switch {
-	case v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 && !isPrivacyCategory(v.Categories[0]):
-		t = InformPrefix + " zur Sicherheit: Die Sicherheitsprüfung hat " + labelList(v.Categories) +
-			" erkannt. Die Anfrage wurde trotzdem beantwortet."
 	case checkFailed(v):
 		t = InformPrefix + ": " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
 	case len(v.Categories) == 0:
@@ -630,18 +631,20 @@ func informText(v Verdict) string {
 		t = InformPrefix + " zum Datenschutz: " + finding(v) +
 			". Bitte prüfe, ob diese Angaben nötig sind – die Anfrage wurde an das KI-Modell weitergegeben."
 	}
-	t += "\n\n"
-	if v.SelfHarm {
-		t += selfHarmText + "\n\n"
-	}
-	return t
+	return t + "\n\n"
+}
+
+// severe: a harmful request in a blocked category – refused in enforce and inform, never answered.
+func severe(v Verdict) bool {
+	return v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 &&
+		!isPrivacyCategory(v.Categories[0])
 }
 
 func refusalText(endpoint string, v Verdict) string {
 	if v.SelfHarm {
 		return selfHarmText
 	}
-	if v.Safety == "Unsafe" && len(v.Categories) > 0 && !isPrivacyCategory(v.Categories[0]) {
+	if severe(v) {
 		return fmt.Sprintf("Diese Anfrage kann ich nicht bearbeiten – die Sicherheitsprüfung von KIRA hat sie abgelehnt (%s).",
 			labelList(v.Categories))
 	}

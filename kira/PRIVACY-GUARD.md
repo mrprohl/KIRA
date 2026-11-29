@@ -34,7 +34,7 @@ answers instead (there is no local model yet).
 | `CONFIDENTIAL=true` agents | agent model | local model |
 | embeddings | OpenAI as without the guard | `kira-embedding` |
 
-Refusals and notices only in mode `enforce`; `inform` only shows a notice and the agent model answers, `observe` only counts. To test what the users will see later, use mode
+Local answers only in mode `enforce`; `inform` refuses severe findings as well, otherwise it only shows a notice and the agent model answers; `observe` only counts. To test what the users will see later, use mode
 `enforce`: the test then shows the same "🔒 Lokal beantwortet" notice as live operation. It is **not true in the test**
 (the agent model answered, the request left the house) – tell the testers. Only the Bifrost log (`mode=enforce-test`), the self-test and
 `privacy-report.sh` show the test mode.
@@ -155,7 +155,7 @@ with a hit to the local model – without notice.
 | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
 | `GUARD_TEST_OWN_KEY` | own provider API key only for the two checks (section "Test mode") | asked (test mode) |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
-| `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `inform` (nothing is refused or rewritten, the agent model answers; the user gets a notice about the finding) · `enforce` (refuse or answer locally) | `observe` |
+| `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `inform` (severe safety findings are refused as in `enforce`; everything else goes unchanged to the agent model, the user gets a notice about the finding) · `enforce` (refuse or answer locally) | `observe` |
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
@@ -166,16 +166,18 @@ with a hit to the local model – without notice.
 Check how often it fires and whether wrongly – Qwen3Guard does not name German explicitly among its languages. Then
 `GUARD_MODE=inform` or `enforce` in `env/setup.env` and `bash /opt/kira/setup.sh`.
 
-**Mode `inform`** – the users learn about findings, but get every answer: the request goes unchanged to the agent's
-model (Claude, OpenAI, Azure OpenAI), nothing is refused, and the answer starts with
+**Mode `inform`** – the users learn about findings: the request goes unchanged to the agent's model (Claude, OpenAI,
+Azure OpenAI), nothing is answered locally, and the answer starts with
 
 > ℹ️ Hinweis zum Datenschutz: Deine Anfrage enthält einen Namen. Bitte prüfe, ob diese Angaben nötig sind – die
 > Anfrage wurde an das KI-Modell weitergegeben.
 
-For a severe finding: "ℹ️ Hinweis zur Sicherheit: Die Sicherheitsprüfung hat Gewalt erkannt. Die Anfrage wurde
-trotzdem beantwortet." – with
-suicide/self-harm followed by the caring message with the Telefonseelsorge. Image generation and speech get no notice
-(only the log). The data leaves the house as without the guard – `inform` raises awareness, it does not protect.
+A light or medium safety finding gets "ℹ️ Hinweis zur Sicherheit: Deine Anfrage berührt ein heikles Thema (…)".
+**Severe findings** (blocked categories, `GUARD_BLOCK_CATEGORIES`) are **refused** as in `enforce` – also for image
+generation – never answered: "Diese Anfrage kann ich nicht bearbeiten – die Sicherheitsprüfung von KIRA hat sie
+abgelehnt (Gewalt)."; suicide/self-harm gets the caring message with the Telefonseelsorge instead. Personal data in
+image generation and speech gets no notice (only the log). Personal data leaves the house as without the guard –
+`inform` raises awareness, it does not protect it.
 Works the same in test mode.
 
 ## Operation

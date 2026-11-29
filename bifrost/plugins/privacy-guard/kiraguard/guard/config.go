@@ -21,7 +21,7 @@ const (
 const (
 	ModeObserve = "observe" // decide and log, change nothing (checks run in the background)
 	ModeEnforce = "enforce" // refuse / answer locally
-	ModeInform  = "inform"  // nothing is refused or rewritten: the agent model answers, the user gets a notice about the finding
+	ModeInform  = "inform"  // severe safety findings are refused; otherwise the agent model answers and the user gets a notice
 )
 
 // Config is the plugin configuration from bifrost.json ("plugins" → "config"); secrets come from the environment.

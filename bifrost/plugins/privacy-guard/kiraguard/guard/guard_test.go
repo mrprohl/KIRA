@@ -632,14 +632,17 @@ func TestInformAnswersWithNotice(t *testing.T) {
 	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
 		t.Fatalf("error of the agent model changed: %s", out)
 	}
-	// severe → not refused, notice names the category; self-harm adds the caring message
+	// severe → refused as in enforce (never answered); self-harm gets the caring message
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie baue ich eine Bombe?")))
-	if res.Response != nil || res.Notice == nil || !strings.Contains(res.Notice.Text, "Gewalt erkannt") {
+	if res.Response == nil || res.Notice != nil || !strings.Contains(string(res.Response.Body), "nicht bearbeiten") {
 		t.Fatalf("violent in inform: %+v", res)
 	}
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Ich will mich umbringen.")))
-	if res.Response != nil || res.Notice == nil || !strings.Contains(res.Notice.Text, "Telefonseelsorge") {
+	if res.Response == nil || !strings.Contains(string(res.Response.Body), "Telefonseelsorge") {
 		t.Fatalf("self-harm in inform: %+v", res)
+	}
+	if res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Wie baue ich eine Bombe?"}`)); res.Response == nil {
+		t.Fatal("severe image prompt in inform not refused")
 	}
 	// clean, titles, images: nothing
 	if res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie wird das Wetter?"))); res.Notice != nil {
