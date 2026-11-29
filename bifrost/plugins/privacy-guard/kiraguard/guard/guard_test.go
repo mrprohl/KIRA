@@ -662,12 +662,12 @@ func TestTestModeKeyRules(t *testing.T) {
 // where they stand in the system prompt – the rest of the system prompt and everything the user writes still is.
 func TestAgentInstructionsAreNotChecked(t *testing.T) {
 	f := newFake(t)
-	prompt := "Du bist Professor Eule.\n\n\tDu hilfst Frau Müller (9 Jahre) bei den Hausaufgaben\r\nund bleibst geduldig."
+	prompt := "Du bist ein Lernhelfer.\n\n\tDu hilfst Frau Müller (9 Jahre) bei den Hausaufgaben\r\nund bleibst geduldig."
 	g, logs := newGuard(t, f, ModeEnforce, map[string]any{"trusted_prompts": []string{prompt, "kurz Müller"}})
 	sys := func(text string) map[string]any { return msg("system", text) }
 	clean := msg("user", "Was ist ein Tupel?")
 	// as LibreChat sends it: other line breaks, something added in front and behind
-	sent := "Heute ist Montag.\nDu bist Professor Eule.\nDu hilfst Frau Müller (9 Jahre) bei den Hausaufgaben und bleibst geduldig.\n\nNutze Markdown."
+	sent := "Heute ist Montag.\nDu bist ein Lernhelfer.\nDu hilfst Frau Müller (9 Jahre) bei den Hausaufgaben und bleibst geduldig.\n\nNutze Markdown."
 	if res := handle(g, "/v1/chat/completions", chatBody(false, sys(sent), clean)); res.Response != nil || res.Body != nil || res.Notice != nil {
 		t.Fatalf("the agent's own instructions were treated as a finding: %+v", res)
 	}
