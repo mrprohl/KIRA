@@ -154,7 +154,7 @@ button[disabled] { opacity: 0.5; cursor: not-allowed; }
 .icon-choice legend { font-weight: 600; padding: 0 6px; } .icon-choice p { margin: 0; } .icon-choice label { margin-top: 6px; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 6px; }
 .filters span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } .filters label { font-weight: 600; margin: 0; }
-.filters select { width: auto; max-width: 26ch; } .filters input[type=date] { width: auto; } .filters button { padding: 5px 12px; }
+.filters select { width: auto; max-width: 26ch; } .filters button { padding: 5px 12px; }
 input.amount { width: 9ch; text-align: right; font-variant-numeric: tabular-nums; }
 input.key { width: min(100%, 62ch); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; }
 .note label { display: block; margin-bottom: 6px; } .note .hint { margin: 6px 0 0; }

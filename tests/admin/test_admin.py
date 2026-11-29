@@ -171,25 +171,6 @@ class WebTests(unittest.TestCase):
             self.assertEqual(len(rows("")), 4)
             self.assertIn("in Dokumenten des Agenten: iban, name", rows("&cat=name")[0])
             self.assertIn("Nach außen gesendet", rows("&cat=name")[0])
-            # … and by day inside the period of the page: from, to, both (in either order); other values are ignored
-            from kiraadmin.common import local
-            old = ts - datetime.timedelta(days=3)
-            demo.events = [dict(base, decision="refuse", endpoint="chat", categories=["illegal"]),
-                           dict(base, ts=old, decision="local", endpoint="chat", categories=["iban"])]
-            rows = lambda q: re.findall(r"<tr><td>[^<]+</td><td>.*?</tr>", self.site.request("GET", "/findings?d=7" + q)[2], re.S)  # noqa: E731
-            new_day, old_day = local(ts).date().isoformat(), local(old).date().isoformat()
-            self.assertEqual(len(rows("")), 2)
-            self.assertEqual(len(rows(f"&from={new_day}")), 1)
-            self.assertIn("illegal", rows(f"&from={new_day}")[0])
-            self.assertIn("iban", rows(f"&to={old_day}")[0])
-            self.assertEqual(len(rows(f"&from={old_day}&to={old_day}")), 1)
-            self.assertEqual(len(rows(f"&from={new_day}&to={old_day}")), 2)             # swapped: the whole span
-            self.assertEqual(len(rows(f"&from={new_day}&dec=local")), 0)
-            self.assertEqual(len(rows("&from=2001-01-01&to=kaputt")), 2)
-            page = self.site.request("GET", f"/findings?d=7&from={new_day}")[2]
-            self.assertIn(f'name="from" min=', page)
-            self.assertIn(f'value="{new_day}"', page)
-            self.assertIn("Filter aufheben", page)
         finally:
             demo.events = kept
 
