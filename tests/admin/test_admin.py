@@ -304,6 +304,14 @@ class ManageTests(unittest.TestCase):
         for path in ("/agents", "/agents/edit?f=20-code", "/agents/edit", "/groups", "/models", "/changes"):
             self.assertEqual(self.site.request("GET", path, user=self.admin)[0], 200, path)
         self.assertEqual(self.site.request("GET", "/agents/edit?f=99-nope", user=self.admin)[0], 404)
+        # the explanations of the two searches follow the installation: with documents per agent the search across
+        # all of Onyx is not offered
+        from kiraadmin import manage
+        hint = dict((k, h) for k, _, h in manage.FLAGS)
+        self.assertIn("Braucht Onyx", manage.flag_hint("INTRANET", hint["INTRANET"], {"DOCS_ENABLED": "false"}))
+        self.assertIn("nicht nötig", manage.flag_hint("INTRANET", hint["INTRANET"], {"DOCS_ENABLED": "true"}))
+        self.assertIn("Wirkt erst", manage.flag_hint("DOCS", hint["DOCS"], {}))
+        self.assertNotIn("Wirkt erst", manage.flag_hint("DOCS", hint["DOCS"], {"DOCS_ENABLED": "true"}))
         # auditors read, but cannot open the editor or send a change
         self.assertEqual(self.site.request("GET", "/agents", user="leser@example.org", groups="kira-pruefer")[0], 200)
         self.assertEqual(self.site.request("GET", "/agents/edit?f=20-code", user="leser@example.org", groups="kira-pruefer")[0], 303)

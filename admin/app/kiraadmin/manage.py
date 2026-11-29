@@ -36,20 +36,15 @@ FLAGS = [
       "Users can upload files to the chat. The agent does not read them in one piece but looks for the passages that match "
       "the question – that saves costs with large files.")),
     ("INTRANET", ("Intranet durchsuchen (Onyx)", "Search the intranet (Onyx)"),
-     ("Der Agent durchsucht alles, was in Onyx angebunden ist (z. B. das Intranet). Braucht Onyx. Ausnahme: Ist in den "
-      "Einstellungen die Funktion „Dokumente je Agent“ eingeschaltet, liegen in Onyx auch die Ordner aller Agenten – eine "
-      "Suche über alles würde diese Trennung aufheben. Deshalb sucht der Agent dann nur in seinem eigenen Ordner, und Sie "
-      "müssen zusätzlich „Dokumente aus eigenem Ordner durchsuchen“ anhaken; die Intranet-Inhalte gehören dann in diesen Ordner.",
-      "The agent searches everything connected in Onyx (e.g. the intranet). Needs Onyx. Exception: if the function "
-      "\"documents per agent\" is switched on in the settings, Onyx also holds the folders of all agents – a search across "
-      "everything would undo that separation. So the agent then searches its own folder only, and you have to tick \"Search documents "
-      "in its own folder\" as well; the intranet content then belongs in that folder.")),
+     ("Der Agent durchsucht das Intranet und alles andere, was in Onyx angebunden ist, und nennt die Fundstellen als Links. "
+      "Braucht Onyx (Einstellungen).",
+      "The agent searches the intranet and everything else that is connected in Onyx, and names the hits as links. Needs "
+      "Onyx (Settings).")),
     ("DOCS", ("Dokumente aus eigenem Ordner durchsuchen", "Search documents in its own folder"),
-     ("Der Agent bekommt einen Ordner auf dem Dateiserver (Ordnername = technischer Name) und durchsucht dessen Dokumente. "
-      "Er erhält passende Textstellen, höchstens 8 je Suche, und nennt die Datei als Link. Braucht „Dokumente je Agent“ "
-      "(Einstellungen).",
-      "The agent gets a folder on the file server (folder name = technical name) and searches its documents. It receives "
-      "matching passages, at most 8 per search, and names the file as a link. Needs \"documents per agent\" (Settings).")),
+     ("Der Agent hat einen eigenen Ordner auf dem Dateiserver und durchsucht die Dokumente darin. Der Ordner heißt wie der "
+      "technische Name des Agenten. Zu einer Frage bekommt er die passenden Textstellen und nennt die Datei als Link.",
+      "The agent has a folder of its own on the file server and searches the documents in it. The folder is named like "
+      "the technical name of the agent. For a question it gets the matching passages and names the file as a link.")),
     ("DOCS_READ", ("Dokumente aus eigenem Ordner ganz lesen", "Read documents in its own folder in full"),
      ("Zusätzlich zur Suche darf der Agent ein gefundenes Dokument am Stück lesen – für Zusammenfassungen und lange "
       "Abschnitte, bei denen Textstellen nicht reichen. Dabei geht deutlich mehr Text an das Modell: höhere Kosten, und bei "
@@ -94,6 +89,23 @@ FLAGS = [
       "Off = the agent stays stored but appears for nobody. Who sees it when it is active is set by the groups (page "
       "\"Groups\").")),
 ]
+def flag_hint(key, hint, settings):
+    """The explanation under a switch – for the two searches it depends on whether this server keeps documents per
+    agent (DOCS_ENABLED): then Onyx also holds every agent's folder, and a search across all of Onyx is not offered."""
+    per_agent = settings.get("DOCS_ENABLED") == "true"
+    if key == "INTRANET" and per_agent:
+        return tr("Auf diesem Server nicht nötig: Hier hat jeder Agent seinen eigenen Dokumentenordner und sucht nur darin. "
+                  "Nutzen Sie dafür den nächsten Schalter und legen Sie die Intranet-Unterlagen in den Ordner des Agenten. "
+                  "Mit diesem Haken allein erscheint der Agent nicht.",
+                  "Not needed on this server: here every agent has a document folder of its own and searches only that. "
+                  "Use the next switch for it and put the intranet documents into the folder of the agent. With this tick "
+                  "alone the agent does not appear.")
+    if key == "DOCS" and not per_agent:
+        return tr(*hint) + " " + tr("Wirkt erst, wenn in den Einstellungen „Dokumente je Agent“ eingeschaltet ist.",
+                                    "Only takes effect once \"documents per agent\" is switched on in the settings.")
+    return tr(*hint)
+
+
 AGENT_ORDER = ["NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
                "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "IMAGES", "DOCS", "DOCS_READ", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT",
                "CODE", "AGENT_ID", "ENABLED"]
@@ -435,7 +447,7 @@ def agent_form(ctx, cfg, agent, values=None):
                    "Costs one short request. To change the model: Settings → Functions.")
     flags = "".join(f'<div class="flag"><label class="radio"><input type="checkbox" name="{key}" value="true" aria-describedby="h_{key}"'
                     f'{" checked" if env.get(key) == "true" else ""}> {e(tr(*label))}</label>'
-                    f'<p class="hint" id="h_{key}">{e(tr(*hint))}</p></div>' for key, label, hint in FLAGS)
+                    f'<p class="hint" id="h_{key}">{e(flag_hint(key, hint, cfg.get("settings") or {}))}</p></div>' for key, label, hint in FLAGS)
     ident = (_field(tr("Reihenfolge (00–99)", "Order (00–99)"), "_number", number, attrs='inputmode="numeric" pattern="[0-9]{2}" required size="3"')
              + _field(tr("Technischer Name", "Technical name"), "NAME", env.get("NAME", ""),
                       tr("Nur a–z, 0–9 und Bindestrich. Lässt sich später nicht ändern – Gruppen und Dokumentenordner hängen daran.",
