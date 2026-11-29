@@ -8,6 +8,7 @@
 #   AZURE_DEPLOYMENTS   Azure OpenAI deployment names, comma-separated
 #   MODEL_REPLACEMENTS  "provider/model=provider/model …" for providers that are not set up (rp-… rules)
 #   MODEL_FALLBACKS     own fallbacks "provider/model=provider/model[,provider/model] …"; "=none" = no fallback
+#   DEFAULT_FALLBACKS   defaults "model=fallback …" and OPENAI_MODELS the OpenAI models – both from kira/models.env
 #   AZURE_FALLBACK_OUT  "false" = Azure OpenAI models fall back only to other Azure deployments (data stays in the
 #                       Azure region), never asked for another provider
 #
@@ -22,17 +23,6 @@ import json
 import os
 import sys
 
-DEFAULTS = {
-    "anthropic/claude-sonnet-5-5": ["openai/gpt-6.1-sol"],
-    "anthropic/claude-opus-5-5": ["openai/gpt-6-astra"],
-    "anthropic/claude-haiku-5-5": ["openai/gpt-6-luna"],
-    "openai/gpt-6-astra": ["anthropic/claude-opus-5-5"],
-    "openai/gpt-6.1-sol": ["anthropic/claude-sonnet-5-5"],
-    "openai/gpt-6.1-terra": ["anthropic/claude-sonnet-5-5"],
-    "openai/gpt-6-luna": ["anthropic/claude-haiku-5-5"],
-}
-OPENAI_MODELS = {m.split("/", 1)[1] for m in DEFAULTS if m.startswith("openai/")}
-
 
 def pairs(text):
     out = {}
@@ -41,6 +31,12 @@ def pairs(text):
             src, dst = item.split("=", 1)
             out[src.strip()] = dst.strip()
     return out
+
+
+# defaults of the provider families and the known OpenAI models: kira/models.env (passed on by setup.sh)
+DEFAULTS = {src: [dst] for src, dst in pairs(os.environ.get("DEFAULT_FALLBACKS")).items()}
+OPENAI_MODELS = set(os.environ.get("OPENAI_MODELS", "").split()) | {m.split("/", 1)[1] for m in DEFAULTS
+                                                                     if m.startswith("openai/")}
 
 
 def main():

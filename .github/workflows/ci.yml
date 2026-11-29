@@ -1,0 +1,92 @@
+# CI of KIRA – tests/README.md. Runs on every push and pull request; nothing is deployed.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Secrets, shell, Python, JavaScript, Go, compose
+    runs-on: ubuntu-24.04
+    env:
+      KIRA_CHECKS_STRICT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Tools
+        run: |
+          command -v shellcheck || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
+          pip install -q -r docs/app/requirements.txt
+          (cd tests/librechat && npm ci --no-audit --no-fund)
+      - name: Secrets
+        run: tests/run-checks.sh secrets
+      - name: Shell scripts
+        run: tests/run-checks.sh shell
+      - name: Python syntax
+        run: tests/run-checks.sh python
+      - name: Agent groups and builders (JavaScript)
+        run: tests/run-checks.sh js
+      - name: Document services
+        run: tests/run-checks.sh docs
+      - name: Privacy guard (Go)
+        run: tests/run-checks.sh guard
+      - name: vLLM compose file
+        run: tests/run-checks.sh compose
+
+  setup:
+    name: setup.sh with all answer profiles
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q python3-pexpect
+          (cd tests/librechat && npm ci --no-audit --no-fund)
+      - name: Profiles
+        # the runner is thrown away afterwards – the test replaces /opt/<stack> and starts no container
+        run: sudo env "PATH=$PATH" KIRA_TEST_OVERWRITE_OPT=yes tests/setup/run-profiles.sh
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-logs
+          path: tests/out/
+          retention-days: 7
+
+  pdf:
+    name: German documentation (PDF)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-inter fonts-noto-color-emoji fonts-dejavu
+          pip install -q markdown pypdf playwright
+          playwright install --with-deps chromium
+      - name: Build
+        run: python3 docs-de/build-pdf.py docs-de/KIRA-Dokumentation-de.pdf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KIRA-Dokumentation-de
+          path: docs-de/KIRA-Dokumentation-de.pdf
+          retention-days: 30

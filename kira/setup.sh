@@ -35,7 +35,6 @@ DOCS=/opt/docs
 STACK_DIRS=("$CADDY" "$BIFROST" "$KIRA" "$WEBSEARCH" "$ONYX" "$CODEI" "$DOCS")
 DOCS_UID=10001                               # user of the document services (docs/app/Dockerfile)
 SETUP_ENV=$KIRA/env/setup.env
-EMBEDDING_MODEL=text-embedding-3-small      # OpenAI embedding model for document search (via Bifrost)
 
 # ---------------------------------------------------------------- Helpers
 info() { printf '%s\n' "$*"; }
@@ -97,6 +96,17 @@ env_get() {   # env_get <file> <variable> – value without surrounding quotes
   [ -f "$1" ] || return 0
   sed -n "s/^$2=//p" "$1" | tail -1 | sed 's/^"\(.*\)"$/\1/'
 }
+# model names (kira/models.env; own values in env/models.env win) – model_get <name>
+model_get() {
+  local v=""
+  [ -f "$KIRA/env/models.env" ] && v=$(env_get "$KIRA/env/models.env" "$1")
+  [ -n "$v" ] || v=$(env_get "$KIRA/models.env" "$1")
+  [ -n "$v" ] || die "$1 is missing in $KIRA/models.env (file of the package) – unpack the package again."
+  printf '%s' "$v"
+}
+SMALL_MODEL=$(model_get SMALL_MODEL)
+EMBEDDING_MODEL=$(model_get EMBEDDING_MODEL)
+[[ $EMBEDDING_MODEL == openai/* ]] || die "EMBEDDING_MODEL in models.env: an OpenAI model (openai/<model>)."
 
 env_set() {   # env_set <file> <variable> <value> – replaces or appends KEY="value", keeps permissions
   local file=$1 key=$2 value=$3 tmp
@@ -322,7 +332,7 @@ else
 fi
 ensure_yesno IMAGE_GENERATION "Enable image generation (image agent, agents/40-images.env)?"
 if is_true IMAGE_GENERATION; then
-  ensure_text IMAGE_MODEL "Image model in Bifrost: openai/gpt-image-2 (OpenAI) or azure/gpt-image-2 (Azure OpenAI, after azure/ the deployment name)" \
+  ensure_text IMAGE_MODEL "Image model in Bifrost: openai/$(model_get EXAMPLE_IMAGE_MODEL) (OpenAI) or azure/$(model_get EXAMPLE_IMAGE_MODEL) (Azure OpenAI, after azure/ the deployment name)" \
     '^((openai|azure)/)?[A-Za-z0-9][A-Za-z0-9._-]*$' "Form openai/<model> or azure/<deployment name>."
   if [[ $(setup_get IMAGE_MODEL) == azure/* ]]; then
     ensure_text AZURE_ENDPOINT "Azure OpenAI endpoint (e.g. https://my-resource.openai.azure.com)" '^https://[A-Za-z0-9.-]+/?$' "Form https://<resource>.openai.azure.com"
@@ -338,8 +348,8 @@ if is_true CODE_INTERPRETER; then
 fi
 ensure_yesno SPEECH "Enable speech input and speech output?"
 if is_true SPEECH; then
-  ensure_text STT_MODEL "OpenAI model for speech input, without \"openai/\" (e.g. gpt-transcribe)" "$MODEL_RE"
-  ensure_optional TTS_MODEL "OpenAI model for speech output, without \"openai/\" (e.g. gpt-4o-mini-tts; empty = no speech output)" "$MODEL_RE"
+  ensure_text STT_MODEL "OpenAI model for speech input, without \"openai/\" (e.g. $(model_get EXAMPLE_STT_MODEL))" "$MODEL_RE"
+  ensure_optional TTS_MODEL "OpenAI model for speech output, without \"openai/\" (e.g. $(model_get EXAMPLE_TTS_MODEL); empty = no speech output)" "$MODEL_RE"
   if [ -n "$(setup_get TTS_MODEL)" ]; then
     ensure_optional TTS_VOICE "Default voice for all users (alloy, ash, coral, echo, fable, nova, onyx, sage, shimmer; empty = fable)" \
       '^(alloy|ash|coral|echo|fable|nova|onyx|sage|shimmer)$' "Allowed: alloy, ash, coral, echo, fable, nova, onyx, sage, shimmer."
@@ -352,9 +362,9 @@ if is_true PRIVACY_GUARD; then
 fi
 if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
   info "Privacy guard in test mode: models as Bifrost IDs – anthropic/<model>, openai/<model> or azure/<deployment name>."
-  for m in "GUARD_TEST_PRIVACY_MODEL:privacy check:anthropic/claude-haiku-5-5" \
-           "GUARD_TEST_SAFETY_MODEL:safety check:anthropic/claude-haiku-5-5"; do
-    IFS=: read -r key what def <<<"$m"
+  def=$(model_get GUARD_TEST_DEFAULT)
+  for m in "GUARD_TEST_PRIVACY_MODEL:privacy check" "GUARD_TEST_SAFETY_MODEL:safety check"; do
+    IFS=: read -r key what <<<"$m"
     ensure_optional "$key" "Model for the $what (empty = $def)" "$GUARD_MODEL_RE" "Form provider/model with anthropic, openai or azure."
     [ -n "$(setup_get "$key")" ] || setup_set "$key" "$def"
   done
@@ -483,7 +493,7 @@ if is_true DOCS_ENABLED; then
     setup_set DOCS_VISION_MODEL vllm/kira-vision
     setup_set DOCS_VISION_LOCAL_MODEL vllm/kira-vision
   elif is_true DOCS_VISION; then
-    [[ $(setup_get DOCS_VISION_MODEL) == vllm/kira-vision ]] && setup_set DOCS_VISION_MODEL anthropic/claude-sonnet-5-5
+    [[ $(setup_get DOCS_VISION_MODEL) == vllm/kira-vision ]] && setup_set DOCS_VISION_MODEL "$(model_get DOCS_VISION_DEFAULT)"
     [[ $(setup_get DOCS_VISION_LOCAL_MODEL) == vllm/kira-vision ]] && setup_set DOCS_VISION_LOCAL_MODEL ""
     for b in 1D:day 1M:month; do
       key=DOCS_BUDGET_${b%%:*}
@@ -498,7 +508,7 @@ if is_true DOCS_ENABLED; then
     ensure_days DOCS_DOWNLOAD_LOG_DAYS "Keep the download log for … (1d to 3650d; empty = 90d)" 1 3650
   fi
   setup_has DOCS_CLIENT_ID || setup_set DOCS_CLIENT_ID kira-docs
-  setup_has DOCS_VISION_MODEL || setup_set DOCS_VISION_MODEL anthropic/claude-sonnet-5-5
+  setup_has DOCS_VISION_MODEL || setup_set DOCS_VISION_MODEL "$(model_get DOCS_VISION_DEFAULT)"
   setup_has DOCS_VISION_LOCAL_MODEL || setup_set DOCS_VISION_LOCAL_MODEL ""
 fi
 
@@ -703,8 +713,8 @@ models_in_use() {  # lines "<model>|<used by>"
     sed -n 's/^builder\.\([^=]*\)=//p' "$ge" | tr -d '"' | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d' \
       | while read -r m; do echo "$m|model groups of own agents"; done
   fi
-  echo "anthropic/claude-haiku-5-5|titles, summaries and the image agent's prompts"
-  if ! is_true PRIVACY_GUARD || is_true GUARD_TEST; then echo "openai/$EMBEDDING_MODEL|document search (embeddings)"; fi
+  echo "$SMALL_MODEL|titles, summaries and the image agent's prompts"
+  if ! is_true PRIVACY_GUARD || is_true GUARD_TEST; then echo "$EMBEDDING_MODEL|document search (embeddings)"; fi
   is_true IMAGE_GENERATION && echo "$(image_id)|image generation"
   if is_true SPEECH; then
     echo "openai/$(setup_get STT_MODEL)|speech input"
@@ -762,7 +772,8 @@ fallback_env() {
   MODELS="$CHAT_MODELS" HAVE_PROVIDERS="$HAVE_PROVIDERS" AZURE_DEPLOYMENTS="$(setup_get AZURE_DEPLOYMENTS)" \
   IMAGE_MODELS="$(is_true IMAGE_GENERATION && image_id)" MODEL_REPLACEMENTS="$(setup_get MODEL_REPLACEMENTS)" \
   AZURE_FALLBACK_OUT="$(is_true AZURE_FALLBACK_OUT && echo true || echo false)" \
-  MODEL_FALLBACKS="$FB" python3 -I "$KIRA/scripts/model-fallbacks.py" "$1"
+  MODEL_FALLBACKS="$FB" DEFAULT_FALLBACKS=$(model_get DEFAULT_FALLBACKS) OPENAI_MODELS=$(model_get OPENAI_MODELS) \
+    python3 -I "$KIRA/scripts/model-fallbacks.py" "$1"
 }
 if [[ " $HAVE_PROVIDERS " == *" azure "* ]]; then
   ensure_yesno AZURE_FALLBACK_OUT "Fallback from Azure OpenAI to OpenAI or Claude when Azure fails? (no = Azure models fall back only to other Azure deployments – data stays in the Azure region)"
@@ -775,8 +786,8 @@ for m in $(fallback_env missing); do
   for p in $HAVE_PROVIDERS; do
     [ "$p" = "${m%%/*}" ] && continue
     case $p in
-      anthropic) ex="anthropic/claude-sonnet-5-5" ;;
-      openai) ex="openai/gpt-6.1-sol" ;;
+      anthropic) ex="anthropic/$(model_get ANTHROPIC_MODELS | awk '{print $1}')" ;;
+      openai) ex="openai/$(model_get OPENAI_MODELS | awk '{print $1}')" ;;
       azure) d=$(setup_get AZURE_DEPLOYMENTS); ex="azure/${d%%,*}" ;;
     esac
     break
@@ -834,12 +845,13 @@ else
   done
   umask 022; mkdir -p "$BIFROST/config"; umask 077
   B_LC_5H=$B_LC_5H B_LC_1W=$B_LC_1W B_LC_1M=$B_LC_1M \
-  EXT_APPS=$EXT_APPS \
+  EXT_APPS=$EXT_APPS ANTHROPIC_MODELS=$(model_get ANTHROPIC_MODELS) OPENAI_MODELS=$(model_get OPENAI_MODELS) \
+  EXTERNAL_MODELS=$(model_get EXTERNAL_MODELS) \
   python3 -I - "$BIFROST_JSON" <<'PY'
 import json, os, sys
 b = lambda k: float(os.environ[k])
-claude = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
-gpt = ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"]
+claude = os.environ["ANTHROPIC_MODELS"].split()      # kira/models.env
+gpt = os.environ["OPENAI_MODELS"].split()
 def vk(vid, name, desc, env, configs, rate=None):
     d = {"id": vid, "name": name, "description": desc, "value": f"env.{env}", "is_active": True,
          "calendar_aligned": True, "provider_configs": configs}
@@ -882,8 +894,12 @@ cfg = {
                  "config": {"host": "db", "port": "5432", "user": "bifrost", "password": "env.BIFROST_DB_PASSWORD",
                             "db_name": "bifrost", "ssl_mode": "disable"}}
 }
-# external services: own key, budget per day/month, 60 requests/minute, Claude Haiku/Sonnet
+# external services: own key, budget per day/month, 60 requests/minute, models EXTERNAL_MODELS (kira/models.env)
 gov = cfg["governance"]
+ext_models = {}
+for m in os.environ["EXTERNAL_MODELS"].split():
+    prov, _, name = m.partition("/")
+    ext_models.setdefault(prov, []).append(name)
 for entry in filter(None, os.environ.get("EXT_APPS", "").split(";")):
     name, env, day, month = entry.split("|")
     gov["budgets"] += [
@@ -892,7 +908,7 @@ for entry in filter(None, os.environ.get("EXT_APPS", "").split(";")):
     ]
     gov["rate_limits"].append({"id": f"rl-{name}", "request_max_limit": 60, "request_reset_duration": "1m"})
     gov["virtual_keys"].append(vk(f"vk-{name}", name, f"External service {name} via the LLM API", env,
-                                  [pc("anthropic", ["claude-haiku-5-5", "claude-sonnet-5-5"])], f"rl-{name}"))
+                                  [pc(p, list(ms)) for p, ms in ext_models.items()], f"rl-{name}"))
 if not gov["rate_limits"]:
     del gov["rate_limits"]
 with open(sys.argv[1], "w", encoding="utf-8") as fh:
@@ -903,7 +919,7 @@ PY
 fi
 
 # Update switches and required models in bifrost.json (on every run; only adds models, never removes them)
-EXTRA_MODELS="$EMBEDDING_MODEL"
+EXTRA_MODELS="${EMBEDDING_MODEL#openai/}"
 # OpenAI models only (Azure: the deployment comes from AZURE_DEPLOYMENTS)
 is_true IMAGE_GENERATION && [[ $(image_id) == openai/* ]] && EXTRA_MODELS="$EXTRA_MODELS $(image_id | cut -d/ -f2-)"
 if is_true SPEECH; then
@@ -954,6 +970,8 @@ GUARD_PRIVACY_STRONG=$(setup_get GUARD_PRIVACY_STRONG) \
 GUARD_LANGUAGE=$(setup_get GUARD_LANGUAGE) KIRA_LANG=$KIRA_LANG GUARD_MESSAGES_FILE=$KIRA/env/guard-messages.json \
 GUARD_MESSAGES_DEFAULT=$BIFROST/plugins/privacy-guard/kiraguard/guard/messages/de.json \
 SEND_HEADERS=$(setup_get SEND_USER_HEADERS) LOG_CONTENT=$(setup_get LOG_CHAT_CONTENT) LOG_DAYS=${log_days:-90} \
+ANTHROPIC_MODELS=$(model_get ANTHROPIC_MODELS) OPENAI_MODELS=$(model_get OPENAI_MODELS) ONYX_MODELS=$(model_get ONYX_MODELS) \
+SMALL_MODEL=$SMALL_MODEL DOCS_VISION_DEFAULT=$(model_get DOCS_VISION_DEFAULT) \
 EXTRA_MODELS=$EXTRA_MODELS ORIGINS=$ORIGINS python3 -I - "$BIFROST_JSON" <<'PY'
 import json, os, re, sys
 p = sys.argv[1]
@@ -965,32 +983,35 @@ cl["logging_headers"] = (["x-librechat-user-email", "x-librechat-user-name", "x-
                          if os.environ["SEND_HEADERS"] == "true" else [])
 cl["allowed_origins"] = os.environ["ORIGINS"].split()
 cl["log_retention_days"] = int(os.environ["LOG_DAYS"])
-extra = [m for m in os.environ["EXTRA_MODELS"].split() if m]
-keys = c.get("providers", {}).get("openai", {}).get("keys", [])
-if keys:
-    models = keys[0].setdefault("models", [])
-    for m in extra:
-        if m not in models:
-            models.append(m)
+# models of the providers (kira/models.env) and the extra OpenAI models in use: added to the provider key and to
+# vk-librechat – never removed (old names stay until removed in the Bifrost interface)
+add = {"anthropic": os.environ["ANTHROPIC_MODELS"].split(),
+       "openai": os.environ["OPENAI_MODELS"].split() + [m for m in os.environ["EXTRA_MODELS"].split() if m]}
+for prov, names in add.items():
+    keys = c.get("providers", {}).get(prov, {}).get("keys", [])
+    if keys:
+        models = keys[0].setdefault("models", [])
+        models += [m for m in names if m not in models]
 for vk in c.get("governance", {}).get("virtual_keys", []):
     if vk.get("id") != "vk-librechat":
         continue
     for pc in vk.get("provider_configs", []):
-        if pc.get("provider") == "openai":
+        if pc.get("provider") in add:
             allowed = pc.setdefault("allowed_models", [])
-            for m in extra:
-                if m not in allowed:
-                    allowed.append(m)
+            allowed += [m for m in add[pc["provider"]] if m not in allowed]
 E = os.environ
 # Onyx (ONYX_ENABLED): vk-onyx with budget; switched off: key and budgets are removed
 gov = c.setdefault("governance", {})
 if E["ONYX_VK_ON"] == "true":
     if not any(v.get("id") == "vk-onyx" for v in gov.setdefault("virtual_keys", [])):
+        onyx_models = {}
+        for m in E["ONYX_MODELS"].split():   # kira/models.env
+            prov, _, name = m.partition("/")
+            onyx_models.setdefault(prov, []).append(name)
         gov["virtual_keys"].append({
             "id": "vk-onyx", "name": "onyx", "description": "Onyx (intranet search)", "value": "env.VK_ONYX",
             "is_active": True, "calendar_aligned": True, "provider_configs": [
-                {"provider": "anthropic", "weight": 1, "key_ids": ["*"], "allowed_models": ["claude-sonnet-5-5", "claude-haiku-5-5"]},
-                {"provider": "openai", "weight": 1, "key_ids": ["*"], "allowed_models": ["gpt-6.1-sol", "gpt-6-luna"]}]})
+                {"provider": p, "weight": 1, "key_ids": ["*"], "allowed_models": ms} for p, ms in onyx_models.items()]})
         gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != "vk-onyx"] + [
             {"id": "budget-onyx-1d", "max_limit": float(E["ONYX_B1D"] or 2), "reset_duration": "1d", "virtual_key_id": "vk-onyx"},
             {"id": "budget-onyx-1M", "max_limit": float(E["ONYX_B1M"] or 10), "reset_duration": "1M", "virtual_key_id": "vk-onyx"}]
@@ -1008,7 +1029,7 @@ if E["DOCS_VK_ON"] == "true":
         prov, _, name = m.partition("/")
         return prov, name
     pcs = {}
-    for m in [E["DOCS_VISION_MODEL"] or "anthropic/claude-sonnet-5-5", E["DOCS_VISION_LOCAL_MODEL"]]:
+    for m in [E["DOCS_VISION_MODEL"] or E["DOCS_VISION_DEFAULT"], E["DOCS_VISION_LOCAL_MODEL"]]:
         if m:
             prov, name = split_model(m)
             if name not in pcs.setdefault(prov, []):
@@ -1032,7 +1053,7 @@ plugins = [x for x in c.get("plugins", []) if x.get("name") != "privacy-guard"]
 split = lambda s, d: [x.strip() for x in (s or d).split(",") if x.strip()]
 guard_common = {
     "mode": E["GUARD_MODE"] or "observe",
-    "title_alias": "kira/title", "title_model": "anthropic/claude-haiku-5-5",
+    "title_alias": "kira/title", "title_model": E["SMALL_MODEL"],
     # the document sync's key is checked like the chats (images with personal data: local or not sent) – not with a
     # local image model (nothing leaves the house)
     "guarded_key_envs": ["VK_LIBRECHAT"] + (["VK_DOCS"] if E["DOCS_VK_ON"] == "true"
@@ -1340,7 +1361,7 @@ POSTGRES_USER=rag
 POSTGRES_PASSWORD=$RAG_PW
 JWT_SECRET=$JWT
 EMBEDDINGS_PROVIDER=openai
-EMBEDDINGS_MODEL=openai/$EMBEDDING_MODEL
+EMBEDDINGS_MODEL=$EMBEDDING_MODEL
 RAG_OPENAI_API_KEY=$VK_LIBRECHAT
 RAG_OPENAI_BASEURL=http://bifrost:8080/v1
 EOF
@@ -1445,7 +1466,7 @@ if is_true PRIVACY_GUARD && ! is_true GUARD_TEST; then
   env_set "$RAG_ENV" EMBEDDINGS_MODEL "vllm/kira-embedding"
   env_set "$RAG_ENV" RAG_CHECK_EMBEDDING_CTX_LENGTH false   # no OpenAI tokenizer: send text, not token IDs
 else
-  env_set "$RAG_ENV" EMBEDDINGS_MODEL "openai/$EMBEDDING_MODEL"
+  env_set "$RAG_ENV" EMBEDDINGS_MODEL "$EMBEDDING_MODEL"
   env_set "$RAG_ENV" RAG_CHECK_EMBEDDING_CTX_LENGTH true
 fi
 if [ "$LC_EXISTED" = true ] && [ -n "$EMB_BEFORE" ] && [ "$EMB_BEFORE" != "$(env_get "$RAG_ENV" EMBEDDINGS_MODEL)" ]; then

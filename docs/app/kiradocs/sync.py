@@ -214,8 +214,10 @@ class Syncer:
         self.state = State(os.path.join(DATA, "state.db"))
         self.nas = Nas()
         self.onyx = Onyx(env("ONYX_URL", "http://onyx-api:8080"), env("ONYX_ADMIN_KEY", ""), log)
-        self.vision = extract.Vision(env("VISION", "false") == "true", env("BIFROST_URL", "http://bifrost:8080/v1"),
-                                     env("DOCS_VK", ""), env("VISION_MODEL", "anthropic/claude-sonnet-5-5"),
+        # VISION_MODEL: written by setup.sh (DOCS_VISION_MODEL; default DOCS_VISION_DEFAULT in kira/models.env)
+        model = env("VISION_MODEL", "")
+        self.vision = extract.Vision(bool(model) and env("VISION", "false") == "true",
+                                     env("BIFROST_URL", "http://bifrost:8080/v1"), env("DOCS_VK", ""), model,
                                      http_json, log)
         # agents with CONFIDENTIAL=true: images only to a local model (VISION_LOCAL_MODEL, e.g. vllm/kira-vision via
         # Bifrost; with DOCS_VISION_MODE=local the same as VISION_MODEL); without one such pages stay empty

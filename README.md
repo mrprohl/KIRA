@@ -41,6 +41,8 @@ The folders are extracted to `/opt` on the server, one Docker Compose stack each
 | [`codeinterpreter/`](codeinterpreter/) | optional code interpreter (KVM sandbox, built from source by `setup.sh`) |
 | [`docs/`](docs/) | optional documents per agent: NAS sync to Onyx, search per agent, templates, downloads behind login |
 | [`vllm/`](vllm/) | templates for the GPU servers of the optional privacy guard (not for the KIRA server) |
+| [`tests/`](tests/) | tests of the setup and the own code, run by the CI (`.github/workflows/ci.yml`) – not needed on the server |
+| [`docs-de/`](docs-de/) | German translation of the documentation and `build-pdf.py` (one PDF) – not needed on the server |
 
 ## Documentation
 
@@ -53,6 +55,10 @@ The folders are extracted to `/opt` on the server, one Docker Compose stack each
 - [codeinterpreter/README.md](codeinterpreter/README.md) – code interpreter and documents in the chat
 - [docs/README.md](docs/README.md) – documents per agent (NAS folders, templates, downloads, Keycloak client `kira-docs`)
 - [kira/agents/README.md](kira/agents/README.md) – defining agents
+- [kira/UPDATING.md](kira/UPDATING.md) – updates: checklist per component (LibreChat, Bifrost, Onyx, code interpreter),
+  new AI models (`kira/models.env`)
+- [tests/README.md](tests/README.md) – tests and CI
+- [docs-de/](docs-de/) – the documentation in German (`python3 docs-de/build-pdf.py` makes one PDF of it)
 
 ## Quick start
 

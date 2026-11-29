@@ -31,7 +31,7 @@ LOCAL_MODEL = "vllm/kira-answer"
 EXEMPT_LABEL = "Direkt"
 EXEMPT_AGENTS, EXEMPT_MODELS = [], []
 BIFROST_JSON = os.environ.get("BIFROST_JSON", "/opt/bifrost/config/bifrost.json")
-TITLE_MODEL = "anthropic/claude-haiku-5-5"
+TITLE_MODEL = ""                                    # SMALL_MODEL in kira/models.env (main)
 TITLE_ALIAS = "kira/title"                          # with the privacy guard (title_alias in bifrost.json)
 # KIRA_LANGUAGE (env/setup.env): language of the texts users see and of the instructions added to the agents
 LANG = "de"
@@ -89,7 +89,7 @@ def T(key):
 DOCS_SEARCH_URL = "http://docs-search:8095/mcp"
 # image agent (stored agent): own endpoint, so that builders (own agents) can use it without getting "Bifrost"
 IMAGE_ENDPOINT = "Bild-Agent"                     # stored in agents – not translated
-IMAGE_AGENT_MODEL = "anthropic/claude-haiku-5-5"   # only writes the image description
+IMAGE_AGENT_MODEL = ""   # only writes the image description – SMALL_MODEL in kira/models.env (main)
 # agent builder for builders: only "Temperatur" and "Denkaufwand" (reasoning_effort) stay adjustable – all
 # other model parameters are hidden (and not sent). LibreChat names: maxTokens/topP/… are mapped to the interface
 # keys max_tokens/top_p/…
@@ -99,9 +99,8 @@ BUILDER_DROP_PARAMS = ["maxContextTokens", "maxTokens", "topP", "frequencyPenalt
                        "disableStreaming"]
 # price per million tokens as in LibreChat v0.8.9 (only for LibreChat's own usage records – costs are counted in
 # Bifrost); needed because tokenConfig (context limit for own agents) requires rates
-# (OpenAI: list prices as of 11/2026 from the press, not checked against OpenAI's price page)
-LIBRECHAT_RATES = {"claude-haiku-5-5": (0.1, 0.5), "claude-sonnet-5-5": (2, 10), "claude-opus-5-5": (4, 20),
-                   "gpt-6-luna": (0.1, 0.5), "gpt-6.1-terra": (1, 5), "gpt-6.1-sol": (2, 10), "gpt-6-astra": (10, 50)}
+# – MODEL_PRICES in kira/models.env, read in main()
+LIBRECHAT_RATES = {}
 BUILDER_PRIORITY = 137              # config priority of the per-user builder profiles (marks them as KIRA-managed)
 # File uploads with UPLOAD_OFFICE_ONLY: PDF, Office, OpenDocument, text (incl. CSV, Markdown, code), images
 OFFICE_MIME_TYPES = [
@@ -726,9 +725,28 @@ def write_json(path, data):
 
 
 # ---------------------------------------------------------------- Configuration
+def load_models():
+    """Model names from kira/models.env, own values from env/models.env win (setup.sh reads the same files)."""
+    global TITLE_MODEL, IMAGE_AGENT_MODEL
+    m = read_env(os.path.join(KIRA_DIR, "models.env"))
+    m.update(read_env(os.path.join(KIRA_DIR, "env", "models.env"), required=False))
+    where = "models.env"
+    TITLE_MODEL = IMAGE_AGENT_MODEL = m.get("SMALL_MODEL", "").strip()
+    if not re.match(r"^[a-z]+/[A-Za-z0-9][A-Za-z0-9._-]*$", TITLE_MODEL):
+        fail(f"{where}: SMALL_MODEL={TITLE_MODEL!r} – Bifrost model ID with provider, e.g. anthropic/<model>.")
+    for item in m.get("MODEL_PRICES", "").split():
+        name, _, price = item.partition("=")
+        try:
+            prompt, completion = (float(x) for x in price.split("/"))
+        except ValueError:
+            fail(f"{where}: MODEL_PRICES – {item!r}, expected model=input/output (USD per million tokens).")
+        LIBRECHAT_RATES[name] = (prompt, completion)
+
+
 def main():
     s = read_env(os.path.join(KIRA_DIR, "env", "setup.env"))
     lc = read_env(os.path.join(KIRA_DIR, "env", "librechat.env"))
+    load_models()
     REPLACE.update(dict(x.split("=", 1) for x in s.get("MODEL_REPLACEMENTS", "").split() if "=" in x))
     where = "env/setup.env"
     global LANG

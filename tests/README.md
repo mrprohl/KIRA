@@ -1,0 +1,41 @@
+# Tests
+
+Tests of the setup and the own code of KIRA. They run in the CI on every push (`.github/workflows/ci.yml`) and can be
+run by hand. All values in the tests are invented (`example.com`, `192.168.50.x`, the documentation addresses
+`203.0.113.x`, test keys such as `sk-ant-api03-TESTTESTTEST`) – never put real keys, addresses or names here.
+
+| Test | What it checks | Needs |
+|---|---|---|
+| `run-checks.sh secrets` | nothing in the repository looks like a real secret ([`secret-scan.py`](secret-scan.py)) | Python |
+| `run-checks.sh shell` | every `*.sh`: `bash -n` and shellcheck (severity warning) | shellcheck |
+| `run-checks.sh python` | every `*.py` compiles | Python |
+| `run-checks.sh js` | `kira/scripts/agent-groups.js` (roles and agents per group, code execution per group) and `builder-sync.js` with a mocked LibreChat database | Node.js |
+| `run-checks.sh docs` | the document services (`docs/app`): sync, search, download, templates, retiring an agent – with mocks for NAS, Onyx and Bifrost | packages of `docs/app/requirements.txt` |
+| `run-checks.sh guard` | the privacy guard (`bifrost/plugins/privacy-guard`): patterns, levels, decisions, answers | Go 1.24+ |
+| `run-checks.sh compose` | the vLLM compose file (GPU servers) with every env template | Docker Compose |
+| `setup/run-profiles.sh` | `setup.sh` from start to end with 13 answer profiles (full, small, privacy guard in test mode, English, without Slack, without OpenAI, without Anthropic, Azure image model …); afterwards every generated `librechat.yaml` against LibreChat's schema and `docker compose config` of every stack switched on | root, Docker, pexpect, a throw-away machine |
+| `docs-de/build-pdf.py` (CI) | the German documentation renders as PDF with a stable table of contents | Playwright/Chromium, fonts |
+
+```bash
+tests/run-checks.sh                       # all checks without root/Docker; single ones: tests/run-checks.sh js docs
+cd tests/librechat && npm ci && cd -      # once, for the schema check of librechat.yaml
+sudo KIRA_TEST_OVERWRITE_OPT=yes tests/setup/run-profiles.sh          # all profiles
+sudo KIRA_TEST_OVERWRITE_OPT=yes tests/setup/run-profiles.sh klein +wieder   # "+": on the result of the previous one
+```
+
+`run-profiles.sh` **deletes and replaces** `/opt/caddy`, `/opt/bifrost`, `/opt/kira`, `/opt/websearch`,
+`/opt/onyx`, `/opt/codeinterpreter` and `/opt/docs`, removes the KIRA Docker networks and writes `/etc/cron.d/kira` –
+never on the server. It starts no container: the answer "start the stacks now" is always "no", and the images
+setup.sh would build (privacy guard, document services) are replaced by empty images. Logs, the generated Caddyfile
+and bifrost.json of every profile: `tests/out/` (not in git).
+
+## A new setup question
+
+`setup.sh` asks a new question → every profile that reaches it stops with "UNEXPECTED QUESTION". Add the answer to
+the profiles in [`setup/run_setup.py`](setup/run_setup.py) (`answers_voll`, `answers_klein`; most other profiles are
+derived from these two) – a part of the question text is enough, a list tests wrong input first.
+
+## Version of the LibreChat schema
+
+[`librechat/package.json`](librechat/package.json) pins `librechat-data-provider` to the version that matches
+`LIBRECHAT_TAG` in `kira/versions.env.example`. Update both together ([UPDATING.md](../kira/UPDATING.md)).

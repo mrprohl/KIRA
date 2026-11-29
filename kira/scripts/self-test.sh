@@ -2,7 +2,7 @@
 # ============================================================================
 # self-test.sh – checks after starting that all services run and can reach each other.
 #   /opt/kira/scripts/self-test.sh            containers + connections (costs no tokens)
-#   /opt/kira/scripts/self-test.sh --request  additionally a real mini request to Claude via Bifrost
+#   /opt/kira/scripts/self-test.sh --request  additionally a real mini request via Bifrost (SMALL_MODEL, kira/models.env)
 # On first start it waits until the containers are "healthy" (Onyx needs up to 15 minutes).
 # Exit 0 = all ok, 1 = at least one error.
 # ============================================================================
@@ -10,6 +10,9 @@ set -uo pipefail
 KIRA_DIR=/opt/kira
 setup_get() { sed -n "s/^$1=//p" "$KIRA_DIR/env/setup.env" | tail -1 | tr -d '"'; }
 env_get()   { sed -n "s/^$2=//p" "$1" | tail -1 | sed 's/^"\(.*\)"$/\1/'; }
+# small model for the mini requests: kira/models.env, own value in env/models.env wins
+SMALL_MODEL=$( { [ -f "$KIRA_DIR/env/models.env" ] && env_get "$KIRA_DIR/env/models.env" SMALL_MODEL; } || true)
+[ -n "$SMALL_MODEL" ] || SMALL_MODEL=$(env_get "$KIRA_DIR/models.env" SMALL_MODEL)
 
 ONYX_ENABLED=$(setup_get ONYX_ENABLED)
 DOCS_ENABLED=$(setup_get DOCS_ENABLED)
@@ -178,10 +181,10 @@ for a, s in sorted(st.get("agents", {}).items()):
       || printf '  [info] template skills changed – active after the nightly LibreChat restart (or now: %s/scripts/templates-reload.sh)\n' "$KIRA_DIR"
   fi
   if [ "${1:-}" = "--request" ]; then
-    check_http "Bifrost -> Anthropic (mini request claude-haiku-5-5)" '^200 ' \
+    check_http "Bifrost -> ${SMALL_MODEL%%/*} (mini request $SMALL_MODEL)" '^200 ' \
       "docker logs --tail 50 bifrost – provider key, budget (402) or model not allowed" \
       POST http://bifrost:8080/v1/chat/completions "$VK" \
-      '{"model":"anthropic/claude-haiku-5-5","max_tokens":5,"messages":[{"role":"user","content":"Just say: ok"}]}'
+      '{"model":"'"$SMALL_MODEL"'","max_tokens":5,"messages":[{"role":"user","content":"Just say: ok"}]}'
   fi
   if [ "$(setup_get CODE_INTERPRETER)" = "true" ]; then
     echo "== Code interpreter =="
@@ -247,7 +250,7 @@ JS
     if [ "${1:-}" = "--request" ]; then
       # a test IBAN (from the documentation of the German banks) must be recognised: decision local in every mode (log)
       lc_fetch POST http://bifrost:8080/v1/chat/completions "$VK" \
-        '{"model":"anthropic/claude-haiku-5-5","max_tokens":10,"messages":[{"role":"user","content":"KIRA-Selbsttest: DE89 3704 0044 0532 0130 00 – antworte nur mit OK."}]}' >/dev/null
+        '{"model":"'"$SMALL_MODEL"'","max_tokens":10,"messages":[{"role":"user","content":"KIRA-Selbsttest: DE89 3704 0044 0532 0130 00 – antworte nur mit OK."}]}' >/dev/null
       sleep 3
       if docker logs --since 2m bifrost 2>&1 | grep -c 'privacy-guard mode=[a-z-]* decision=local endpoint=chat categories=[a-z_,-]*iban' >/dev/null; then
         ok "test request with an IBAN recognised (decision local)"

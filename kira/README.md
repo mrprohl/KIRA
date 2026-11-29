@@ -265,8 +265,8 @@ Create the image agent once:
 
 1. `/opt/kira/scripts/agent-builder.sh on` (temporarily allows creating/sharing and shows the endpoint selection)
 2. As admin in KIRA: side panel **Agent Builder** (German interface: "Agenten erstellen") → new agent: name and description as
-   `TITLE`/`DESCRIPTION` in `agents/40-images.env`, endpoint **Bild-Agent**, model `anthropic/claude-haiku-5-5`
-   (the image comes from `IMAGE_MODEL`),
+   `TITLE`/`DESCRIPTION` in `agents/40-images.env`, endpoint **Bild-Agent**, model `SMALL_MODEL` from
+   `models.env` (default `anthropic/claude-haiku-5-5`; the image comes from `IMAGE_MODEL`),
    copy the instruction from `agents/40-images.md`, add the tool **"OpenAI Image Tools"**, upload
    `agents/40-images.png` as the avatar (click the round picture at the top) – so the start page shows the same
    icon as the other agents – and enter `KIRA` at "Ansprechpartner-Kontakt" (otherwise your name appears there), save.
@@ -491,6 +491,14 @@ LibreChat ── kira-code ──► codeapi (API) ─► worker ─► sandbox:
 
 ## Model providers and replacement models
 
+**Model names in one place:** [`models.env`](models.env) – the models of the providers (allowed for the Bifrost keys),
+the small model for titles, summaries and the image agent (`SMALL_MODEL`), the embedding model, the defaults offered
+in the setup, the models of the Onyx key and of external services, the default fallbacks and the prices for
+LibreChat's records. Own values go to `env/models.env` (same names, only the changed lines; kept on updates), then
+`setup.sh`. Only the model of each agent (`MODEL=` in `agents/*.env`), the model groups of own agents (`groups.env`)
+and the answers of the setup (`env/setup.env`) are elsewhere – a new model generation step by step:
+[UPDATING.md](UPDATING.md), section "AI models".
+
 Bifrost knows up to three providers: Claude (Anthropic), OpenAI and Azure OpenAI (`AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`
 in `env/setup.env`, models `azure/<deployment>`). `setup.sh` asks for each key; at least one is needed.
 
@@ -509,8 +517,8 @@ the provider – outage, overload, rate limit, unknown model – Bifrost tries t
 1. the same model at the other OpenAI provider: `openai/<model>` → `azure/<model>` if Azure OpenAI has a deployment of
    that name, `azure/<model>` → `openai/<model>` if the deployment is named like an OpenAI model (also for the image
    model, e.g. `azure/gpt-image-2` ↔ `openai/gpt-image-2`);
-2. the other provider family: Claude Sonnet ↔ GPT-6.1 Sol, Opus ↔ GPT-6 Astra, Haiku ↔ GPT-6 Luna, GPT-6.1 Terra →
-   Claude Sonnet.
+2. the other provider family (`DEFAULT_FALLBACKS` in `models.env`): Claude Sonnet ↔ GPT-6.1 Sol, Opus ↔ GPT-6
+   Astra, Haiku ↔ GPT-6 Luna, GPT-6.1 Terra → Claude Sonnet.
 
 A model without such a default (e.g. an Azure deployment with its own name, a new model in an agent) is asked once;
 the answer is stored in `MODEL_FALLBACKS` (`provider/model=provider/model[,provider/model] …`, `=none` = no fallback).
@@ -537,7 +545,7 @@ Embeddings, images and speech can stay without replacement
 | Own agents (builder and model groups) | cron every 5 min `scripts/builder-sync.py` (only with `builder.…` in `agents/groups.env`); check `python3 /opt/kira/scripts/builder-sync.py --dry-run`, log `journalctl -t kira-builders` |
 | Backup | daily at 02:30 to `/var/backups/kira/<date>/` (Bifrost DB, MongoDB, RAG, Onyx DB, uploads, state of the document sync and download log, `/opt` stacks incl. secrets), 14 days; push "KIRA Backup" (with Uptime Kuma), errors → Slack |
 | Documents per agent | `docker logs -f docs-sync`, `docker exec docs-sync python -m kiradocs.sync --check`; template skills take effect after the nightly LibreChat restart or `scripts/templates-reload.sh` – [docs/README.md](../docs/README.md) |
-| Versions | edit `/opt/<stack>/env/versions.env`, then `bash /opt/kira/setup.sh` (pulls the new tag); newer images for the same tags (e.g. `latest`): `bash /opt/kira/setup.sh --update`. Variables that are new in a package update are added to `versions.env` automatically, set versions stay. Back up first. Pinned versions instead of `latest` where possible. With the privacy guard, Bifrost: change `BIFROST_TAG`, then `setup.sh` (builds the image with the plugin) |
+| Versions | edit `/opt/<stack>/env/versions.env`, then `bash /opt/kira/setup.sh` (pulls the new tag); newer images for the same tags (e.g. `latest`): `bash /opt/kira/setup.sh --update`. Variables that are new in a package update are added to `versions.env` automatically, set versions stay. Back up first. Pinned versions instead of `latest` where possible. With the privacy guard, Bifrost: change `BIFROST_TAG`, then `setup.sh` (builds the image with the plugin). What to check per component: [UPDATING.md](UPDATING.md) |
 | Caddy | site files follow `env/setup.env` (section "Caddy site files"); own sites as further `/opt/caddy/config/sites/*.caddy`, `docker exec caddy caddy reload --config /etc/caddy/Caddyfile` |
 | Code interpreter | `bash /opt/codeinterpreter/codeapi.sh ps` · `… logs --tail 50 sandbox-runner`; end-to-end test: `scripts/self-test.sh` (section "Code interpreter"); update: `CODEAPI_VERSION` and `CODEAPI_COMMIT` in `/opt/codeinterpreter/env/versions.env`, then `setup.sh` |
 | Privacy guard | decisions `docker logs bifrost 2>&1 \| grep 'privacy-guard mode='`, counts `scripts/privacy-report.sh` – [PRIVACY-GUARD.md](PRIVACY-GUARD.md) |
