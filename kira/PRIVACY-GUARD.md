@@ -184,7 +184,7 @@ with a hit to the local model – without notice.
 
 | Request | Handling |
 |---|---|
-| Embeddings (document search) | **always local** while the guard is on (`EMBEDDINGS_MODEL=vllm/kira-embedding` in `env/rag.env`). After switching, documents uploaded before cannot be searched – upload them again (`setup.sh` warns). |
+| Embeddings (search in uploaded files, RAG) | **always local** while the guard is on (`EMBEDDINGS_MODEL=vllm/kira-embedding` in `env/rag.env`). After switching, documents uploaded before cannot be searched – upload them again (`setup.sh` warns). |
 | Image generation and image edits | prompt is checked; `enforce`: personal data, a severe finding or a failed check → **refused** (no local image model); `inform`: only a severe finding is refused |
 | Speech output (TTS) | text is checked; same as image generation |
 | Code interpreter (`CODE_INTERPRETER`) | runs on the KIRA server, uploaded files stay in the house; what the code returns goes back to the model as a tool result and is checked like every other part – with a hit the chat is answered locally (the local answer model keeps the code tool) |
@@ -289,7 +289,7 @@ your users are elsewhere.
 | self-test: vLLM not reachable | vLLM not started, wrong served name, other API key, port blocked on the GPU server, or `BIFROST_LAN_DST` in `config/egress.env` empty (host name not resolvable) |
 | every request gets "… The privacy and safety check was not possible just now …" (German: "… Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich …") | a checker is down or slower than `GUARD_TIMEOUT` – `docker logs bifrost 2>&1 \| grep 'checker failed'` |
 | local answers fail with tools | `--enable-auto-tool-choice` and the right `--tool-call-parser` on the answer server |
-| document search finds nothing after switching | documents were embedded with the other model – upload them again |
+| search in uploaded files finds nothing after switching | documents were embedded with the other model – upload them again |
 
 ## Security
 

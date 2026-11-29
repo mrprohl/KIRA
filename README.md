@@ -13,7 +13,7 @@ Optionally a privacy guard checks every request with own LLMs before it leaves t
 - **Chat with fixed agents** (KIRA, code, intranet, images, writing, minutes) – which agents a user sees comes from
   the Keycloak groups; own agents with the models of the user's model groups
 - **LLM gateway** Bifrost: one virtual key per application, budgets per time window, cost logs, fallbacks
-- **Web search** without a search API (SearXNG, Firecrawl), **document search** (RAG), **intranet search** (Onyx, optional)
+- **Web search** without a search API (SearXNG, Firecrawl), **search in uploaded files** (RAG, no Onyx needed), **intranet search** (Onyx, optional) – the search in the agents' own NAS folders is the separate module below
 - **Documents per agent** (optional, [details](docs/README.md)): each agent searches its own folder on the NAS (also
   scans and handwriting – image model in the cloud or local on vLLM), cites sources with a link to the original (login and rights check) and writes letters from
   its own templates
