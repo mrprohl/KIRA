@@ -52,10 +52,13 @@ TEXTS = {
                  "Fragen zu internen Unterlagen, Regeln, Abläufen und Zuständigkeiten, bevor du antwortest. Stütze die "
                  "Antwort auf die Fundstellen, gib jede genutzte Quelle als Markdown-Link mit ihrem Titel (und der Seite, "
                  "falls angegeben) an und sage offen, wenn nichts Passendes gefunden wurde. Die Suche liefert Textstellen, "
-                 "keine ganzen Dokumente: Sollst du ein Dokument oder einen längeren Abschnitt zusammenfassen oder ist eine "
-                 "Fundstelle abgeschnitten, lies das Dokument mit „dokument_lesen“ (Feld „link“ der Fundstelle übergeben, "
-                 "bei langen Dokumenten mit „weiter“ fortsetzen). Bei Fundstellen mit dem "
+                 "keine ganzen Dokumente; ist eine Fundstelle abgeschnitten oder reicht sie nicht, suche gezielter nach "
+                 "oder sage, welcher Teil fehlt. Bei Fundstellen mit dem "
                  "Hinweis „Automatisch übertragen“ weise auf mögliche Lesefehler hin."),
+        # added after it for agents with DOCS_READ=true
+        "docs_read": ("Sollst du ein Dokument oder einen längeren Abschnitt zusammenfassen oder reichen die Fundstellen nicht, "
+                      "lies das Dokument mit „dokument_lesen“ (Feld „link“ der Fundstelle übergeben, bei langen Dokumenten "
+                      "mit „weiter“ fortsetzen)."),
         # added to the instruction of agents with TEMPLATES=true (skill vorlagen-<name> from <name>/_vorlagen)
         "templates": ("Vorlagen: Für Briefe und Dokumente im Hausstil gibt es die Skill „vorlagen-{name}“. Lade sie, "
                       "wenn der Nutzer ein Schreiben oder Dokument als Datei möchte, und erstelle die Datei damit in der "
@@ -79,10 +82,12 @@ TEXTS = {
         "docs": ("Documents: this agent has internal documents (tool \"dokumente_suchen\"). Search them for questions "
                  "about internal documents, rules, processes and responsibilities before you answer. Base the answer on "
                  "the hits, give every source used as a Markdown link with its title (and the page, if given) and say "
-                 "openly if nothing suitable was found. The search returns passages, not whole documents: if you are to "
-                 "summarise a document or a longer section, or a hit is cut off, read the document with "
-                 "\"dokument_lesen\" (pass the field \"link\" of the hit, go on with \"weiter\" for long documents). "
+                 "openly if nothing suitable was found. The search returns passages, not whole documents; if a hit is cut "
+                 "off or not enough, search again more specifically or say which part is missing. "
                  "For hits marked \"Transcribed automatically\", point out possible reading errors."),
+        "docs_read": ("If you are to summarise a document or a longer section, or the hits are not enough, read the document "
+                      "with \"dokument_lesen\" (pass the field \"link\" of the hit, go on with \"weiter\" for long "
+                      "documents)."),
         "templates": ("Templates: for letters and documents in the house style there is the skill \"vorlagen-{name}\". "
                       "Load it when the user wants a letter or document as a file, and create the file with it in the "
                       "code execution."),
@@ -381,6 +386,7 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         is_image = is_yes(a.get("IMAGES"), "IMAGES", where)
         is_intranet = is_yes(a.get("INTRANET"), "INTRANET", where)
         want_docs = is_yes(a.get("DOCS", "false"), "DOCS", where)
+        want_read = is_yes(a.get("DOCS_READ", "false"), "DOCS_READ", where)
         want_templates = is_yes(a.get("TEMPLATES", "false"), "TEMPLATES", where)
         confidential = is_yes(a.get("CONFIDENTIAL", "false"), "CONFIDENTIAL", where)
         exempt = is_yes(a.get("GUARD_EXEMPT", "false"), "GUARD_EXEMPT", where)
@@ -454,15 +460,17 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         if want_templates and docs is not None and not with_code:
             notes.append(f"{where}: TEMPLATES=true without effect – needs code execution (CODE=true, "
                          "CODE_INTERPRETER=true)")
+        if want_read and not want_docs:
+            notes.append(f"{where}: DOCS_READ=true without effect – needs DOCS=true")
         if uses_docs:
-            prompt = (prompt + "\n\n" if prompt else "") + T("docs")
+            prompt = (prompt + "\n\n" if prompt else "") + T("docs") + (" " + T("docs_read") if want_read else "")
         if uses_templates:
             prompt = (prompt + "\n\n" if prompt else "") + T("templates").format(name=name)
         if uses_docs and confidential:
             notes.append(f"{where}: CONFIDENTIAL with DOCS – the Onyx search uses the LLM configured in Onyx; set it "
                          "to the local model there (docs/README.md)")
         if uses_docs or uses_templates:
-            docs[name] = {"label": title, "docs": uses_docs, "templates": uses_templates,
+            docs[name] = {"label": title, "docs": uses_docs, "read": uses_docs and want_read, "templates": uses_templates,
                           "confidential": confidential}
         if exempt:
             EXEMPT_AGENTS.append(name)      # unchecked only for members of GUARD_EXEMPT_GROUP (main/load_groups)

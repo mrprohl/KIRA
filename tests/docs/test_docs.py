@@ -24,8 +24,8 @@ os.environ.update({"KIRA_DOCS_AGENTS": AGENTS, "DOCS_SEARCH_KEY": "k" * 64, "LOG
                    "DOWNLOAD_LOG_FILE": os.path.join(TMP, "logs", "downloads.jsonl")})
 sys.path.insert(0, APP)
 
-CFG = {"agents": {"writing": {"label": "Textwerkstatt", "docs": True, "templates": True, "confidential": False},
-                  "intranet": {"label": "Intranet", "docs": True, "templates": False, "confidential": True},
+CFG = {"agents": {"writing": {"label": "Textwerkstatt", "docs": True, "read": True, "templates": True, "confidential": False},
+                  "intranet": {"label": "Intranet", "docs": True, "read": False, "templates": False, "confidential": True},
                   "code": {"label": "Code", "docs": False, "templates": True, "confidential": False}},
        "access": {"agent_groups": True, "admin_group": "kira-admins",
                   "groups": {"kira-users-it": ["kira", "code", "writing"], "kira-users-default": ["kira", "intranet"]},
@@ -332,8 +332,10 @@ class SearchTests(unittest.TestCase):
                          (200, "2025-03-26", "kira-docs"))
         st, _ = post(self.url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, self.auth)
         self.assertEqual(st, 202)
-        st, r = post(self.url, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, self.auth)
-        self.assertEqual([t["name"] for t in r["result"]["tools"]], ["dokumente_suchen", "dokument_lesen"])
+        # the list of tools per agent: dokument_lesen only where DOCS_READ=true
+        for agent, tools in (("writing", ["dokumente_suchen", "dokument_lesen"]), ("intranet", ["dokumente_suchen"]), ("", ["dokumente_suchen"])):
+            st, r = post(self.url, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, {**self.auth, "X-Kira-Agent": agent})
+            self.assertEqual([t["name"] for t in r["result"]["tools"]], tools, agent)
         st, r = post(self.url, {"jsonrpc": "2.0", "id": 3, "method": "x"}, self.auth)
         self.assertEqual(r["error"]["code"], -32601)
         st, _ = post(self.url, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, {"Authorization": "Bearer nope"})
@@ -403,6 +405,10 @@ class SearchTests(unittest.TestCase):
             self.assertNotIn("nur Intranet", text)
         self.assertTrue(read({"dokument": long_id}, dict(head, **{"X-Kira-Role": "kira-users-default"}))[0])
         self.assertTrue(read({"dokument": long_id}, dict(head, **{"X-Agent-Id": "agent_abc"}))[0])
+        # an agent without DOCS_READ: also its own documents stay closed, even if the model calls the tool
+        err, text = read({"dokument": other}, {"X-Kira-Agent": "intranet", "X-Kira-Role": "kira-users-default", "X-Agent-Id": ""})
+        self.assertTrue(err)
+        self.assertNotIn("nur Intranet", text)
 
 
 class DownloadTests(unittest.TestCase):

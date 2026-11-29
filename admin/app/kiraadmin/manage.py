@@ -23,15 +23,77 @@ FILE_RE = re.compile(r"^\d{2}-[a-z0-9][a-z0-9-]{0,40}$")
 GROUP_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 MODEL_RE = re.compile(r"^[a-z]+/[A-Za-z0-9][A-Za-z0-9._-]*$")
 TEXT_RE = re.compile(r'^[^"$`\\\r\n]{0,300}$')                 # what a quoted value of an env file may hold
-FLAGS = [("WEB_SEARCH", ("Websuche", "Web search")), ("FILE_SEARCH", ("Suche in hochgeladenen Dateien", "Search in uploaded files")),
-         ("INTRANET", ("Intranet-Suche (Onyx)", "Intranet search (Onyx)")), ("DOCS", ("Eigener Dokumentenordner (NAS)", "Own document folder (NAS)")),
-         ("TEMPLATES", ("Vorlagen für Dokumente", "Templates for documents")), ("CODE", ("Code-Ausführung und Dokumente", "Code execution and documents")),
-         ("CONFIDENTIAL", ("Vertraulich: nur das lokale Modell", "Confidential: local model only")),
-         ("GUARD_EXEMPT", ("Ohne Prüfung durch den Privacy Guard – nur für Mitglieder der Gruppe ohne Prüfung (Seite „Gruppen“); für alle anderen wird der Agent geprüft",
-                           "Not checked by the privacy guard – only for members of the group without the check (page \"Groups\"); for everyone else the agent is checked")),
-         ("DEFAULT", ("Vorausgewählt", "Preselected")), ("ENABLED", ("Sichtbar", "Visible"))]
+# (key, label, what it does – shown under the switch)
+FLAGS = [
+    ("WEB_SEARCH", ("Websuche", "Web search"),
+     ("Der Agent sucht bei Bedarf im Internet und nennt seine Quellen als Links. Dabei verlassen Suchbegriffe den Server – "
+      "auch bei einem vertraulichen Agenten.",
+      "The agent searches the internet when needed and names its sources as links. Search terms leave the server for that – "
+      "also with a confidential agent.")),
+    ("FILE_SEARCH", ("Suche in hochgeladenen Dateien", "Search in uploaded files"),
+     ("Nutzer können Dateien in den Chat hochladen. Der Agent liest sie nicht am Stück, sondern sucht darin die Stellen, die "
+      "zur Frage passen – das spart Kosten bei großen Dateien.",
+      "Users can upload files to the chat. The agent does not read them in one piece but looks for the passages that match "
+      "the question – that saves costs with large files.")),
+    ("INTRANET", ("Intranet-Suche (Onyx)", "Intranet search (Onyx)"),
+     ("Der Agent durchsucht die Quellen, die in Onyx angebunden sind (z. B. das Intranet). Braucht Onyx. Sind „Dokumente je "
+      "Agent“ eingeschaltet, sucht er stattdessen in seinem eigenen Ordner – dann zusätzlich „Eigener Dokumentenordner“ "
+      "anhaken.",
+      "The agent searches the sources connected in Onyx (e.g. the intranet). Needs Onyx. With \"documents per agent\" "
+      "switched on it searches its own folder instead – then tick \"Own document folder\" as well.")),
+    ("DOCS", ("Eigener Dokumentenordner (NAS)", "Own document folder (NAS)"),
+     ("Der Agent bekommt einen Ordner auf dem Dateiserver (Ordnername = technischer Name) und durchsucht dessen Dokumente. "
+      "Er erhält passende Textstellen, höchstens 8 je Suche, und nennt die Datei als Link. Braucht „Dokumente je Agent“ "
+      "(Einstellungen).",
+      "The agent gets a folder on the file server (folder name = technical name) and searches its documents. It receives "
+      "matching passages, at most 8 per search, and names the file as a link. Needs \"documents per agent\" (Settings).")),
+    ("DOCS_READ", ("Ganze Dokumente lesen", "Read whole documents"),
+     ("Zusätzlich zur Suche darf der Agent ein gefundenes Dokument am Stück lesen – für Zusammenfassungen und lange "
+      "Abschnitte, bei denen Textstellen nicht reichen. Dabei geht deutlich mehr Text an das Modell: höhere Kosten, und bei "
+      "einem Cloud-Modell mehr Inhalt an den Anbieter. Braucht „Eigener Dokumentenordner“.",
+      "Besides searching, the agent may read a document it found in one piece – for summaries and long sections where "
+      "passages are not enough. Much more text goes to the model for that: higher costs, and with a cloud model more "
+      "content at the provider. Needs \"Own document folder\".")),
+    ("TEMPLATES", ("Vorlagen für Dokumente", "Templates for documents"),
+     ("Der Agent schreibt Briefe und Dokumente als Datei nach den Vorlagen im Unterordner _vorlagen seines Ordners (Word, "
+      "Excel, PowerPoint). Braucht „Code-Ausführung und Dokumente“ und „Dokumente je Agent“.",
+      "The agent writes letters and documents as files from the templates in the subfolder _vorlagen of its folder (Word, "
+      "Excel, PowerPoint). Needs \"Code execution and documents\" and \"documents per agent\".")),
+    ("CODE", ("Code-Ausführung und Dokumente", "Code execution and documents"),
+     ("Der Agent kann Python ausführen: rechnen, Daten auswerten, Diagramme zeichnen und Dateien erzeugen (Word, Excel, "
+      "PDF). Jeder Lauf ist abgeschottet und hat kein Netzwerk. Braucht den Code-Interpreter (Einstellungen); ohne diesen "
+      "Haken kann der Agent keine Dateien erstellen.",
+      "The agent can run Python: calculate, analyse data, draw charts and create files (Word, Excel, PDF). Every run is "
+      "isolated and has no network. Needs the code interpreter (Settings); without this tick the agent cannot create "
+      "files.")),
+    ("CONFIDENTIAL", ("Vertraulich: nur das lokale Modell", "Confidential: local model only"),
+     ("Alle Antworten kommen vom lokalen Modell auf dem eigenen Server, nichts geht an einen Cloud-Anbieter – das oben "
+      "gewählte Modell gilt dann nicht. Braucht den Privacy Guard mit lokalem Modell. Die Websuche sendet weiterhin "
+      "Suchbegriffe ins Internet.",
+      "All answers come from the local model on your own server, nothing goes to a cloud provider – the model chosen above "
+      "does not apply then. Needs the privacy guard with a local model. The web search still sends search terms to the "
+      "internet.")),
+    ("GUARD_EXEMPT", ("Ohne Prüfung durch den Privacy Guard – nur für Mitglieder der Gruppe ohne Prüfung",
+                      "Not checked by the privacy guard – only for members of the group without the check"),
+     ("Für Mitglieder der Gruppe ohne Prüfung (Seite „Gruppen“) gehen die Chats dieses Agenten ungeprüft an sein Modell – "
+      "gedacht für Daten, die der Guard sonst zurückhalten würde, etwa Logs mit IP-Adressen. Für alle anderen wird der "
+      "Agent geprüft wie jeder andere. Nicht zusammen mit „Vertraulich“.",
+      "For members of the group without the check (page \"Groups\") the chats of this agent go to its model unchecked – "
+      "meant for data the guard would otherwise hold back, such as logs with IP addresses. For everyone else the agent "
+      "is checked like any other. Not together with \"Confidential\".")),
+    ("DEFAULT", ("Vorausgewählt", "Preselected"),
+     ("Dieser Agent ist in einem neuen Chat schon ausgewählt. Nur ein Agent kann das sein; sieht ein Nutzer ihn nicht, "
+      "bekommt er den ersten seiner Liste.",
+      "This agent is already selected in a new chat. Only one agent can be; a user who does not see it gets the first of "
+      "their list.")),
+    ("ENABLED", ("Sichtbar", "Visible"),
+     ("Aus = der Agent bleibt gespeichert, erscheint aber bei niemandem. Wer ihn sieht, wenn er sichtbar ist, legen die "
+      "Gruppen fest (Seite „Gruppen“).",
+      "Off = the agent stays stored but appears for nobody. Who sees it when it is visible is set by the groups (page "
+      "\"Groups\").")),
+]
 AGENT_ORDER = ["NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
-               "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "IMAGES", "DOCS", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT",
+               "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "IMAGES", "DOCS", "DOCS_READ", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT",
                "CODE", "AGENT_ID", "ENABLED"]
 MODEL_LISTS = [("ANTHROPIC_MODELS", ("Modelle von Anthropic", "Models of Anthropic")), ("OPENAI_MODELS", ("Modelle von OpenAI", "Models of OpenAI"))]
 MODEL_PAIRS = [("DEFAULT_FALLBACKS", ("Standard-Fallbacks (Modell=Ersatz bei Ausfall)", "Default fallbacks (model=replacement on failure)")),
@@ -314,7 +376,7 @@ def page_agents(ctx):
     for a in cfg.get("agents", []):
         env = a["env"]
         name = env.get("NAME", "")
-        on = [tr(*label) for key, label in FLAGS if env.get(key) == "true" and key not in ("ENABLED", "DEFAULT")]
+        on = [tr(*label) for key, label, _ in FLAGS if env.get(key) == "true" and key not in ("ENABLED", "DEFAULT")]
         seen = [g for g, agents in groups["groups"].items() if name in agents]
         hidden = env.get("ENABLED") == "false"
         title = e(env.get("TITLE") or name)
@@ -366,8 +428,9 @@ def agent_form(ctx, cfg, agent, values=None):
                    f"When the change is applied, the model {icon_model or '?'} draws an icon in the style of the supplied ones: coloured tile, white "
                    "pictogram. You see the result here and in the list afterwards; if you do not like it, create it again or revert the change. "
                    "Costs one short request. To change the model: Settings → Functions.")
-    flags = "".join(f'<label class="radio"><input type="checkbox" name="{key}" value="true"{" checked" if env.get(key) == "true" else ""}> {e(tr(*label))}</label>'
-                    for key, label in FLAGS)
+    flags = "".join(f'<div class="flag"><label class="radio"><input type="checkbox" name="{key}" value="true" aria-describedby="h_{key}"'
+                    f'{" checked" if env.get(key) == "true" else ""}> {e(tr(*label))}</label>'
+                    f'<p class="hint" id="h_{key}">{e(tr(*hint))}</p></div>' for key, label, hint in FLAGS)
     ident = (_field(tr("Reihenfolge (00–99)", "Order (00–99)"), "_number", number, attrs='inputmode="numeric" pattern="[0-9]{2}" required size="3"')
              + _field(tr("Technischer Name", "Technical name"), "NAME", env.get("NAME", ""),
                       tr("Nur a–z, 0–9 und Bindestrich. Lässt sich später nicht ändern – Gruppen und Dokumentenordner hängen daran.",
@@ -430,7 +493,7 @@ def save_agent(ctx, form):
     env = dict(agent["env"]) if agent else {}
     for key in ("TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "IMAGES", "AGENT_ID"):
         env[key] = " ".join(form.get(key, "").split())
-    for key, _ in FLAGS:                    # an unticked switch the file never had is left out (a file without changes
+    for key, _, _ in FLAGS:                    # an unticked switch the file never had is left out (a file without changes
         if form.get(key) == "true":         # stays without differences)
             env[key] = "true"
         elif key in env or agent is None:
@@ -471,6 +534,9 @@ def save_agent(ctx, form):
             raise FormError(tr("Bitte entweder ein Bild hochladen oder das Symbol erzeugen lassen.", "Please either upload an image or have the icon created."))
         if len(md.strip()) < 20:
             raise FormError(tr("Die Anweisung fehlt (mindestens 20 Zeichen).", "The instruction is missing (at least 20 characters)."))
+        if env.get("DOCS_READ") == "true" and env.get("DOCS") != "true":
+            raise FormError(tr("„Ganze Dokumente lesen“ braucht „Eigener Dokumentenordner“.",
+                               "\"Read whole documents\" needs \"Own document folder\"."))
         if env.get("CONFIDENTIAL") == "true" and env.get("GUARD_EXEMPT") == "true":
             raise FormError(tr("„Vertraulich“ und „Ohne Prüfung durch den Privacy Guard“ schließen sich aus.",
                                "\"Confidential\" and \"Not checked by the privacy guard\" exclude each other."))

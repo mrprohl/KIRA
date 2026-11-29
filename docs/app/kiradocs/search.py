@@ -1,6 +1,6 @@
 """docs-search – MCP server (streamable HTTP, stateless, JSON answers) with two tools: dokumente_suchen (passages that
-match a question, from Onyx) and dokument_lesen (the text of one document found that way, page by page, from the texts
-docs-sync extracted – for summaries and long sections, where passages are not enough).
+match a question, from Onyx) and, for agents with DOCS_READ=true, dokument_lesen (the text of one document found that
+way, page by page, from the texts docs-sync extracted – for summaries and long sections, where passages are not enough).
 
 LibreChat has one MCP server entry per agent (docs-<agent>), all pointing here; the entry sets fixed headers:
   Authorization: Bearer <DOCS_SEARCH_KEY>     only LibreChat knows it
@@ -122,10 +122,19 @@ def stored_pages(agent, did):
         db.close()
 
 
+def may_read(agent):
+    """DOCS_READ=true in the agent file (docs-agents.json: read)."""
+    return bool((config()["agents"].get(agent) or {}).get("read"))
+
+
 def read(headers, args):
     agent, user, refusal = allowed(headers)
     if refusal:
         return refusal
+    if not may_read(agent):
+        log.warning("refused: %s may not read whole documents (user %s)", agent, user)
+        return tool_text(tr("Dieser Agent darf Dokumente nicht am Stück lesen – nutze die Fundstellen der Suche.",
+                            "This agent may not read documents in one piece – use the hits of the search."), True)
     found = DOC_RE.search(str(args.get("dokument") or ""))
     if not found:
         return tool_text(tr("Bitte das Feld 'link' einer Fundstelle aus dokumente_suchen angeben.",
@@ -191,7 +200,7 @@ def search(headers, args):
     keys = tr(("titel", "stand", "inhalt", "ergebnisse", "gekuerzt"), ("title", "updated", "content", "results", "truncated"))
     out = [{keys[0]: r.get("title"), "link": r.get("link"), keys[1]: r.get("updated_at"),
             keys[2]: (r.get("content") or "")[:MAX_CHARS],
-            # a passage, not the document: the rest is read with dokument_lesen
+            # a passage, not the document (the rest: dokument_lesen, where the agent has it)
             **({keys[4]: True} if len(r.get("content") or "") > MAX_CHARS else {})} for r in results[:MAX_RESULTS]]
     log.info("search %s by %s: %d results", agent, user, len(out))
     if not out:
@@ -213,7 +222,8 @@ def handle(msg, headers):
     if method == "ping":
         return rpc_result(rid, {})
     if method == "tools/list":
-        return rpc_result(rid, {"tools": [TOOL, READ_TOOL]})
+        # each agent has its own MCP entry, so the list can differ: dokument_lesen only with DOCS_READ=true
+        return rpc_result(rid, {"tools": [TOOL] + ([READ_TOOL] if may_read((headers.get("X-Kira-Agent") or "").strip()) else [])})
     if method == "tools/call":
         params = msg.get("params") or {}
         tool = {TOOL["name"]: search, READ_TOOL["name"]: read}.get(params.get("name"))
