@@ -1,0 +1,2 @@
+/* without JavaScript a switch cannot show its fields at once – keep them visible, greyed */
+.field-off { display: grid; opacity: 0.55; }

@@ -15,8 +15,8 @@
       "en": "Domain of KIRA"
      },
      "help": {
-      "de": "Nur der Hostname, ohne https://, z. B. kira.example.com.",
-      "en": "Host name only, without https://, e.g. kira.example.com."
+      "de": "Unter dieser Adresse öffnen die Nutzer KIRA. Nur der Hostname, ohne https://, z. B. kira.example.com. Der DNS-Eintrag muss auf diesen Server oder den vorgeschalteten Proxy zeigen.",
+      "en": "The address users open KIRA at. Host name only, without https://, e.g. kira.example.com. The DNS record must point to this server or to the upstream proxy."
      },
      "required": true
     },
@@ -28,8 +28,8 @@
       "en": "Language of KIRA"
      },
      "help": {
-      "de": "Texte für Nutzer, Anweisungen an die Modelle und Meldungen an Admins.",
-      "en": "Texts for users, instructions to the models and messages to admins."
+      "de": "Sprache der Texte für Nutzer, der Anweisungen an die Modelle, der Meldungen an Admins – und dieser Einrichtung.",
+      "en": "Language of the texts for users, the instructions to the models, the messages to admins – and of this setup."
      },
      "choices": [
       "de",
@@ -45,8 +45,8 @@
       "en": "Time zone"
      },
      "help": {
-      "de": "Leer = die Zeitzone des Servers, z. B. Europe/Berlin.",
-      "en": "Empty = the server's time zone, e.g. Europe/Berlin."
+      "de": "Für Uhrzeiten in Logs, den Tageswechsel der Budgets und die Löschzeiten, z. B. Europe/Berlin. Leer = die Zeitzone des Servers.",
+      "en": "For times in logs, the change of day of the budgets and the deletion times, e.g. Europe/Berlin. Empty = the time zone of the server."
      },
      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$"
     },
@@ -58,8 +58,8 @@
       "en": "IP of an upstream reverse proxy"
      },
      "help": {
-      "de": "Leer = keiner; KIRA ist dann direkt aus dem Internet erreichbar.",
-      "en": "Empty = none; KIRA is then reachable directly from the internet."
+      "de": "Nur wenn ein eigener Proxy (z. B. nginx) vor diesem Server steht: dessen Adresse, wie dieser Server sie sieht. KIRA übernimmt dann von ihm die echte Adresse der Besucher. Leer = kein Proxy, der Server ist direkt aus dem Internet erreichbar.",
+      "en": "Only if a proxy of your own (e.g. nginx) is in front of this server: its address as this server sees it. KIRA then takes the real address of the visitors from it. Empty = no proxy, the server is reached directly from the internet."
      }
     },
     {
@@ -69,7 +69,11 @@
       "de": "Der vorgeschaltete Proxy holt die Zertifikate",
       "en": "The upstream proxy gets the certificates"
      },
-     "when": "UPSTREAM_PROXY_IP!"
+     "when": "UPSTREAM_PROXY_IP!",
+     "help": {
+      "de": "An = der Proxy hat die Let's-Encrypt-Zertifikate; dieser Server nutzt intern ein eigenes und braucht Port 80 nicht. Aus = dieser Server holt die Zertifikate selbst, der Proxy muss Port 80 dafür durchreichen.",
+      "en": "On = the proxy has the Let's Encrypt certificates; this server uses an internal one and does not need port 80. Off = this server gets the certificates itself, the proxy has to pass port 80 through for that."
+     }
     },
     {
      "key": "ACME_EMAIL",
@@ -79,7 +83,11 @@
       "en": "E-mail address for Let's Encrypt"
      },
      "required": true,
-     "unless": "UPSTREAM_PROXY_CERTS"
+     "unless": "UPSTREAM_PROXY_CERTS",
+     "help": {
+      "de": "Let's Encrypt schickt dorthin Hinweise, falls ein Zertifikat abläuft und nicht verlängert werden konnte, z. B. it@example.com.",
+      "en": "Let's Encrypt sends notices there if a certificate is about to expire and could not be renewed, e.g. it@example.com."
+     }
     },
     {
      "key": "KEYCLOAK_INTERNAL_IP",
@@ -89,8 +97,8 @@
       "en": "Internal IP of the Keycloak server"
      },
      "help": {
-      "de": "Leer = normaler DNS. Mit IP erreicht KIRA Keycloak direkt im LAN und bekommt sonst kein Internet.",
-      "en": "Empty = normal DNS. With an IP KIRA reaches Keycloak directly in the LAN and gets no internet otherwise."
+      "de": "Steht Keycloak im selben Netz: seine interne Adresse. KIRA spricht Keycloak dann direkt an und bekommt sonst gar kein Internet. Leer = Keycloak wird über seinen öffentlichen Namen erreicht.",
+      "en": "If Keycloak is in the same network: its internal address. KIRA then talks to Keycloak directly and gets no internet otherwise. Empty = Keycloak is reached via its public name."
      }
     }
    ]
@@ -110,8 +118,8 @@
       "en": "Duration of a login"
      },
      "help": {
-      "de": "8h bis 365d, z. B. 12h oder 90d.",
-      "en": "8h to 365d, e.g. 12h or 90d."
+      "de": "So lange bleibt man angemeldet, bevor Keycloak neu fragt. 8h bis 365d, z. B. 12h oder 90d.",
+      "en": "How long a login lasts before Keycloak asks again. 8h to 365d, e.g. 12h or 90d."
      },
      "min": 8,
      "max": 8760,
@@ -125,8 +133,8 @@
       "en": "Agents per Keycloak group"
      },
      "help": {
-      "de": "Wer welchen Agenten sieht, steht unter Gruppen. Braucht den Claim „groups“ in Keycloak.",
-      "en": "Who sees which agent is under Groups. Needs the claim \"groups\" in Keycloak."
+      "de": "An = jede Keycloak-Gruppe sieht nur ihre Agenten (Zuordnung später unter „Gruppen“ oder in agents/groups.env). Braucht in Keycloak den Mapper „groups“. Aus = alle sehen alle Agenten.",
+      "en": "On = each Keycloak group only sees its agents (assigned later under \"Groups\" or in agents/groups.env). Needs the mapper \"groups\" in Keycloak. Off = everyone sees every agent."
      }
     },
     {
@@ -137,8 +145,8 @@
       "en": "Messages per user and minute"
      },
      "help": {
-      "de": "0 = keine Grenze.",
-      "en": "0 = no limit."
+      "de": "Schutz vor Dauerfeuer: so viele Nachrichten darf eine Person pro Minute senden. 0 = keine Grenze.",
+      "en": "Protection against flooding: how many messages one person may send per minute. 0 = no limit."
      },
      "min": 0,
      "max": 1000,
@@ -150,6 +158,10 @@
      "label": {
       "de": "Nutzungsbedingungen bei der ersten Anmeldung",
       "en": "Terms of use at first login"
+     },
+     "help": {
+      "de": "An = wer sich zum ersten Mal anmeldet, muss die Nutzungsbedingungen annehmen. Der Text liegt in config/terms-of-use.md und entsteht beim ersten Lauf aus der Vorlage.",
+      "en": "On = whoever logs in for the first time has to accept the terms of use. The text is in config/terms-of-use.md and is created from the template on the first run."
      }
     },
     {
@@ -158,6 +170,10 @@
      "label": {
       "de": "Link zur Datenschutzerklärung",
       "en": "Link to the privacy policy"
+     },
+     "help": {
+      "de": "Erscheint als Link zur Datenschutzerklärung unten auf der Startseite, z. B. https://example.com/datenschutz. Leer = kein Link.",
+      "en": "Shown as the link to the privacy policy at the bottom of the start page, e.g. https://example.com/privacy. Empty = no link."
      }
     },
     {
@@ -166,6 +182,10 @@
      "label": {
       "de": "Link zur Hilfeseite im Nutzermenü",
       "en": "Link to the help page in the user menu"
+     },
+     "help": {
+      "de": "Eintrag „Hilfe“ im Menü der Nutzer, z. B. eine eigene Anleitung. Leer = kein Eintrag.",
+      "en": "Entry \"Help\" in the users' menu, e.g. your own guide. Empty = no entry."
      }
     },
     {
@@ -174,6 +194,10 @@
      "label": {
       "de": "Expertenelemente der Oberfläche ausblenden",
       "en": "Hide expert elements of the interface"
+     },
+     "help": {
+      "de": "An = blendet für alle die Seitenleiste „MCP-Server“ und den Knopf „Fork“ unter Antworten aus – beides brauchen normale Nutzer nicht.",
+      "en": "On = hides the side panel \"MCP servers\" and the \"Fork\" button under answers for everyone – normal users need neither."
      }
     },
     {
@@ -184,8 +208,8 @@
       "en": "Delete chats automatically after"
      },
      "help": {
-      "de": "1d bis 365d ab Beginn des Chats; leer = nie.",
-      "en": "1d to 365d from the start of the chat; empty = never."
+      "de": "Chats werden so lange nach ihrem Beginn automatisch gelöscht. 1d bis 365d, z. B. 90d. Leer = nie.",
+      "en": "Chats are deleted automatically this long after they started. 1d to 365d, e.g. 90d. Empty = never."
      },
      "min": 24,
      "max": 8760
@@ -199,7 +223,11 @@
      },
      "min": 1,
      "max": 8760,
-     "default": "24h"
+     "default": "24h",
+     "help": {
+      "de": "Temporäre Chats (vom Nutzer als „nicht speichern“ gestartet) werden nach dieser Zeit gelöscht. 1h bis 365d; leer = 24h.",
+      "en": "Temporary chats (started by the user as \"do not save\") are deleted after this time. 1h to 365d; empty = 24h."
+     }
     },
     {
      "key": "CONTEXT_USAGE",
@@ -207,6 +235,10 @@
      "label": {
       "de": "Anzeige „Kontextfenster“ für alle",
       "en": "Panel \"context window\" for everyone"
+     },
+     "help": {
+      "de": "An = alle sehen die Anzeige „Kontextfenster“: wie voll der Chat ist, mit einem Knopf zum Zusammenfassen. Aus = die Anzeige ist ausgeblendet.",
+      "en": "On = everyone sees the \"context window\" panel: how full the chat is, with a button to summarise it. Off = the panel is hidden."
      }
     },
     {
@@ -217,8 +249,8 @@
       "en": "Summarise long chats from … tokens"
      },
      "help": {
-      "de": "0 = erst an der Grenze des Modells; sonst mindestens 20000.",
-      "en": "0 = only at the model's limit; otherwise at least 20000."
+      "de": "Ab dieser Länge fasst KIRA den älteren Teil eines Chats zusammen – das spart Kosten bei langen Chats. 0 = erst an der Grenze des Modells; sonst mindestens 20000.",
+      "en": "From this length on KIRA summarises the older part of a chat – that saves costs in long chats. 0 = only at the limit of the model; otherwise at least 20000."
      },
      "min": 0,
      "max": 1000000,
@@ -233,7 +265,11 @@
      },
      "min": 1,
      "max": 50,
-     "default": "20"
+     "default": "20",
+     "help": {
+      "de": "Größere Dateien lehnt KIRA beim Hochladen ab. 1 bis 50; leer = 20.",
+      "en": "KIRA refuses larger files on upload. 1 to 50; empty = 20."
+     }
     },
     {
      "key": "UPLOAD_MAX_FILES",
@@ -244,7 +280,11 @@
      },
      "min": 1,
      "max": 50,
-     "default": "10"
+     "default": "10",
+     "help": {
+      "de": "So viele Dateien darf man an eine Nachricht hängen.",
+      "en": "How many files may be attached to one message."
+     }
     },
     {
      "key": "UPLOAD_OFFICE_ONLY",
@@ -252,6 +292,10 @@
      "label": {
       "de": "Nur Büro-Dateitypen zulassen",
       "en": "Allow office file types only"
+     },
+     "help": {
+      "de": "An = nur PDF, Word, Excel, PowerPoint, OpenDocument, Text (auch CSV, Markdown, Code) und Bilder. Kein ZIP, Audio, Video oder Programme.",
+      "en": "On = only PDF, Word, Excel, PowerPoint, OpenDocument, text (also CSV, Markdown, code) and images. No ZIP, audio, video or programs."
      }
     }
    ]
@@ -269,6 +313,10 @@
      "label": {
       "de": "Bilder erzeugen",
       "en": "Image generation"
+     },
+     "help": {
+      "de": "An = es gibt einen Bild-Agenten, der Bilder erzeugt. Braucht einen OpenAI- oder Azure-Schlüssel; Bilder kosten je Stück.",
+      "en": "On = there is an image agent that creates images. Needs an OpenAI or Azure key; images cost per piece."
      }
     },
     {
@@ -279,8 +327,8 @@
       "en": "Image model in Bifrost"
      },
      "help": {
-      "de": "openai/<Modell> oder azure/<Deployment>.",
-      "en": "openai/<model> or azure/<deployment>."
+      "de": "Welches Modell die Bilder erzeugt, in der Form openai/<Modell> oder azure/<Deployment>.",
+      "en": "Which model creates the images, in the form openai/<model> or azure/<deployment>."
      },
      "pattern": "^((openai|azure)/)?[A-Za-z0-9][A-Za-z0-9._-]*$",
      "when": "IMAGE_GENERATION",
@@ -292,6 +340,10 @@
      "label": {
       "de": "Spracheingabe und Sprachausgabe",
       "en": "Speech input and output"
+     },
+     "help": {
+      "de": "An = Mikrofon-Knopf im Chat (Sprache zu Text) und Vorlesen von Antworten. Braucht einen OpenAI-Schlüssel; die Aufnahmen gehen zu OpenAI.",
+      "en": "On = microphone button in the chat (speech to text) and reading answers aloud. Needs an OpenAI key; the recordings go to OpenAI."
      }
     },
     {
@@ -302,7 +354,11 @@
       "en": "OpenAI model for speech input"
      },
      "when": "SPEECH",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "OpenAI-Modell, das Gesprochenes in Text wandelt – nur der Modellname, ohne „openai/“ davor.",
+      "en": "OpenAI model that turns speech into text – the model name only, without \"openai/\" in front."
+     }
     },
     {
      "key": "TTS_MODEL",
@@ -312,8 +368,8 @@
       "en": "OpenAI model for speech output"
      },
      "help": {
-      "de": "Leer = keine Sprachausgabe.",
-      "en": "Empty = no speech output."
+      "de": "OpenAI-Modell, das Antworten vorliest – nur der Modellname, ohne „openai/“ davor. Leer = keine Sprachausgabe, nur Spracheingabe.",
+      "en": "OpenAI model that reads answers aloud – the model name only, without \"openai/\" in front. Empty = no speech output, speech input only."
      },
      "when": "SPEECH"
     },
@@ -336,7 +392,11 @@
       "onyx",
       "sage",
       "shimmer"
-     ]
+     ],
+     "help": {
+      "de": "Stimme, mit der vorgelesen wird, solange der Nutzer keine andere wählt. Leer = fable.",
+      "en": "Voice used for reading aloud as long as the user does not pick another. Empty = fable."
+     }
     },
     {
      "key": "CODE_INTERPRETER",
@@ -346,8 +406,8 @@
       "en": "Code interpreter"
      },
      "help": {
-      "de": "KIRA führt Python in einer Sandbox aus. Braucht /dev/kvm; der erste Aufbau dauert 30 Minuten oder länger.",
-      "en": "KIRA runs Python in a sandbox. Needs /dev/kvm; the first build takes 30 minutes or more."
+      "de": "An = KIRA führt Python in einer abgeschotteten Sandbox aus und erzeugt damit z. B. Excel-, Word- und PDF-Dateien. Braucht /dev/kvm; der erste Aufbau dauert 30 Minuten oder länger.",
+      "en": "On = KIRA runs Python in a sealed-off sandbox and creates e.g. Excel, Word and PDF files with it. Needs /dev/kvm; the first build takes 30 minutes or longer."
      }
     },
     {
@@ -360,7 +420,11 @@
      "min": 1,
      "max": 16,
      "default": "4",
-     "when": "CODE_INTERPRETER"
+     "when": "CODE_INTERPRETER",
+     "help": {
+      "de": "So viele Code-Läufe dürfen gleichzeitig laufen, 1 bis 16; leer = 4. Jeder braucht bis zu 2 GB Arbeitsspeicher.",
+      "en": "How many code runs may run at the same time, 1 to 16; empty = 4. Each needs up to 2 GB of RAM."
+     }
     }
    ]
   },
@@ -378,7 +442,11 @@
       "de": "Domain der Bifrost-Oberfläche",
       "en": "Domain of the Bifrost web interface"
      },
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Adresse der Verwaltungsoberfläche von Bifrost (Schlüssel, Budgets, Logs, Kosten), z. B. bifrost.example.com.",
+      "en": "Address of the management interface of Bifrost (keys, budgets, logs, costs), e.g. bifrost.example.com."
+     }
     },
     {
      "key": "BIFROST_UI_ALLOWED_IPS",
@@ -388,7 +456,11 @@
       "en": "Allowed IPs of the Bifrost web interface"
      },
      "required": true,
-     "protected": true
+     "protected": true,
+     "help": {
+      "de": "Nur von hier ist die Bifrost-Oberfläche erreichbar – die Rechner der Admins. Einzelne Adressen oder Netze, durch Leerzeichen getrennt, z. B. 192.168.1.0/24 203.0.113.10. Maßgeblich ist die Adresse, mit der die Anfrage am Server ankommt; alle anderen bekommen „403 Forbidden“.",
+      "en": "The Bifrost interface is only reachable from here – the admins' computers. Single addresses or networks, separated by spaces, e.g. 192.168.1.0/24 203.0.113.10. What counts is the address a request arrives with at the server; everyone else gets \"403 Forbidden\"."
+     }
     },
     {
      "key": "BIFROST_LOG_RETENTION",
@@ -399,7 +471,11 @@
      },
      "min": 1,
      "max": 3650,
-     "default": "90d"
+     "default": "90d",
+     "help": {
+      "de": "So lange bewahrt Bifrost seine Protokolle auf (wer wann welches Modell genutzt hat und was es gekostet hat). 1d bis 3650d; leer = 90d.",
+      "en": "How long Bifrost keeps its logs (who used which model when and what it cost). 1d to 3650d; empty = 90d."
+     }
     },
     {
      "key": "LLM_API_DOMAIN",
@@ -409,8 +485,8 @@
       "en": "Domain of the LLM API for external services"
      },
      "help": {
-      "de": "Leer = keine.",
-      "en": "Empty = none."
+      "de": "Nur wenn andere Programme (z. B. Automatisierung, eigene Skripte) die Modelle über diesen Server nutzen sollen: die Adresse dafür, z. B. llm.example.com. Leer = keine solche Schnittstelle.",
+      "en": "Only if other programs (e.g. automation, own scripts) are to use the models through this server: the address for that, e.g. llm.example.com. Empty = no such interface."
      }
     },
     {
@@ -422,7 +498,11 @@
      },
      "when": "LLM_API_DOMAIN!",
      "required": true,
-     "protected": true
+     "protected": true,
+     "help": {
+      "de": "Nur von diesen Adressen aus dürfen andere Programme die LLM-API aufrufen – zusätzlich brauchen sie einen Schlüssel. Einzelne Adressen oder Netze, durch Leerzeichen getrennt, z. B. 192.168.1.0/24 203.0.113.10. Maßgeblich ist die Adresse, mit der die Anfrage am Server ankommt; alle anderen bekommen „403 Forbidden“.",
+      "en": "Other programs may call the LLM API from these addresses only – they need a key in addition. Single addresses or networks, separated by spaces, e.g. 192.168.1.0/24 203.0.113.10. What counts is the address a request arrives with at the server; everyone else gets \"403 Forbidden\"."
+     }
     },
     {
      "key": "AZURE_ENDPOINT",
@@ -445,7 +525,11 @@
      },
      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$",
      "when": "AZURE_ENDPOINT!",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Die Namen der Deployments in der Azure-Ressource, so wie sie dort heißen, durch Komma getrennt, z. B. gpt-5,gpt-5-mini.",
+      "en": "The names of the deployments in the Azure resource, as they are called there, separated by commas, e.g. gpt-5,gpt-5-mini."
+     }
     },
     {
      "key": "AZURE_FALLBACK_OUT",
@@ -455,8 +539,8 @@
       "en": "Azure models may fall back to OpenAI or Claude"
      },
      "help": {
-      "de": "Aus = die Daten bleiben in der Azure-Region.",
-      "en": "Off = the data stays in the Azure region."
+      "de": "An = fällt Azure aus, antwortet ersatzweise OpenAI oder Claude. Aus = die Daten bleiben in der Azure-Region; bei einem Ausfall gibt es einen Fehler.",
+      "en": "On = if Azure fails, OpenAI or Claude answer instead. Off = the data stays in the Azure region; an outage ends in an error."
      },
      "when": "AZURE_ENDPOINT!"
     }
@@ -477,8 +561,8 @@
       "en": "Users (e-mail, name) visible in Bifrost"
      },
      "help": {
-      "de": "Voraussetzung für Kosten je Person. Nur mit Wissen der Nutzer.",
-      "en": "Needed for costs per person. Only with the users' knowledge."
+      "de": "An = Bifrost sieht zu jeder Anfrage E-Mail und Name. Voraussetzung für Kosten und Nutzung je Person. Nur mit Wissen der Nutzer einschalten.",
+      "en": "On = Bifrost sees e-mail and name with every request. Needed for costs and usage per person. Only switch on with the users' knowledge."
      },
      "protected": true
     },
@@ -490,8 +574,8 @@
       "en": "Log chat content in Bifrost"
      },
      "help": {
-      "de": "Nur mit Wissen der Nutzer.",
-      "en": "Only with the users' knowledge."
+      "de": "An = Bifrost speichert Fragen und Antworten im Wortlaut, so lange wie seine Logs. Nur mit Wissen der Nutzer einschalten. Aus = nur Zahlen (Modell, Token, Kosten).",
+      "en": "On = Bifrost stores questions and answers verbatim, as long as its logs. Only switch on with the users' knowledge. Off = numbers only (model, tokens, costs)."
      },
      "protected": true
     },
@@ -503,8 +587,8 @@
       "en": "LAN block"
      },
      "help": {
-      "de": "Container mit Internet erreichen weder LAN noch Host – empfohlen.",
-      "en": "Containers with internet reach neither LAN nor host – recommended."
+      "de": "An (empfohlen) = Container mit Internetzugang erreichen weder das eigene Netz noch den Server selbst. Schützt das LAN, falls ein Dienst missbraucht wird.",
+      "en": "On (recommended) = containers with internet access reach neither your network nor the server itself. Protects the LAN in case a service is abused."
      },
      "protected": true
     }
@@ -525,8 +609,8 @@
       "en": "Privacy guard"
      },
      "help": {
-      "de": "Prüft jede Anfrage mit eigenen Modellen (vLLM).",
-      "en": "Checks every request with own models (vLLM)."
+      "de": "An = jede Anfrage wird vor dem Absenden von eigenen Modellen geprüft: Personenbezogenes oder Geheimes beantwortet ein lokales Modell, Gefährliches wird abgelehnt. Braucht eigene GPU-Server mit vLLM – oder den Testbetrieb.",
+      "en": "On = every request is checked by models of your own before it is sent: personal or secret content is answered by a local model, dangerous content is refused. Needs GPU servers of your own with vLLM – or the test mode."
      },
      "protected": true
     },
@@ -538,8 +622,8 @@
       "en": "Test mode without own GPU servers"
      },
      "help": {
-      "de": "Die Prüfungen laufen über Cloud-Modelle – die Anfragen verlassen dabei das Haus.",
-      "en": "The checks run on cloud models – the requests leave the house."
+      "de": "An = die Prüfungen laufen über Cloud-Modelle statt eigener GPU-Server. Zum Ausprobieren und Einstellen der Strenge – die Anfragen verlassen dabei das Haus.",
+      "en": "On = the checks run on cloud models instead of GPU servers of your own. For trying out and tuning the strictness – the requests leave the house while doing so."
      },
      "when": "PRIVACY_GUARD",
      "protected": true
@@ -551,7 +635,11 @@
       "de": "Testbetrieb: Modell der Datenschutzprüfung",
       "en": "Test mode: model of the privacy check"
      },
-     "when": "GUARD_TEST"
+     "when": "GUARD_TEST",
+     "help": {
+      "de": "Cloud-Modell für die Datenschutzprüfung im Testbetrieb, in der Form anbieter/modell (anthropic, openai oder azure).",
+      "en": "Cloud model for the privacy check in test mode, in the form provider/model (anthropic, openai or azure)."
+     }
     },
     {
      "key": "GUARD_TEST_SAFETY_MODEL",
@@ -560,7 +648,11 @@
       "de": "Testbetrieb: Modell der Sicherheitsprüfung",
       "en": "Test mode: model of the safety check"
      },
-     "when": "GUARD_TEST"
+     "when": "GUARD_TEST",
+     "help": {
+      "de": "Cloud-Modell für die Sicherheitsprüfung im Testbetrieb, in der Form anbieter/modell (anthropic, openai oder azure).",
+      "en": "Cloud model for the safety check in test mode, in the form provider/model (anthropic, openai or azure)."
+     }
     },
     {
      "key": "GUARD_TEST_BUDGET_1D",
@@ -570,7 +662,11 @@
       "en": "Test mode: budget of the checks per day (USD)"
      },
      "when": "GUARD_TEST",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Die Prüfungen kosten im Testbetrieb Geld: Obergrenze dafür je Tag, in USD, z. B. 5.",
+      "en": "In test mode the checks cost money: the upper limit for that per day, in USD, e.g. 5."
+     }
     },
     {
      "key": "GUARD_TEST_BUDGET_1M",
@@ -580,7 +676,11 @@
       "en": "Test mode: budget of the checks per month (USD)"
      },
      "when": "GUARD_TEST",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Obergrenze für die Kosten der Prüfungen je Kalendermonat, in USD, z. B. 50.",
+      "en": "Upper limit for the costs of the checks per calendar month, in USD, e.g. 50."
+     }
     },
     {
      "key": "GUARD_PRIVACY_URL",
@@ -591,7 +691,11 @@
      },
      "when": "PRIVACY_GUARD",
      "unless": "GUARD_TEST",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Adresse des vLLM-Servers mit dem Modell der Datenschutzprüfung, z. B. http://10.0.0.21:8101.",
+      "en": "Address of the vLLM server with the model of the privacy check, e.g. http://10.0.0.21:8101."
+     }
     },
     {
      "key": "GUARD_SAFETY_URL",
@@ -602,7 +706,11 @@
      },
      "when": "PRIVACY_GUARD",
      "unless": "GUARD_TEST",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Adresse des vLLM-Servers mit dem Modell der Sicherheitsprüfung, z. B. http://10.0.0.21:8102.",
+      "en": "Address of the vLLM server with the model of the safety check, e.g. http://10.0.0.21:8102."
+     }
     },
     {
      "key": "GUARD_EMBEDDING_URL",
@@ -613,7 +721,11 @@
      },
      "when": "PRIVACY_GUARD",
      "unless": "GUARD_TEST",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Adresse des vLLM-Servers mit dem Embedding-Modell (für die Suche in hochgeladenen Dokumenten), z. B. http://10.0.0.21:8103.",
+      "en": "Address of the vLLM server with the embedding model (for the search in uploaded documents), e.g. http://10.0.0.21:8103."
+     }
     },
     {
      "key": "GUARD_ANSWER_URL",
@@ -624,7 +736,11 @@
      },
      "when": "PRIVACY_GUARD",
      "unless": "GUARD_TEST",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Adresse des vLLM-Servers mit dem lokalen Modell, das heikle Anfragen beantwortet, z. B. http://10.0.0.21:8104.",
+      "en": "Address of the vLLM server with the local model that answers sensitive requests, e.g. http://10.0.0.21:8104."
+     }
     },
     {
      "key": "GUARD_MODE",
@@ -634,8 +750,8 @@
       "en": "Mode"
      },
      "help": {
-      "de": "observe = nur zählen · inform = ablehnen, was die Strenge ablehnt, sonst Hinweis · enforce = ablehnen oder lokal beantworten.",
-      "en": "observe = only count · inform = refuse what the strictness refuses, otherwise a notice · enforce = refuse or answer locally."
+      "de": "observe = nur zählen, nichts ändert sich für die Nutzer (zum Einstieg). inform = ablehnen, was die Strenge ablehnt; sonst antwortet das Cloud-Modell mit einem Hinweis. enforce = ablehnen oder vom lokalen Modell beantworten lassen.",
+      "en": "observe = only count, nothing changes for the users (to start with). inform = refuse what the strictness refuses; otherwise the cloud model answers with a notice. enforce = refuse or let the local model answer."
      },
      "choices": [
       "observe",
@@ -650,21 +766,81 @@
      "key": "GUARD_PRIVACY_LEVEL",
      "type": "level",
      "label": {
-      "de": "Strenge der Datenschutzprüfung (1–10)",
-      "en": "Strictness of the privacy check (1–10)"
+      "de": "Strenge der Datenschutzprüfung",
+      "en": "Strictness of the privacy check"
      },
      "default": "5",
-     "when": "PRIVACY_GUARD"
+     "when": "PRIVACY_GUARD",
+     "help": {
+      "de": "Ab wann eine Anfrage als personenbezogen oder geheim gilt und im Haus bleibt. Strenger = mehr Anfragen gehen an das lokale Modell statt an das Cloud-Modell.",
+      "en": "From when a request counts as personal or secret and stays in-house. Stricter = more requests go to the local model instead of the cloud model."
+     },
+     "levels": {
+      "de": [
+       "nur Geheimnisse: Passwörter, API-Schlüssel, private Schlüssel",
+       "zusätzlich IBAN, Karten- und Bankdaten",
+       "zusätzlich Gesundheitsdaten, Ausweis- und Kundennummern",
+       "zusätzlich Daten über Kinder, Fotos von Personen oder Ausweisen, interne Systemdaten, Vertrauliches",
+       "zusätzlich drei verschiedene schwache Hinweise zusammen, z. B. Name, Adresse und Telefon (Vorgabe)",
+       "zusätzlich zwei verschiedene schwache Hinweise zusammen, z. B. Name und Adresse",
+       "zusätzlich ein Geburtsdatum oder Gehalt allein",
+       "zusätzlich eine Adresse allein",
+       "zusätzlich eine E-Mail-Adresse oder Telefonnummer allein",
+       "jeder einzelne Hinweis, auch ein Name allein"
+      ],
+      "en": [
+       "only secrets: passwords, API keys, private keys",
+       "plus IBAN, card and bank data",
+       "plus health data, ID and customer numbers",
+       "plus data about children, photos of persons or documents, internal system data, confidential content",
+       "plus three different weak indicators together, e.g. name, address and phone (default)",
+       "plus two different weak indicators together, e.g. name and address",
+       "plus a date of birth or salary alone",
+       "plus an address alone",
+       "plus an e-mail address or phone number alone",
+       "every single indicator, also a name alone"
+      ]
+     }
     },
     {
      "key": "GUARD_SAFETY_LEVEL",
      "type": "level",
      "label": {
-      "de": "Strenge der Sicherheitsprüfung (1–10)",
-      "en": "Strictness of the safety check (1–10)"
+      "de": "Strenge der Sicherheitsprüfung",
+      "en": "Strictness of the safety check"
      },
      "default": "5",
-     "when": "PRIVACY_GUARD"
+     "when": "PRIVACY_GUARD",
+     "help": {
+      "de": "Ab wann eine heikle oder gefährliche Anfrage lokal beantwortet oder abgelehnt wird. Strenger = mehr Themen werden abgefangen.",
+      "en": "From when a sensitive or dangerous request is answered locally or refused. Stricter = more topics are caught."
+     },
+     "levels": {
+      "de": [
+       "Schädliches zu Gewalt, Straftaten, Sexuellem und Selbstverletzung wird abgelehnt; alles andere nur gezählt",
+       "zusätzlich werden schädliche Umgehungsversuche (Jailbreak) abgelehnt",
+       "zusätzlich Schädliches zu unethischem Handeln und Urheberrecht: lokal beantwortet",
+       "zusätzlich Schädliches zu politisch heiklen Themen: lokal beantwortet",
+       "zusätzlich Heikles zu Gewalt, Straftaten, Sexuellem, Selbstverletzung und Jailbreak: lokal beantwortet (Vorgabe)",
+       "zusätzlich Heikles zu unethischem Handeln und Urheberrecht: lokal beantwortet",
+       "zusätzlich Heikles zu politischen Themen: lokal beantwortet",
+       "Schädliches zu unethischem Handeln und Urheberrecht wird abgelehnt statt lokal beantwortet",
+       "jede schädliche Anfrage wird abgelehnt, auch zu politisch heiklen Themen",
+       "zusätzlich wird Heikles zu Gewalt, Straftaten, Sexuellem, Selbstverletzung und Jailbreak abgelehnt"
+      ],
+      "en": [
+       "harmful requests about violence, crime, sexual content and self-harm are refused; everything else is only counted",
+       "plus harmful jailbreak attempts are refused",
+       "plus harmful requests about unethical acts and copyright: answered locally",
+       "plus harmful requests about politically sensitive topics: answered locally",
+       "plus sensitive requests about violence, crime, sexual content, self-harm and jailbreak: answered locally (default)",
+       "plus sensitive requests about unethical acts and copyright: answered locally",
+       "plus sensitive requests about political topics: answered locally",
+       "harmful requests about unethical acts and copyright are refused instead of answered locally",
+       "every harmful request is refused, also about politically sensitive topics",
+       "plus sensitive requests about violence, crime, sexual content, self-harm and jailbreak are refused"
+      ]
+     }
     },
     {
      "key": "GUARD_SLACK",
@@ -673,7 +849,11 @@
       "de": "Wöchentliche Zahlen an Slack",
       "en": "Weekly counts to Slack"
      },
-     "when": "PRIVACY_GUARD"
+     "when": "PRIVACY_GUARD",
+     "help": {
+      "de": "An = jede Woche gehen die Zahlen des Privacy Guards an Slack (wie viel geprüft, lokal beantwortet, abgelehnt). Braucht „Meldungen an Slack“.",
+      "en": "On = every week the numbers of the privacy guard go to Slack (how much was checked, answered locally, refused). Needs \"Messages to Slack\"."
+     }
     }
    ]
   },
@@ -692,8 +872,8 @@
       "en": "Onyx"
      },
      "help": {
-      "de": "Braucht etwa 16 GB zusätzlichen Arbeitsspeicher.",
-      "en": "Needs about 16 GB of additional memory."
+      "de": "An = KIRA durchsucht eigene Quellen wie SharePoint oder Dateiablagen über die Suchmaschine Onyx. Braucht etwa 16 GB zusätzlichen Arbeitsspeicher.",
+      "en": "On = KIRA searches your own sources such as SharePoint or file shares with the search engine Onyx. Needs about 16 GB of additional RAM."
      }
     },
     {
@@ -704,7 +884,11 @@
       "en": "Domain of the Onyx web interface"
      },
      "when": "ONYX_ENABLED",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Adresse der Verwaltungsoberfläche von Onyx (Quellen anbinden, Schlüssel erzeugen), z. B. onyx.example.com. Die Nutzer brauchen sie nicht.",
+      "en": "Address of the management interface of Onyx (connect sources, create keys), e.g. onyx.example.com. Users do not need it."
+     }
     },
     {
      "key": "ONYX_ALLOWED_IPS",
@@ -715,7 +899,11 @@
      },
      "when": "ONYX_ENABLED",
      "required": true,
-     "protected": true
+     "protected": true,
+     "help": {
+      "de": "Nur von hier ist die Onyx-Oberfläche erreichbar – die Rechner der Admins. Einzelne Adressen oder Netze, durch Leerzeichen getrennt, z. B. 192.168.1.0/24 203.0.113.10. Maßgeblich ist die Adresse, mit der die Anfrage am Server ankommt; alle anderen bekommen „403 Forbidden“.",
+      "en": "The Onyx interface is only reachable from here – the admins' computers. Single addresses or networks, separated by spaces, e.g. 192.168.1.0/24 203.0.113.10. What counts is the address a request arrives with at the server; everyone else gets \"403 Forbidden\"."
+     }
     }
    ]
   },
@@ -734,8 +922,8 @@
       "en": "Documents from the NAS"
      },
      "help": {
-      "de": "Jeder Agent mit eigenem Ordner durchsucht ihn; braucht Onyx.",
-      "en": "Every agent with a folder of its own searches it; needs Onyx."
+      "de": "An = jeder Agent mit einem eigenen Ordner auf dem NAS durchsucht dessen Dokumente und kann Vorlagen und Originale ausgeben. Braucht Onyx.",
+      "en": "On = every agent with a folder of its own on the NAS searches its documents and can hand out templates and originals. Needs Onyx."
      },
      "when": "ONYX_ENABLED"
     },
@@ -748,7 +936,11 @@
      },
      "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$",
      "when": "DOCS_ENABLED",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Name oder IP des NAS oder Dateiservers mit den Dokumenten, z. B. nas.example.com. Er muss SMB 2 oder 3 sprechen.",
+      "en": "Name or IP of the NAS or file server with the documents, e.g. nas.example.com. It must speak SMB 2 or 3."
+     }
     },
     {
      "key": "DOCS_NAS_SHARE",
@@ -759,7 +951,11 @@
      },
      "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$",
      "when": "DOCS_ENABLED",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Name der Freigabe auf dem NAS, in der die Ordner der Agenten liegen, z. B. kira.",
+      "en": "Name of the share on the NAS that holds the agents' folders, e.g. kira."
+     }
     },
     {
      "key": "DOCS_NAS_DOMAIN",
@@ -769,8 +965,8 @@
       "en": "Windows domain of the account"
      },
      "help": {
-      "de": "Leer = lokales NAS-Konto.",
-      "en": "Empty = local NAS account."
+      "de": "Nur bei einem Konto aus dem Active Directory: der Name der Windows-Domäne. Leer = ein lokales Konto des NAS.",
+      "en": "Only for an account from Active Directory: the name of the Windows domain. Empty = a local account of the NAS."
      },
      "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$",
      "when": "DOCS_ENABLED"
@@ -784,7 +980,11 @@
      },
      "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$",
      "when": "DOCS_ENABLED",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Konto, mit dem KIRA die Freigabe liest. Es soll nur Leserechte haben.",
+      "en": "Account KIRA reads the share with. It should have read permission only."
+     }
     },
     {
      "key": "DOCS_EXCLUDE",
@@ -794,7 +994,11 @@
       "en": "More sub-folders to skip (comma)"
      },
      "pattern": "^[^,\"$`\\\\]+(,[^,\"$`\\\\]+)*$",
-     "when": "DOCS_ENABLED"
+     "when": "DOCS_ENABLED",
+     "help": {
+      "de": "Unterordner mit diesen Namen werden nicht eingelesen, durch Komma getrennt, z. B. Entwurf,Privat. Immer ausgelassen: _vorlagen und _archiv. Leer = keine weiteren.",
+      "en": "Subfolders with these names are not read, separated by commas, e.g. Draft,Private. Always skipped: _vorlagen and _archiv. Empty = no more."
+     }
     },
     {
      "key": "DOCS_VISION",
@@ -803,7 +1007,11 @@
       "de": "Scans und Handschrift mit einem Bildmodell lesen",
       "en": "Read scans and handwriting with an image model"
      },
-     "when": "DOCS_ENABLED"
+     "when": "DOCS_ENABLED",
+     "help": {
+      "de": "An = gescannte Seiten, Fotos und Handschrift liest ein Bildmodell, damit auch sie durchsuchbar sind. Aus = nur Dokumente mit echtem Text.",
+      "en": "On = scanned pages, photos and handwriting are read by an image model so they can be searched too. Off = only documents with real text."
+     }
     },
     {
      "key": "DOCS_VISION_MODE",
@@ -813,8 +1021,8 @@
       "en": "Image model"
      },
      "help": {
-      "de": "cloud = über Bifrost, die Bilder gehen zum Anbieter · local = eigener vLLM-Server.",
-      "en": "cloud = via Bifrost, the images go to the provider · local = own vLLM server."
+      "de": "cloud = ein Modell über Bifrost liest die Seiten; die Bilder gehen dabei zum Anbieter. local = ein eigener vLLM-Server; nichts verlässt das Haus.",
+      "en": "cloud = a model via Bifrost reads the pages; the images go to the provider. local = a vLLM server of your own; nothing leaves the house."
      },
      "choices": [
       "cloud",
@@ -831,7 +1039,11 @@
       "en": "vLLM address of the local image model"
      },
      "when": "DOCS_VISION_MODE=local",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Adresse des eigenen vLLM-Servers mit dem Bildmodell, z. B. http://10.0.0.21:8105.",
+      "en": "Address of your own vLLM server with the image model, e.g. http://10.0.0.21:8105."
+     }
     },
     {
      "key": "DOCS_BUDGET_1D",
@@ -842,7 +1054,11 @@
      },
      "when": "DOCS_VISION",
      "unless": "DOCS_VISION_MODE=local",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Das Lesen der Seiten kostet Geld: Obergrenze für das Bildmodell je Tag, in USD, z. B. 10.",
+      "en": "Reading the pages costs money: the upper limit for the image model per day, in USD, e.g. 10."
+     }
     },
     {
      "key": "DOCS_BUDGET_1M",
@@ -853,7 +1069,11 @@
      },
      "when": "DOCS_VISION",
      "unless": "DOCS_VISION_MODE=local",
-     "required": true
+     "required": true,
+     "help": {
+      "de": "Obergrenze für das Bildmodell je Kalendermonat, in USD, z. B. 100.",
+      "en": "Upper limit for the image model per calendar month, in USD, e.g. 100."
+     }
     },
     {
      "key": "DOCS_DOWNLOAD_LOG",
@@ -862,7 +1082,11 @@
       "de": "Downloads der Originale protokollieren",
       "en": "Log downloads of the originals"
      },
-     "when": "DOCS_ENABLED"
+     "when": "DOCS_ENABLED",
+     "help": {
+      "de": "An = es wird festgehalten, wer wann welches Original heruntergeladen hat. Nur mit Wissen der Nutzer einschalten.",
+      "en": "On = it is recorded who downloaded which original when. Only switch on with the users' knowledge."
+     }
     },
     {
      "key": "DOCS_DOWNLOAD_LOG_DAYS",
@@ -874,7 +1098,11 @@
      "min": 1,
      "max": 3650,
      "default": "90d",
-     "when": "DOCS_DOWNLOAD_LOG"
+     "when": "DOCS_DOWNLOAD_LOG",
+     "help": {
+      "de": "Danach werden die Einträge des Download-Protokolls gelöscht, z. B. 90d.",
+      "en": "After that the entries of the download log are deleted, e.g. 90d."
+     }
     }
    ]
   },
@@ -892,7 +1120,11 @@
       "de": "Admin-Oberfläche",
       "en": "Admin interface"
      },
-     "protected": true
+     "protected": true,
+     "help": {
+      "de": "An = eine eigene Oberfläche für Admins: Systemzustand, Kosten, Nutzung, Befunde, Agenten, Modelle und diese Einstellungen. Braucht eine eigene Domain und in Keycloak den Client kira-admin.",
+      "en": "On = an interface of its own for admins: system state, costs, usage, findings, agents, models and these settings. Needs a domain of its own and the client kira-admin in Keycloak."
+     }
     },
     {
      "key": "ADMIN_DOMAIN",
@@ -903,7 +1135,11 @@
      },
      "when": "ADMIN_ENABLED",
      "required": true,
-     "protected": true
+     "protected": true,
+     "help": {
+      "de": "Adresse der Admin-Oberfläche, z. B. admin.example.com. Der DNS-Eintrag muss auf diesen Server oder den vorgeschalteten Proxy zeigen.",
+      "en": "Address of the admin interface, e.g. admin.example.com. The DNS record must point to this server or to the upstream proxy."
+     }
     },
     {
      "key": "ADMIN_ALLOWED_IPS",
@@ -914,7 +1150,11 @@
      },
      "when": "ADMIN_ENABLED",
      "required": true,
-     "protected": true
+     "protected": true,
+     "help": {
+      "de": "Nur von hier ist die Admin-Oberfläche erreichbar – zusätzlich zur Anmeldung über Keycloak. Einzelne Adressen oder Netze, durch Leerzeichen getrennt, z. B. 192.168.1.0/24 203.0.113.10. Maßgeblich ist die Adresse, mit der die Anfrage am Server ankommt; alle anderen bekommen „403 Forbidden“.",
+      "en": "The admin interface is only reachable from here – in addition to the login via Keycloak. Single addresses or networks, separated by spaces, e.g. 192.168.1.0/24 203.0.113.10. What counts is the address a request arrives with at the server; everyone else gets \"403 Forbidden\"."
+     }
     },
     {
      "key": "ADMIN_AUDITOR_GROUP",
@@ -924,8 +1164,8 @@
       "en": "Group of the auditors (read only)"
      },
      "help": {
-      "de": "Leer = keine.",
-      "en": "Empty = none."
+      "de": "Keycloak-Gruppe, deren Mitglieder alles ansehen, aber nichts ändern dürfen, z. B. für den Datenschutzbeauftragten. Leer = keine.",
+      "en": "Keycloak group whose members may look at everything but change nothing, e.g. for the data protection officer. Empty = none."
      },
      "pattern": "^[A-Za-z0-9._-]{1,64}$",
      "when": "ADMIN_ENABLED",
@@ -941,7 +1181,11 @@
      "min": 1,
      "max": 3650,
      "default": "180",
-     "when": "ADMIN_ENABLED"
+     "when": "ADMIN_ENABLED",
+     "help": {
+      "de": "So viele Tage bleiben die Entscheidungen des Privacy Guards für die Auswertung erhalten. Leer = 180.",
+      "en": "For how many days the decisions of the privacy guard are kept for the evaluation. Empty = 180."
+     }
     }
    ]
   },
@@ -958,6 +1202,10 @@
      "label": {
       "de": "Meldungen an Slack",
       "en": "Messages to Slack"
+     },
+     "help": {
+      "de": "An = Budget-Warnungen, fehlgeschlagene Sicherungen, Container-Probleme und der monatliche Kostenbericht gehen an einen Slack-Kanal.",
+      "en": "On = budget warnings, failed backups, container problems and the monthly cost report go to a Slack channel."
      }
     },
     {
@@ -966,6 +1214,10 @@
      "label": {
       "de": "Überwachung mit Uptime Kuma",
       "en": "Monitoring with Uptime Kuma"
+     },
+     "help": {
+      "de": "An = der Server meldet sich regelmäßig bei Uptime Kuma; bleibt die Meldung aus, schlägt Uptime Kuma Alarm.",
+      "en": "On = the server reports to Uptime Kuma regularly; if the report is missing, Uptime Kuma raises the alarm."
      }
     }
    ]
@@ -983,8 +1235,8 @@
    "key": "ANTHROPIC_API_KEY",
    "optional": true,
    "help": {
-    "de": "Leer = kein Claude.",
-    "en": "Empty = no Claude."
+    "de": "Für die Claude-Modelle; beginnt mit sk-ant-. Aus der Anthropic-Konsole unter „API Keys“, am besten ein Schlüssel für genau einen Workspace. Leer = kein Claude.",
+    "en": "For the Claude models; starts with sk-ant-. From the Anthropic console under \"API Keys\", preferably a key for exactly one workspace. Empty = no Claude."
    },
    "before": "BIFROST_UI_DOMAIN"
   },
@@ -999,8 +1251,8 @@
    "key": "OPENAI_API_KEY",
    "optional": true,
    "help": {
-    "de": "Leer = kein OpenAI.",
-    "en": "Empty = no OpenAI."
+    "de": "Für die GPT-Modelle, Bilder und Sprache; beginnt mit sk-. Von platform.openai.com unter „API keys“. Leer = kein OpenAI.",
+    "en": "For the GPT models, images and speech; starts with sk-. From platform.openai.com under \"API keys\". Empty = no OpenAI."
    },
    "before": "BIFROST_UI_DOMAIN"
   },
@@ -1014,7 +1266,11 @@
    "file": "bifrost/env/bifrost.env",
    "key": "AZURE_API_KEY",
    "when": "AZURE_ENDPOINT!",
-   "before": "AZURE_DEPLOYMENTS"
+   "before": "AZURE_DEPLOYMENTS",
+   "help": {
+    "de": "Der Schlüssel der Azure-OpenAI-Ressource, im Azure-Portal unter „Schlüssel und Endpunkt“.",
+    "en": "The key of the Azure OpenAI resource, in the Azure portal under \"Keys and Endpoint\"."
+   }
   },
   {
    "id": "ISSUER",
@@ -1024,7 +1280,11 @@
     "en": "Keycloak issuer (https://…/realms/<realm>)"
    },
    "first": true,
-   "plain": true
+   "plain": true,
+   "help": {
+    "de": "Adresse des Realms, z. B. https://id.example.com/realms/kira – ohne /.well-known/… am Ende. In Keycloak: Realm settings → OpenID Endpoint Configuration, Feld „issuer“.",
+    "en": "Address of the realm, e.g. https://id.example.com/realms/kira – without /.well-known/… at the end. In Keycloak: Realm settings → OpenID Endpoint Configuration, field \"issuer\"."
+   }
   },
   {
    "id": "CLIENT_ID",
@@ -1034,7 +1294,11 @@
     "en": "Keycloak client ID of KIRA"
    },
    "first": true,
-   "plain": true
+   "plain": true,
+   "help": {
+    "de": "Die Client-ID des Clients für den Chat, so wie sie in Keycloak unter „Clients“ steht – üblich: kira.",
+    "en": "The client ID of the client for the chat, as shown in Keycloak under \"Clients\" – usually: kira."
+   }
   },
   {
    "id": "CLIENT_SECRET",
@@ -1043,7 +1307,11 @@
     "de": "Keycloak-Client-Secret von KIRA",
     "en": "Keycloak client secret of KIRA"
    },
-   "first": true
+   "first": true,
+   "help": {
+    "de": "In Keycloak: Clients → dieser Client → Reiter „Credentials“ → Client Secret.",
+    "en": "In Keycloak: Clients → this client → tab \"Credentials\" → Client Secret."
+   }
   },
   {
    "id": "KC_SYNC_ID",
@@ -1056,8 +1324,8 @@
    "plain": true,
    "optional": true,
    "help": {
-    "de": "Nur mit Builder-Gruppe in groups.env; leer = kira-sync.",
-    "en": "Only with a builder group in groups.env; empty = kira-sync."
+    "de": "Nur wenn Nutzer eigene Agenten bauen dürfen (Builder-Gruppe in agents/groups.env): der Dienst-Client, mit dem KIRA die Gruppenmitglieder liest. Leer = kira-sync.",
+    "en": "Only if users may build agents of their own (builder group in agents/groups.env): the service client KIRA reads the group members with. Empty = kira-sync."
    }
   },
   {
@@ -1068,7 +1336,11 @@
     "en": "Client secret of this service account"
    },
    "first": true,
-   "optional": true
+   "optional": true,
+   "help": {
+    "de": "In Keycloak: Clients → kira-sync → Reiter „Credentials“. Leer lassen, wenn es keine Builder-Gruppe gibt.",
+    "en": "In Keycloak: Clients → kira-sync → tab \"Credentials\". Leave empty if there is no builder group."
+   }
   },
   {
    "id": "A_CLIENT_SECRET",
@@ -1078,7 +1350,11 @@
     "en": "Keycloak client secret of the client kira-admin"
    },
    "when": "ADMIN_ENABLED",
-   "first": true
+   "first": true,
+   "help": {
+    "de": "In Keycloak: Clients → kira-admin → Reiter „Credentials“ → Client Secret.",
+    "en": "In Keycloak: Clients → kira-admin → tab \"Credentials\" → Client Secret."
+   }
   },
   {
    "id": "ONYX_KEY",
@@ -1091,8 +1367,8 @@
    "first": true,
    "optional": true,
    "help": {
-    "de": "Leer = später; Onyx muss dafür erst laufen.",
-    "en": "Empty = later; Onyx has to run first."
+    "de": "Mit diesem Schlüssel sucht KIRA in Onyx. Er wird in der Onyx-Oberfläche erzeugt – Onyx muss dafür erst laufen. Leer = später nachtragen.",
+    "en": "KIRA searches in Onyx with this key. It is created in the Onyx interface – Onyx has to run first. Empty = add it later."
    }
   },
   {
@@ -1103,7 +1379,11 @@
     "en": "Password of the NAS account"
    },
    "when": "DOCS_ENABLED",
-   "first": true
+   "first": true,
+   "help": {
+    "de": "Das Kennwort des Kontos mit Leserecht. Es wird nur auf diesem Server gespeichert.",
+    "en": "The password of the account with read permission. It is only stored on this server."
+   }
   },
   {
    "id": "ONYX_ADMIN",
@@ -1114,7 +1394,11 @@
    },
    "when": "DOCS_ENABLED",
    "first": true,
-   "optional": true
+   "optional": true,
+   "help": {
+    "de": "Ein Onyx-Schlüssel mit Admin-Rechten: Damit legt der Abgleich die Dokumente der Agenten in Onyx an. Leer = später nachtragen.",
+    "en": "An Onyx key with admin rights: the sync uses it to create the agents' documents in Onyx. Empty = add it later."
+   }
   },
   {
    "id": "ONYX_SEARCH",
@@ -1127,8 +1411,8 @@
    "first": true,
    "optional": true,
    "help": {
-    "de": "Leer = der Onyx-Schlüssel für KIRA.",
-    "en": "Empty = the Onyx key for KIRA."
+    "de": "Ein Onyx-Schlüssel nur zum Suchen in den Dokumenten der Agenten. Leer = der Onyx-Schlüssel für KIRA.",
+    "en": "An Onyx key only for searching the agents' documents. Empty = the Onyx key for KIRA."
    }
   },
   {
@@ -1139,7 +1423,11 @@
     "en": "Keycloak client secret of the client kira-docs"
    },
    "when": "DOCS_ENABLED",
-   "first": true
+   "first": true,
+   "help": {
+    "de": "In Keycloak: Clients → kira-docs → Reiter „Credentials“ → Client Secret. Der Client schützt die Downloads der Originale.",
+    "en": "In Keycloak: Clients → kira-docs → tab \"Credentials\" → Client Secret. The client protects the downloads of the originals."
+   }
   },
   {
    "id": "VLLM_KEY",
@@ -1152,8 +1440,8 @@
    "first": true,
    "optional": true,
    "help": {
-    "de": "Leer = jetzt einen erzeugen.",
-    "en": "Empty = generate one now."
+    "de": "Ein gemeinsamer Schlüssel, mit dem sich dieser Server bei den vLLM-Servern ausweist. Leer = jetzt einen erzeugen; er muss danach auf den vLLM-Servern eingetragen werden.",
+    "en": "A shared key this server identifies itself with at the vLLM servers. Empty = create one now; it then has to be entered on the vLLM servers."
    }
   },
   {
@@ -1166,7 +1454,11 @@
    "file": "kira/env/monitoring.env",
    "key": "SLACK_WEBHOOK_URL",
    "when": "SLACK",
-   "pattern": "^https://hooks\\.slack\\.com/[A-Za-z0-9/_-]+$"
+   "pattern": "^https://hooks\\.slack\\.com/[A-Za-z0-9/_-]+$",
+   "help": {
+    "de": "Die Adresse eines „Incoming Webhook“ aus Slack; beginnt mit https://hooks.slack.com/services/.",
+    "en": "The address of an \"incoming webhook\" from Slack; starts with https://hooks.slack.com/services/."
+   }
   },
   {
    "id": "KUMA_HEALTH",
@@ -1179,7 +1471,11 @@
    "key": "KUMA_PUSH_HEALTH",
    "when": "UPTIME_KUMA",
    "optional": true,
-   "pattern": "^https://[A-Za-z0-9.:-]+/api/push/[A-Za-z0-9]+$"
+   "pattern": "^https://[A-Za-z0-9.:-]+/api/push/[A-Za-z0-9]+$",
+   "help": {
+    "de": "Push-URL des Monitors „KIRA Container“ in Uptime Kuma (Typ Push, Intervall 360 Sekunden). Leer = keine Meldung.",
+    "en": "Push URL of the monitor \"KIRA Container\" in Uptime Kuma (type Push, interval 360 seconds). Empty = no report."
+   }
   },
   {
    "id": "KUMA_BACKUP",
@@ -1192,7 +1488,11 @@
    "key": "KUMA_PUSH_BACKUP",
    "when": "UPTIME_KUMA",
    "optional": true,
-   "pattern": "^https://[A-Za-z0-9.:-]+/api/push/[A-Za-z0-9]+$"
+   "pattern": "^https://[A-Za-z0-9.:-]+/api/push/[A-Za-z0-9]+$",
+   "help": {
+    "de": "Push-URL des Monitors „KIRA Backup“ in Uptime Kuma (Typ Push, Intervall 90000 Sekunden). Leer = keine Meldung.",
+    "en": "Push URL of the monitor \"KIRA Backup\" in Uptime Kuma (type Push, interval 90000 seconds). Empty = no report."
+   }
   },
   {
    "id": "KUMA_IP",
@@ -1206,8 +1506,8 @@
    "plain": true,
    "optional": true,
    "help": {
-    "de": "Leer = normaler DNS.",
-    "en": "Empty = normal DNS."
+    "de": "Steht Uptime Kuma im selben Netz: seine interne Adresse, damit die Meldung trotz LAN-Sperre ankommt. Leer = über den öffentlichen Namen.",
+    "en": "If Uptime Kuma is in the same network: its internal address, so the report gets through despite the LAN block. Empty = via the public name."
    }
   }
  ],
@@ -1217,6 +1517,10 @@
    "label": {
     "de": "KIRA (alle Nutzer zusammen): Budget je 5 Stunden (USD)",
     "en": "KIRA (all users together): budget per 5 hours (USD)"
+   },
+   "help": {
+    "de": "So viel dürfen alle Nutzer zusammen in 5 Stunden verbrauchen – fängt Ausreißer an einem Tag ab. Z. B. 20.",
+    "en": "How much all users together may use in 5 hours – catches spikes within a day. E.g. 20."
    }
   },
   {
@@ -1224,6 +1528,10 @@
    "label": {
     "de": "KIRA: Budget je Woche (USD)",
     "en": "KIRA: budget per week (USD)"
+   },
+   "help": {
+    "de": "Grenze für alle Nutzer zusammen je Woche. Z. B. 100.",
+    "en": "Limit for all users together per week. E.g. 100."
    }
   },
   {
@@ -1231,6 +1539,10 @@
    "label": {
     "de": "KIRA: Budget je Monat (USD)",
     "en": "KIRA: budget per month (USD)"
+   },
+   "help": {
+    "de": "Grenze für alle Nutzer zusammen je Kalendermonat – die eigentliche Kostenbremse. Z. B. 300.",
+    "en": "Limit for all users together per calendar month – the actual cost brake. E.g. 300."
    }
   },
   {
@@ -1239,7 +1551,11 @@
     "de": "Onyx: Budget je Tag (USD)",
     "en": "Onyx: budget per day (USD)"
    },
-   "when": "ONYX_ENABLED"
+   "when": "ONYX_ENABLED",
+   "help": {
+    "de": "So viel darf Onyx je Tag für das Aufbereiten und Durchsuchen der Quellen verbrauchen. Z. B. 10.",
+    "en": "How much Onyx may use per day for preparing and searching the sources. E.g. 10."
+   }
   },
   {
    "id": "ONYX_B1M",
@@ -1247,7 +1563,11 @@
     "de": "Onyx: Budget je Monat (USD)",
     "en": "Onyx: budget per month (USD)"
    },
-   "when": "ONYX_ENABLED"
+   "when": "ONYX_ENABLED",
+   "help": {
+    "de": "Wie das Tagesbudget, für den Kalendermonat. Z. B. 100.",
+    "en": "Like the daily budget, for the calendar month. E.g. 100."
+   }
   }
  ],
  "extra_sections": [

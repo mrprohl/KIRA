@@ -111,8 +111,8 @@ Ohne Tunnel, in einem Netz, dem man vertraut: `bash /opt/kira/setup.sh --web-lan
 Server steht, **ohne Verschlüsselung** – wer unterwegs mitlesen kann, liest die eingetippten Schlüssel und Geheimnisse.
 
 Mit `--web` ist die Seite nur auf dem Server selbst erreichbar (127.0.0.1) – Schlüssel und Geheimnisse laufen also durch den
-SSH-Tunnel, nie unverschlüsselt über das Netz. Die Schritte ausfüllen (ausgegraute Felder gelten erst, wenn ihr
-Schalter an ist), die Zusammenfassung prüfen, starten: Die Seite zeigt die Ausgabe von `setup.sh` und, falls es
+SSH-Tunnel, nie unverschlüsselt über das Netz. Die Schritte ausfüllen (Deutsch oder Englisch, Umschalter oben rechts; jedes Feld ist erklärt, weitere
+Felder erscheinen, sobald ihr Schalter an ist), die Zusammenfassung prüfen, starten: Die Seite zeigt die Ausgabe von `setup.sh` und, falls es
 abbricht, den Grund – Wert korrigieren und erneut starten. Im Browser nicht gefragt: externe Dienste mit eigenem
 Virtual Key (später mit `setup.sh` auf der Konsole ergänzen). Der Assistent startet nur, solange KIRA noch nicht
 eingerichtet ist; danach ändern die Admin-Oberfläche ([Admin-Oberfläche](../admin/README.md)) oder `setup.sh` die

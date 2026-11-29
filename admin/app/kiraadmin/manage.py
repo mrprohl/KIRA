@@ -623,8 +623,8 @@ def page_settings(ctx, values=None, sec_id=None):
     form = (f'<form class="form form-wide settings" method="post" action="/settings/save">{ctx.csrf_field()}'
             f'<input type="hidden" name="_section" value="{e(section["id"])}">{fields}'
             f'<button{disabled}>{e(tr("Änderungen ansehen", "Review changes"))}</button></form>')
-    hint = tr("Ausgegraute Felder gelten erst, wenn ihr Schalter an ist. Leer heißt: die Vorgabe.",
-              "Greyed fields only apply once their switch is on. Empty means: the default.")
+    hint = tr("Weitere Felder erscheinen, sobald ihr Schalter an ist. Leer heißt: die Vorgabe.",
+              "More fields appear once their switch is on. Empty means: the default.")
     if locked:
         hint += " " + tr("Geschützte Einstellungen (erlaubte IPs, LAN-Sperre, Privacy Guard, Protokollierung) ändert nur der Server – "
                          "oder die Oberfläche, wenn dort ADMIN_EDIT_PROTECTED=true in env/setup.env steht.",

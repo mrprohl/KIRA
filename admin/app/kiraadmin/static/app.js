@@ -23,7 +23,7 @@
   document.addEventListener('focusout', hide);
 })();
 
-// Settings and installation: a field whose switch is off is greyed (data-when / data-unless on the field). Follow the
+// Settings and installation: a field whose switch is off is hidden (data-when / data-unless on the field). Follow the
 // form while it is filled in – conditions on values that are not in this form keep the state the server rendered.
 (function () {
   var fields = document.querySelectorAll('.field[data-when], .field[data-unless]');
@@ -47,4 +47,14 @@
   }
   document.addEventListener('input', update);
   document.addEventListener('change', update);
+})();
+
+// Strictness slider: the text below says what the chosen level means.
+(function () {
+  document.addEventListener('input', function (ev) {
+    var el = ev.target;
+    if (!el.getAttribute || !el.getAttribute('data-levels')) { return; }
+    var out = el.closest('.field').querySelector('.level-text'), texts = JSON.parse(el.getAttribute('data-levels'));
+    if (out) { out.textContent = el.getAttribute('data-word') + ' ' + el.value + ': ' + (texts[el.value - 1] || ''); }
+  });
 })();

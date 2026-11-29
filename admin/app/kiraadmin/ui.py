@@ -63,7 +63,7 @@ def page(ctx, active, title, body, periods=True):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(title)} – KIRAhub Admin</title>
 <link rel="stylesheet" href="/static/app.css"><link rel="icon" href="/static/icon.svg">
-<script src="/static/app.js" defer></script></head>
+<script src="/static/app.js" defer></script><noscript><link rel="stylesheet" href="/static/noscript.css"></noscript></head>
 <body>
 <a class="skip" href="#main">{e(tr("Zum Inhalt", "Skip to content"))}</a>
 <header class="top"><a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28"><span>KIRA<span class="hub">hub</span> Admin</span></a>

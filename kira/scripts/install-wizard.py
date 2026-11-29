@@ -93,8 +93,9 @@ def page(title, body, step=None):
     return f"""<!doctype html><html lang="{ST.lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(title)} – KIRAhub</title>
 <link rel="stylesheet" href="/static/app.css"><link rel="icon" href="/static/icon.svg">
-<script src="/static/app.js" defer></script></head><body>
-<header class="top"><span class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><span>KIRA<span class="hub">hub</span> {e(tr("einrichten", "setup"))}</span></span></header>
+<script src="/static/app.js" defer></script><noscript><link rel="stylesheet" href="/static/noscript.css"></noscript></head><body>
+<header class="top"><span class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><span>KIRA<span class="hub">hub</span> {e(tr("einrichten", "setup"))}</span></span>
+<nav class="lang" aria-label="{e(tr("Sprache", "Language"))}"><a href="/lang/de" lang="de"{' aria-current="true"' if ST.lang == "de" else ""}>Deutsch</a><a href="/lang/en" lang="en"{' aria-current="true"' if ST.lang == "en" else ""}>English</a></nav></header>
 <div class="frame">{nav or "<span></span>"}<main id="main"><div class="head"><h1>{e(title)}</h1></div>{body}</main></div></body></html>"""
 
 
@@ -108,7 +109,8 @@ def step_fields(step):
         rows = []
         for b in SCHEMA["budgets"]:
             dim = "" if S.applies(b, ST.values) else " field-off"
-            rows.append(f'<div class="field{dim}"{S.cond_attrs(b)}><label for="b_{b["id"]}">{e(b["label"][ST.lang])}</label>'
+            hint = f'<p class="hint">{e(b["help"][ST.lang])}</p>' if b.get("help") else ""
+            rows.append(f'<div class="field{dim}"{S.cond_attrs(b)}><label for="b_{b["id"]}">{e(b["label"][ST.lang])}</label>{hint}'
                         f'<input id="b_{b["id"]}" name="b_{b["id"]}" value="{e(ST.secrets.get(b["id"], ""))}" inputmode="decimal" autocomplete="off"></div>')
         return "".join(rows)
     return S.render(SCHEMA, step, ST.values, ST.lang, first=True, given=set(ST.secrets))
@@ -116,8 +118,8 @@ def step_fields(step):
 
 def page_step(step, errors=()):
     notes = "".join(f'<p class="note note-critical">{e(x)}</p>' for x in errors)
-    hint = tr("Ausgegraute Felder gelten erst, wenn ihr Schalter an ist. Leer heißt: die Vorgabe.",
-              "Greyed fields only apply once their switch is on. Empty means: the default.")
+    hint = tr("Weitere Felder erscheinen, sobald ihr Schalter an ist. Leer heißt: die Vorgabe.",
+              "More fields appear once their switch is on. Empty means: the default.")
     if step["id"] == "keycloak":
         hint = tr("Der Client von KIRA im Keycloak-Realm (kira/INSTALL.md, Abschnitt Keycloak).",
                   "The client of KIRA in the Keycloak realm (kira/INSTALL.md, section Keycloak).")
@@ -341,6 +343,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, fh.read(), {"css": "text/css; charset=utf-8", "js": "text/javascript; charset=utf-8"}.get(path.rsplit(".", 1)[1], "image/svg+xml"))
             except OSError:
                 return self.send(404, "Not found", "text/plain")
+        if path in ("/lang/de", "/lang/en"):      # language of the setup = language of KIRA (field in the first step)
+            ST.values["KIRA_LANGUAGE"] = path[-2:]
+            back = urlsplit(self.headers.get("Referer") or "").path
+            return self.send(303, "", extra=[("Location", back if back.startswith("/step/") or back == "/summary" else "/")])
         if not self.authed():
             return self.send(200, self.login_page())
         if ST.running or ST.result is not None and path in ("/", "/progress"):

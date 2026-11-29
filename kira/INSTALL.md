@@ -115,7 +115,8 @@ Without a tunnel, in a network you trust: `bash /opt/kira/setup.sh --web-lan`, t
 whoever can listen in on the way reads the keys and secrets you type.
 
 With `--web` the page is only reachable on the server itself (127.0.0.1), so keys and secrets travel through the SSH tunnel, never
-unencrypted over the network. Fill in the steps (greyed fields only apply once their switch is on), check the
+unencrypted over the network. Fill in the steps (German or English, switch at the top right; every field is explained, more fields
+appear once their switch is on), check the
 summary, start: the page shows the output of `setup.sh` and, if it stops, the reason – correct the value and start
 again. Not asked in the browser: external services with their own virtual key (add them later with `setup.sh` on the
 console). The assistant only starts while KIRA is not set up yet; afterwards the admin interface

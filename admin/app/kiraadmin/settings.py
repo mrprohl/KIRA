@@ -120,6 +120,8 @@ def read_form(schema, section, form, current, lang, first=False, locked=()):
         key = f["key"]
         if f["type"] == "bool" or key in locked:
             continue
+        if f["type"] == "level" and not applies(f, merged):   # a slider always sends a value – hidden, it changes nothing
+            continue
         try:
             values[key] = merged[key] = check(f, form.get(key, current.get(key, "")))
         except Invalid as err:
@@ -148,7 +150,7 @@ def e(value):
 
 
 def render(schema, section, values, lang, first=False, locked=(), given=()):
-    """Form fields of one section (without the <form>). Fields that do not apply are shown greyed, so a switch can be
+    """Form fields of one section (without the <form>). Fields that do not apply are hidden (static/app.css; without JavaScript greyed), so a switch can be
     turned on and its fields filled in at once. given: ids of secrets already entered (installation)."""
     def tr(de, en):
         return en if lang == "en" else de
@@ -183,6 +185,17 @@ def render(schema, section, values, lang, first=False, locked=(), given=()):
                        f'{" checked" if value == "true" else ""}{attrs}> <strong>{e(f["label"][lang])}</strong>{note}</label>{hint}</div>')
             continue
         label = f'<label for="{key}">{e(f["label"][lang])}{note}</label>{hint}'
+        if f["type"] == "level":                  # strictness: a slider from lax (green) to strict (red) with what the level means
+            level = value if re.fullmatch(FORMS["level"], value or "") else f.get("default", "5")
+            texts = f.get("levels", {}).get(lang) or []
+            now = texts[int(level) - 1] if texts else ""
+            word = tr("Stufe", "Level")
+            out.append(f'<div class="field{dim}"{cond_attrs(f)}>{label}<div class="level"><span>1 · {e(tr("locker", "lax"))}</span>'
+                       f'<input type="range" id="{key}" name="{key}" min="1" max="10" step="1" value="{e(level)}"{attrs} '
+                       f'data-word="{e(word)}" data-levels="{e(json.dumps(texts, ensure_ascii=False))}">'
+                       f'<span>10 · {e(tr("streng", "strict"))}</span></div>'
+                       f'<output class="level-text" for="{key}">{e(word)} {e(level)}: {e(now)}</output></div>')
+            continue
         if f["type"] == "choice":
             opts = "".join(f'<option value="{e(c)}"{" selected" if c == (value or f.get("default", "")) else ""}>'
                            f'{e(c or tr("(Vorgabe)", "(default)"))}</option>' for c in f["choices"])
