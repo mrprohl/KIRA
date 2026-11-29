@@ -23,6 +23,7 @@ NAV = [
     (("Verwaltung", "Management"), [("/agents", "agents", ("Agenten", "Agents")),
                                      ("/groups", "groups", ("Gruppen", "Groups")),
                                      ("/models", "models", ("Modelle", "Models")),
+                                     ("/access", "access", ("Zugänge und Budgets", "Access and budgets")),
                                      ("/settings", "settings", ("Einstellungen", "Settings")),
                                      ("/changes", "changes", ("Änderungen", "Changes"))]),
     (("Aufsicht", "Oversight"), [("/findings", "findings", ("Datenschutz und Sicherheit", "Privacy and safety")),

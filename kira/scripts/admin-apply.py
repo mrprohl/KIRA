@@ -24,6 +24,10 @@
 #              {"op": "secret", "id": …, "value": …}           a key or secret of that schema: handed to setup.sh as an
 #                                                              answer and, where it is stored in a file, written there
 #              {"op": "revert", "id": <request id>}            put the files of an earlier change back
+#              {"op": "service", "action": "add", "name": …, "day": …, "month": …, "key": "sk-bf-…"}
+#              {"op": "service", "action": "remove", "name": …}   external service via the LLM API: virtual key, budget
+#                                                              per day and month, rate limit (scripts/external-service.py)
+#              {"op": "budget", "id": "budget-…", "limit": …}  new upper limit of an existing budget in bifrost.json
 #
 #   admin-apply.py            process the queue once
 #   admin-apply.py --check <file>   only validate a request file (exit 1 with the reason)
@@ -71,6 +75,19 @@ MODEL_KEYS = {"ANTHROPIC_MODELS", "OPENAI_MODELS", "SMALL_MODEL", "EMBEDDING_MOD
 # keys of env/setup.env the interface may set (more in a later stage): model mapping
 SETUP_KEYS = {"MODEL_FALLBACKS": r"^[A-Za-z0-9._/=,: -]{0,4000}$", "MODEL_REPLACEMENTS": r"^[A-Za-z0-9._/=,: -]{0,4000}$",
               "AZURE_FALLBACK_OUT": r"^(true|false)$"}
+
+
+BIFROST_JSON, BIFROST_ENV = "bifrost/config/bifrost.json", "bifrost/env/bifrost.env"
+
+
+def external():
+    """scripts/external-service.py as a module (its file name is no module name) – the functions that change bifrost.json."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("external_service", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                                                   "external-service.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class Rejected(Exception):
@@ -129,10 +146,42 @@ def validate(req):
         if not isinstance(req.get(field), str) or not 0 < len(req[field]) <= 300 or re.search(r"[\x00-\x1f]", req[field]):
             raise Rejected(f"{field} is missing")
     plan, seen = [], set()
+    bifrost = None                       # working copy of bifrost.json and bifrost.env while services and budgets change
     for op in ops:
         if not isinstance(op, dict):
             raise Rejected("operation is not an object")
         kind, path = op.get("op"), op.get("path")
+        if kind in ("service", "budget"):
+            ext = external()
+            if bifrost is None:
+                try:
+                    with open(inside(BIFROST_JSON), encoding="utf-8") as fh:
+                        cfg = json.load(fh)
+                    with open(inside(BIFROST_ENV), encoding="utf-8") as fh:
+                        env_text = fh.read()
+                except (OSError, ValueError):
+                    raise Rejected("bifrost.json or bifrost.env cannot be read") from None
+                bifrost = {"cfg": cfg, "have": ext.env_file(inside(BIFROST_ENV)), "add": {}, "remove": [], "env": env_text}
+            text = lambda key: op.get(key) if isinstance(op.get(key), str) and len(op[key]) <= 200 else ""  # noqa: E731
+            try:
+                if kind == "budget":
+                    ext.set_budget(bifrost["cfg"], text("id"), text("limit"))
+                elif op.get("action") == "add":
+                    ext.KIRA = os.path.join(ROOT, "kira")
+                    env = ext.add_service(bifrost["cfg"], dict(bifrost["have"], **bifrost["add"]), text("name"), text("day"),
+                                          text("month"), text("key"), ext.model("EXTERNAL_MODELS"))
+                    bifrost["add"][env] = op["key"]
+                elif op.get("action") == "remove":
+                    env = ext.remove_service(bifrost["cfg"], text("name"))
+                    bifrost["remove"].append(env)
+                    bifrost["add"].pop(env, None)
+                else:
+                    raise ValueError("unknown action")
+            except ValueError as err:
+                raise Rejected(f"bifrost.json: {err}") from None
+            except SystemExit as err:                  # ext.model(): EXTERNAL_MODELS missing
+                raise Rejected(f"bifrost.json: {err}") from None
+            continue
         if kind in ("write", "image", "delete"):
             if not isinstance(path, str) or path in seen:
                 raise Rejected("path missing or used twice")
@@ -185,6 +234,13 @@ def validate(req):
             plan.append(("revert", op["id"], None))
         else:
             raise Rejected(f"unknown operation {str(kind)[:30]!r}")
+    if bifrost is not None:
+        lines = [ln for ln in bifrost["env"].split("\n") if ln.split("=", 1)[0] not in bifrost["remove"]]
+        while lines and lines[-1] == "":
+            lines.pop()
+        lines += [f"{k}={v}" for k, v in bifrost["add"].items()]
+        plan.append(("write", BIFROST_JSON, (json.dumps(bifrost["cfg"], indent=2, ensure_ascii=False) + "\n").encode("utf-8")))
+        plan.append(("write", BIFROST_ENV, ("\n".join(lines) + "\n").encode("utf-8")))
     return plan
 
 
@@ -290,7 +346,7 @@ def apply_plan(plan):
             continue
         full = inside(path)
         if kind == "write":
-            write_file(full, content, 0o600 if path.startswith("kira/env/") else 0o644)
+            write_file(full, content, 0o600 if path.startswith("kira/env/") or path == BIFROST_ENV else 0o644)
         elif kind == "delete":
             if os.path.isfile(full):
                 os.unlink(full)
@@ -299,10 +355,13 @@ def apply_plan(plan):
     return answers
 
 
-def run(cmd, timeout, answers=None):
+def run(cmd, timeout, answers=None, bifrost=False, mask=()):
     """Run a fixed command; (exit code, last lines of its output). answers: {name: value} for setup.sh's questions,
-    handed over in a file only root can read and removed afterwards."""
+    handed over in a file only root can read and removed afterwards. bifrost: bifrost.json was changed here, so setup.sh
+    has to restart Bifrost (it only sees what it changes itself)."""
     env, answers_file = dict(os.environ), None
+    if bifrost:
+        env["KIRA_BIFROST_CHANGED"] = "1"
     if answers is not None:
         # a question setup.sh may ask for an optional key gets the answer "empty" unless the request brought one
         answers = dict({s["id"]: "" for s in SCHEMA["secrets"] if s.get("optional")}, **answers)
@@ -323,7 +382,7 @@ def run(cmd, timeout, answers=None):
                 os.unlink(answers_file)
             except OSError:
                 pass
-    for value in (answers or {}).values():                # a secret never reaches the result the interface shows
+    for value in list((answers or {}).values()) + list(mask):   # a secret never reaches the result the interface shows
         if len(value) >= 8:
             out = out.replace(value, "…")
     lines = [ln for ln in out.splitlines() if ln.strip()]
@@ -368,12 +427,15 @@ def process(req_file):
     except OSError as err:
         entry.update(status="rejected", log=f"file error: {err.strerror}")
         return entry
-    code, log = run(SETUP_CMD, 3600, answers)
+    bifrost = any(p.startswith("bifrost/") for p in paths)
+    # a virtual key never reaches the result the interface shows
+    mask = [m for _kind, p, content in plan if p == BIFROST_ENV for m in re.findall(r"sk-bf-[A-Za-z0-9_-]+", content.decode())]
+    code, log = run(SETUP_CMD, 3600, answers, bifrost, mask)
     if code == 0:
         entry.update(status="ok", log=log)
     else:
         restore(folder)
-        code2, _ = run(SETUP_CMD, 3600)
+        code2, _ = run(SETUP_CMD, 3600, bifrost=bifrost)
         entry.update(status="failed", log=log, restored=code2 == 0)
     entry["finished"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     return entry

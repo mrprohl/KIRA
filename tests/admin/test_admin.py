@@ -151,7 +151,7 @@ class WebTests(unittest.TestCase):
         self.assertIn("Chat-Titel (automatisch)", text)           # the refused title is still listed, marked as such
 
     def test_pages_show_no_names_without_unlock(self):
-        for path in ("/", "/operations", "/costs", "/usage", "/findings", "/requests", "/chats", "/audit",
+        for path in ("/", "/operations", "/costs", "/usage", "/findings", "/requests", "/chats", "/audit", "/access",
                      "/costs?d=7", "/usage?d=90", "/requests?s=error", "/costs?csv=person", "/costs?csv=day"):
             status, headers, text = self.site.request("GET", path, user="leser@example.org", groups="kira-pruefer")
             self.assertEqual(status, 200, path)
@@ -274,6 +274,48 @@ class ManageTests(unittest.TestCase):
             status = self.post(path, {"x": "1"}, user="leser@example.org", groups="kira-pruefer", csrf=self.site.app.csrf("leser@example.org"))[0]
             self.assertEqual(status, 403, path)
         self.assertEqual(self.post("/agents/save", {"_file": "20-code"}, csrf="0" * 32)[0], 403)
+
+    def test_access_and_budgets(self):
+        """External services and budgets: the forms build what admin-apply.py accepts; the key is shown once and logged nowhere."""
+        import base64
+        reader = {"user": "leser@example.org", "groups": "kira-pruefer"}
+        status, _, page = self.site.request("GET", "/access", user=self.admin)
+        self.assertEqual(status, 200)
+        self.assertIn("Externer Dienst: automation", page)
+        self.assertNotIn("sk-bf-", page)
+        self.assertEqual(self.site.request("GET", "/access", **reader)[0], 200)
+        for path in ("/access/save", "/access/add", "/access/remove"):
+            self.assertEqual(self.post(path, {"name": "x"}, csrf=self.site.app.csrf(reader["user"]), **reader)[0], 403, path)
+        # wrong input stays on the page, nothing is queued
+        for fields, text in (({"name": "onyx", "day": "1", "month": "2"}, "gibt es schon"), ({"name": "automation", "day": "1", "month": "2"}, "gibt es schon"),
+                             ({"name": "a b!", "day": "1", "month": "2"}, "Kleinbuchstaben"), ({"name": "crm", "day": "9", "month": "2"}, "kleiner"),
+                             ({"name": "crm", "day": "x", "month": "2"}, "Betrag")):
+            page = self.post("/access/add", fields)[2]
+            self.assertIn(text, page, fields)
+            self.assertNotIn('name="payload"', page)
+        page = self.post("/access/add", {"name": "CRM Tool", "day": "2,5", "month": "30"})[2]
+        ops = json.loads(base64.b64decode(re.search(r'name="payload" value="([^"]+)"', page).group(1)))["ops"]
+        self.assertEqual({k: v for k, v in ops[0].items() if k != "key"},
+                         {"op": "service", "action": "add", "name": "crm-tool", "day": "2.5", "month": "30"})
+        key = ops[0]["key"]
+        self.assertRegex(key, r"^sk-bf-[0-9a-f]{48}$")
+        self.assertIn(f'value="{key}"', page)                                # shown once, on this page
+        sig = re.search(r'name="sig" value="([0-9a-f]+)"', page).group(1)
+        payload = re.search(r'name="payload" value="([^"]+)"', page).group(1)
+        self.assertEqual(self.post("/changes/submit", {"payload": payload, "sig": sig})[0], 303)
+        self.assertNotIn(key, json.dumps(list(self.site.app.audit.entries())))
+        self.assertNotIn(key, self.site.request("GET", "/changes", user=self.admin)[2])
+        self.assertNotIn(key, self.site.request("GET", "/audit", user=self.admin)[2])
+        # budgets: only what changed becomes an operation
+        page = self.post("/access/save", {"b_budget-librechat-1M": "250", "b_budget-librechat-1w": "60", "b_budget-onyx-1d": "2,00"})[2]
+        ops = json.loads(base64.b64decode(re.search(r'name="payload" value="([^"]+)"', page).group(1)))["ops"]
+        self.assertEqual(ops, [{"op": "budget", "id": "budget-librechat-1M", "limit": "250"}])
+        self.assertIn("Es hat sich nichts geändert", self.post("/access/save", {"b_budget-librechat-1M": "200"})[2])
+        self.assertIn("Betrag", self.post("/access/save", {"b_budget-librechat-1M": "0"})[2])
+        page = self.post("/access/remove", {"name": "automation"})[2]
+        ops = json.loads(base64.b64decode(re.search(r'name="payload" value="([^"]+)"', page).group(1)))["ops"]
+        self.assertEqual(ops, [{"op": "service", "action": "remove", "name": "automation"}])
+        self.assertIn("gibt es nicht", self.post("/access/remove", {"name": "librechat"})[2])
 
     def test_agent_change(self):
         fields = {"_file": "20-code", "TITLE": "Code und Skripte", "DESCRIPTION": "Hilft beim Programmieren", "MODEL": "anthropic/claude-sonnet-5-5",

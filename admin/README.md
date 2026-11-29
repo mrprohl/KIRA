@@ -20,6 +20,7 @@ as well (`bash /opt/kira/setup.sh --web`, [INSTALL.md](../kira/INSTALL.md), step
 | Agents | all agents with model, abilities, groups; edit, create, hide, delete | files of the server |
 | Groups | which Keycloak group sees which agent (matrix), admin group, group for agents without the privacy guard, builder group and model groups | `agents/groups.env` |
 | Models | models of the providers, small model, model mapping (replacement models, fallbacks), prices | `models.env`, `env/setup.env` |
+| Access and budgets | upper limits of every budget (KIRA, Onyx, checks, documents, external services) with the amount used in the current window; external services via the LLM API: add (key shown once), remove | `bifrost.json`, `bifrost.env` |
 | Settings | every switch and value `setup.sh` asks for, in ten sections; keys of the providers, Slack and Uptime Kuma (write only) | `env/setup.env` |
 | Changes | requests waiting for the server, the result of every change with the server's output, revert | the server |
 
@@ -85,7 +86,7 @@ is never written to the result or the audit log. Provider keys (Anthropic, OpenA
 Uptime Kuma URLs can be replaced at any time; the other secrets (Keycloak client secrets, NAS password, Onyx keys,
 vLLM key) are only used when their feature is first switched on – to change them later: on the server.
 
-Not in the interface: budgets (`bifrost.json`), external services with their own key (`scripts/external-service.py`), versions
+Not in the interface: the first budget of a new function (e.g. agents without the privacy check – `setup.sh` asks for it on the server once), versions
 (`versions.env`, [UPDATING.md](../kira/UPDATING.md)) and the Keycloak client of KIRA.
 
 Good to know:

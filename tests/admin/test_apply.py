@@ -139,6 +139,55 @@ class ApplyTests(unittest.TestCase):
         apply.main()
         self.assertEqual(self.results()[-1]["status"], "rejected")
 
+    def test_services_and_budgets(self):
+        """External services and budgets: bifrost.json and bifrost.env change together, a refused request changes nothing."""
+        write(os.path.join(OPT, "kira/models.env"), "EXTERNAL_MODELS=anthropic/model-a openai/model-b\n")
+        env0 = "ANTHROPIC_API_KEY=sk-ant-test-ALT\nVK_LIBRECHAT=sk-bf-test-librechat-key\n"
+        write(os.path.join(OPT, "bifrost/env/bifrost.env"), env0)
+        cfg0 = {"providers": {"anthropic": {"keys": [{"name": "anthropic-main"}]}},
+                "governance": {"budgets": [{"id": "budget-librechat-1M", "max_limit": 100.0, "reset_duration": "1M", "virtual_key_id": "vk-librechat"}],
+                               "virtual_keys": [{"id": "vk-librechat", "name": "librechat", "value": "env.VK_LIBRECHAT"}]}}
+        write(os.path.join(OPT, "bifrost/config/bifrost.json"), json.dumps(cfg0))
+        key = "sk-bf-" + "ab12" * 12
+        self.submit([{"op": "service", "action": "add", "name": "auto-tool", "day": "3", "month": "40", "key": key},
+                     {"op": "budget", "id": "budget-librechat-1M", "limit": "250"},
+                     {"op": "budget", "id": "budget-auto-tool-1d", "limit": "4.5"}], "a" * 16)
+        apply.main()
+        last = self.results()[-1]
+        self.assertEqual(last["status"], "ok", last)
+        self.assertNotIn(key, json.dumps(last))
+        self.assertEqual(self.read("bifrost/env/bifrost.env"), env0 + f"VK_EXT_AUTO_TOOL={key}\n")
+        self.assertEqual(os.stat(os.path.join(OPT, "bifrost/env/bifrost.env")).st_mode & 0o777, 0o600)
+        gov = json.loads(self.read("bifrost/config/bifrost.json"))["governance"]
+        self.assertEqual({b["id"]: b["max_limit"] for b in gov["budgets"]},
+                         {"budget-librechat-1M": 250.0, "budget-auto-tool-1d": 4.5, "budget-auto-tool-1M": 40.0})
+        self.assertEqual([(v["id"], v["value"], [p["provider"] for p in v["provider_configs"]]) for v in gov["virtual_keys"][1:]],
+                         [("vk-auto-tool", "env.VK_EXT_AUTO_TOOL", ["anthropic"])])
+        before = (self.read("bifrost/env/bifrost.env"), self.read("bifrost/config/bifrost.json"))
+        for ops in ([{"op": "service", "action": "add", "name": "auto-tool", "day": "1", "month": "2", "key": "sk-bf-" + "cd34" * 12}],   # twice
+                    [{"op": "service", "action": "add", "name": "crm", "day": "1", "month": "2", "key": key}],                       # key of another
+                    [{"op": "service", "action": "add", "name": "onyx", "day": "1", "month": "2", "key": "sk-bf-" + "cd34" * 12}],
+                    [{"op": "service", "action": "add", "name": "crm", "day": "1", "month": "2", "key": "x\nANTHROPIC_API_KEY=evil"}],
+                    [{"op": "service", "action": "add", "name": "crm\nX=1", "day": "1", "month": "2", "key": "sk-bf-" + "cd34" * 12}],
+                    [{"op": "service", "action": "remove", "name": "librechat"}],
+                    [{"op": "budget", "id": "budget-nothing", "limit": "5"}], [{"op": "budget", "id": "budget-librechat-1M", "limit": "0"}],
+                    [{"op": "budget", "id": "budget-librechat-1M", "limit": "1e9"}],
+                    [{"op": "write", "path": "bifrost/config/bifrost.json", "text": "{}"}]):
+            self.submit(ops, "b" * 16)
+            apply.main()
+            self.assertEqual(self.results()[-1]["status"], "rejected", ops)
+            self.assertEqual((self.read("bifrost/env/bifrost.env"), self.read("bifrost/config/bifrost.json")), before, ops)
+        self.submit([{"op": "service", "action": "remove", "name": "auto-tool"}], "c" * 16)
+        apply.main()
+        self.assertEqual(self.results()[-1]["status"], "ok")
+        self.assertEqual(self.read("bifrost/env/bifrost.env"), env0)
+        gov = json.loads(self.read("bifrost/config/bifrost.json"))["governance"]
+        self.assertEqual(([v["id"] for v in gov["virtual_keys"]], [b["id"] for b in gov["budgets"]]), (["vk-librechat"], ["budget-librechat-1M"]))
+        self.submit([{"op": "revert", "id": "c" * 16}], "d" * 16)                # the removed service comes back with its key
+        apply.main()
+        self.assertEqual(self.results()[-1]["status"], "ok")
+        self.assertIn(f"VK_EXT_AUTO_TOOL={key}", self.read("bifrost/env/bifrost.env"))
+
     def test_settings_and_secrets(self):
         write(os.path.join(OPT, "bifrost/env/bifrost.env"), 'ANTHROPIC_API_KEY="alt"\nBIFROST_ENCRYPTION_KEY="bleibt"\n')
         # ordinary settings in the form of the schema; a key goes to its file and to setup.sh as an answer

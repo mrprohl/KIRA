@@ -15,7 +15,7 @@ import secrets
 
 from . import settings as cfgschema
 from . import ui
-from .common import fmt_dt, lang, now, parse_ts, tr
+from .common import fmt_dt, fmt_usd, lang, now, parse_ts, tr
 from .ui import e
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
@@ -221,6 +221,24 @@ def confirm_page(ctx, active, title, ops, back):
         elif op["op"] == "revert":
             changed = True
             parts.append(f'<p>{e(tr("Die Dateien dieser Änderung werden auf den Stand davor zurückgesetzt.", "The files of this change are put back to the state before it."))}</p>')
+        elif op["op"] == "budget":
+            old = next((b.get("limit") for b in (cfg.get("access") or {}).get("budgets", []) if b.get("id") == op["id"]), None)
+            changed = True
+            parts.append(f'<h3>{e(budget_label(cfg, op["id"]))}</h3>'
+                         + diff_html("" if old is None else f"{old:g} USD", f'{float(op["limit"]):g} USD', op["id"]))
+        elif op["op"] == "service" and op["action"] == "add":
+            changed = True
+            day, month = op["day"], op["month"]
+            parts.append(
+                f'<h3>{e(tr("Neuer externer Dienst", "New external service"))}: {e(op["name"])}</h3>'
+                f'<p>{e(tr(f"Budget {day} USD je Tag und {month} USD je Monat, höchstens 60 Anfragen je Minute.", f"Budget {day} USD per day and {month} USD per month, at most 60 requests per minute."))}</p>'
+                f'<div class="note note-warning"><label for="newkey"><strong>{e(tr("Schlüssel dieses Dienstes – jetzt kopieren", "Key of this service – copy it now"))}</strong></label>'
+                f'<input id="newkey" class="key" readonly value="{e(op["key"])}">'
+                f'<p class="hint">{e(tr("Er wird nach dem Anwenden nicht wieder angezeigt. Auf dem Server steht er in /opt/bifrost/env/bifrost.env. Gültig ist er erst, wenn die Änderung angewendet ist.", "It is not shown again after the change is applied. On the server it is in /opt/bifrost/env/bifrost.env. It only becomes valid once the change is applied."))}</p></div>')
+        elif op["op"] == "service":
+            changed = True
+            parts.append(f'<h3>{e(tr("Externer Dienst wird entfernt", "External service is removed"))}: {e(op["name"])}</h3>'
+                         f'<p>{e(tr("Sein Schlüssel wird ab dann abgelehnt; Budgets und Grenze entfallen.", "Its key is refused from then on; budgets and limit are dropped."))}</p>')
     if not changed:
         ctx.notes.append(("warning", tr("Es hat sich nichts geändert.", "Nothing has changed.")))
         return ui.page(ctx, active, title, f'<p><a href="{e(back)}">{e(tr("Zurück", "Back"))}</a></p>', periods=False)
@@ -246,7 +264,10 @@ def submit(ctx, form):
     data = json.loads(base64.b64decode(payload))
     req = ctx.app.queue.submit(ctx.user, data["title"], data["ops"])
     files = [op.get("path") or ("setup.env: " + ", ".join(op.get("values", {})) if op["op"] in ("setenv", "settings")
-                                else "secret " + op.get("id", "") if op["op"] == "secret" else "revert " + op.get("id", ""))
+                                else "secret " + op.get("id", "") if op["op"] == "secret"
+                                else "budget " + op.get("id", "") if op["op"] == "budget"
+                                else f'service {op.get("action", "")} {op.get("name", "")}' if op["op"] == "service"      # never the key
+                                else "revert " + op.get("id", ""))
              for op in data["ops"]]
     ctx.app.audit.append(ctx.user, "change", id=req["id"], title=data["title"], files=", ".join(files))
     return ("redirect", "/changes")
@@ -667,6 +688,156 @@ def save_settings(ctx, form):
         return page_settings(ctx, values, section["id"])
     title = tr(f"Einstellungen geändert: {section['title']['de']}", f"Settings changed: {section['title']['en']}")
     return confirm_page(ctx, "settings", title, ops, f"/settings?s={section['id']}")
+
+
+# ---------------------------------------------------------------- access and budgets
+WINDOWS = {"5h": ("je 5 Stunden", "per 5 hours"), "1d": ("je Tag", "per day"), "1w": ("je Woche", "per week"), "1M": ("je Monat", "per month")}
+KEY_NAMES = {"vk-librechat": ("KIRA – alle Nutzer zusammen", "KIRA – all users together"),
+             "vk-librechat-exempt": ("KIRA – Agenten ohne Prüfung durch den Privacy Guard", "KIRA – agents not checked by the privacy guard"),
+             "vk-onyx": ("Onyx – Intranet-Suche", "Onyx – intranet search"), "vk-guard": ("Privacy Guard – Prüfungen im Testbetrieb", "Privacy guard – checks in test mode"),
+             "vk-docs": ("Dokumente – Bildmodell für Scans", "Documents – image model for scans")}
+SERVICE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
+MONEY_RE = re.compile(r"^[0-9]{1,6}([.,][0-9]{1,2})?$")
+
+
+def key_label(key):
+    if key.get("id") in KEY_NAMES:
+        return tr(*KEY_NAMES[key["id"]])
+    return (tr("Externer Dienst: ", "External service: ") if key.get("external") else "") + (key.get("name") or key.get("id", ""))
+
+
+def budget_label(cfg, budget_id):
+    acc = cfg.get("access") or {}
+    b = next((b for b in acc.get("budgets", []) if b.get("id") == budget_id), None)
+    if not b:
+        return budget_id
+    key = next((k for k in acc.get("keys", []) if k.get("id") == b.get("key")), {"id": b.get("key", "")})
+    return f'{key_label(key)} – {tr("Budget", "budget")} {tr(*WINDOWS.get(b.get("reset"), (b.get("reset", ""),) * 2))}'
+
+
+def money(text):
+    """'12,5' or '12.5' → '12.5'; FormError if it is no amount above 0."""
+    text = text.strip()
+    if not MONEY_RE.match(text) or float(text.replace(",", ".")) <= 0:
+        raise FormError(tr("Ein Budget ist ein Betrag in USD über 0, z. B. 5 oder 7,5.", "A budget is an amount in USD above 0, e.g. 5 or 7.5."))
+    return text.replace(",", ".")
+
+
+def page_access(ctx, values=None, error=None):
+    cfg = need_config(ctx)
+    read_only_note(ctx)
+    if error:
+        ctx.notes.append(("critical", error))
+    acc = cfg.get("access") or {}
+    keys, budgets = acc.get("keys", []), acc.get("budgets", [])
+    if cfg.get("agents") and not keys:
+        ctx.notes.append(("warning", tr("Der Server hat Schlüssel und Budgets noch nicht gemeldet – nach dem nächsten Lauf von "
+                                        "scripts/admin-collect.sh (alle zwei Minuten) erscheinen sie hier.",
+                                        "The server has not reported keys and budgets yet – they appear here after the next run of "
+                                        "scripts/admin-collect.sh (every two minutes).")))
+    used = {b["id"]: b for b in ctx.get(ctx.app.bifrost.budgets, [], "Bifrost")}
+    values = values or {}
+    disabled = "" if ctx.role == "admin" else " disabled"
+    rows = []
+    for key in keys:
+        own = [b for b in budgets if b.get("key") == key.get("id")]
+        for i, b in enumerate(own):
+            now = used.get(b["id"])
+            shown = values.get("b_" + b["id"], f'{b["limit"]:g}'.replace(".", "," if lang() == "de" else ".") if isinstance(b.get("limit"), (int, float)) else "")
+            name = f'<strong>{e(key_label(key))}</strong>' if i == 0 else ""
+            rows.append([name, e(tr(*WINDOWS.get(b.get("reset"), (b.get("reset", ""),) * 2))),
+                         f'<input class="amount" name="b_{e(b["id"])}" value="{e(shown)}" inputmode="decimal" autocomplete="off" '
+                         f'aria-label="{e(budget_label(cfg, b["id"]))}"{disabled}> USD',
+                         e(fmt_usd(now["used"])) if now else "–"])
+        if not own:
+            rows.append([f'<strong>{e(key_label(key))}</strong>', "–", e(tr("kein Budget", "no budget")), "–"])
+    table = ui.table([tr("Zugang", "Access"), tr("Zeitfenster", "Window"), tr("Obergrenze", "Upper limit"), tr("Verbraucht", "Used")], rows,
+                     numeric=(3,), empty=tr("Noch keine Budgets gemeldet.", "No budgets reported yet."), cls="plain")
+    body = ui.section(
+        tr("Budgets", "Budgets"),
+        f'<form class="form form-wide" method="post" action="/access/save">{ctx.csrf_field()}{table}'
+        f'<button{disabled}>{e(tr("Änderungen ansehen", "Review changes"))}</button></form>',
+        tr("In USD je Zeitfenster. Ist ein Budget aufgebraucht, lehnt Bifrost weitere Anfragen dieses Zugangs ab, bis das Zeitfenster neu "
+           "beginnt. „Verbraucht“ ist der Stand im laufenden Zeitfenster.",
+           "In USD per time window. Once a budget is used up, Bifrost refuses further requests of this access until the window starts "
+           "anew. \"Used\" is the state in the current window."))
+    settings = cfg.get("settings") or {}
+    domain, ips = settings.get("LLM_API_DOMAIN", ""), settings.get("LLM_API_ALLOWED_IPS", "")
+    where = (tr(f"Externe Dienste rufen https://{domain}/v1 mit ihrem Schlüssel auf – nur von diesen Adressen: {ips or '–'}. ",
+                f"External services call https://{domain}/v1 with their key – only from these addresses: {ips or '–'}. ") if domain else
+             tr("Es gibt noch keine Domain für die LLM-API – ohne sie ist kein Schlüssel von außen nutzbar. Einstellungen → KI-Anbieter und Bifrost. ",
+                "There is no domain for the LLM API yet – without it no key can be used from outside. Settings → AI providers and Bifrost. "))
+    ext = []
+    for key in keys:
+        if not key.get("external"):
+            continue
+        remove = (f'<form method="post" action="/access/remove">{ctx.csrf_field()}<input type="hidden" name="name" value="{e(key["name"])}">'
+                  f'<button class="quiet-button"{disabled}>{e(tr("Entfernen", "Remove"))}</button></form>')
+        ext.append([f'<strong>{e(key["name"])}</strong>', e(", ".join(key.get("models") or []) or "–"), remove])
+    services = ui.table([tr("Dienst", "Service"), tr("Erlaubte Modelle", "Allowed models"), ""], ext, cls="plain",
+                        empty=tr("Noch kein externer Dienst.", "No external service yet."))
+    add = (f'<form class="form" method="post" action="/access/add">{ctx.csrf_field()}<h3>{e(tr("Neuen Dienst anlegen", "Add a new service"))}</h3>'
+           + _field(tr("Name", "Name"), "name", values.get("name", ""),
+                    tr("Kleinbuchstaben, Ziffern und Bindestriche, z. B. automation oder crm. Der Name erscheint in der Kostenauswertung.",
+                       "Lower-case letters, digits and hyphens, e.g. automation or crm. The name appears in the cost analysis."),
+                    'required maxlength="31" autocomplete="off"' + disabled)
+           + _field(tr("Budget je Tag (USD)", "Budget per day (USD)"), "day", values.get("day", ""), "", 'required inputmode="decimal" autocomplete="off"' + disabled)
+           + _field(tr("Budget je Monat (USD)", "Budget per month (USD)"), "month", values.get("month", ""), "", 'required inputmode="decimal" autocomplete="off"' + disabled)
+           + f'<button{disabled}>{e(tr("Weiter", "Continue"))}</button></form>')
+    body += ui.section(
+        tr("Externe Dienste", "External services"), services + add,
+        where + tr("Jeder Dienst bekommt einen eigenen Schlüssel, ein Budget je Tag und Monat und höchstens 60 Anfragen je Minute. Der "
+                   "Schlüssel wird beim Anlegen einmal gezeigt; die Budgets eines Dienstes ändern Sie oben. Welche Modelle externe Dienste "
+                   "nutzen dürfen, steht unter Modelle (EXTERNAL_MODELS).",
+                   "Every service gets a key of its own, a budget per day and month and at most 60 requests per minute. The key is shown "
+                   "once when the service is added; change the budgets of a service above. Which models external services may use is "
+                   "set under Models (EXTERNAL_MODELS)."))
+    return ui.page(ctx, "access", tr("Zugänge und Budgets", "Access and budgets"), body, periods=False)
+
+
+def save_budgets(ctx, form):
+    cfg = ctx.app.status.config()
+    ops, values = [], {k: v for k, v in form.items() if k.startswith("b_")}
+    try:
+        for b in (cfg.get("access") or {}).get("budgets", []):
+            raw = form.get("b_" + b["id"])
+            if raw is None:
+                continue
+            new = money(raw)
+            if not isinstance(b.get("limit"), (int, float)) or float(new) != float(b["limit"]):
+                ops.append({"op": "budget", "id": b["id"], "limit": new})
+    except FormError as err:
+        return page_access(ctx, values, str(err))
+    return confirm_page(ctx, "access", tr("Budgets geändert", "Budgets changed"), ops, "/access")
+
+
+def add_service(ctx, form):
+    cfg = ctx.app.status.config()
+    name = form.get("name", "").strip().lower().replace(" ", "-").replace("_", "-")
+    values = {"name": name, "day": form.get("day", ""), "month": form.get("month", "")}
+    try:
+        if not SERVICE_RE.match(name):
+            raise FormError(tr("Der Name darf nur Kleinbuchstaben, Ziffern und Bindestriche enthalten (höchstens 31 Zeichen).",
+                               "The name may only contain lower-case letters, digits and hyphens (at most 31 characters)."))
+        taken = {k.get("name") for k in (cfg.get("access") or {}).get("keys", [])} | {"librechat", "librechat-exempt", "onyx", "guard", "docs"}
+        if name in taken:
+            raise FormError(tr(f"Den Namen {name} gibt es schon.", f"The name {name} is already taken."))
+        day, month = money(values["day"]), money(values["month"])
+        if float(month) < float(day):
+            raise FormError(tr("Das Budget je Monat ist kleiner als das je Tag.", "The budget per month is smaller than the one per day."))
+    except FormError as err:
+        return page_access(ctx, values, str(err))
+    ops = [{"op": "service", "action": "add", "name": name, "day": day, "month": month, "key": "sk-bf-" + secrets.token_hex(24)}]
+    return confirm_page(ctx, "access", tr(f"Externer Dienst {name} angelegt", f"External service {name} added"), ops, "/access")
+
+
+def remove_service(ctx, form):
+    cfg = ctx.app.status.config()
+    name = form.get("name", "")
+    if not any(k.get("external") and k.get("name") == name for k in (cfg.get("access") or {}).get("keys", [])):
+        return page_access(ctx, error=tr("Diesen externen Dienst gibt es nicht.", "There is no such external service."))
+    return confirm_page(ctx, "access", tr(f"Externer Dienst {name} entfernt", f"External service {name} removed"),
+                        [{"op": "service", "action": "remove", "name": name}], "/access")
 
 
 STATUS = {"ok": ("good", ("angewendet", "applied")), "failed": ("critical", ("abgelehnt – alles wie zuvor", "refused – everything as before")),

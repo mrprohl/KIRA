@@ -909,6 +909,8 @@ fi
 
 BIFROST_JSON=$BIFROST/config/bifrost.json
 HASH_BIFROST_BEFORE=$(file_hash "$BIFROST_JSON")
+# the admin interface changed bifrost.json before this run (budgets, external services) – restart Bifrost at the end
+[ "${KIRA_BIFROST_CHANGED:-}" = 1 ] && HASH_BIFROST_BEFORE=changed-before-this-run
 if [ -f "$BIFROST_JSON" ]; then
   info "bifrost/config/bifrost.json exists – models, budgets and keys are kept; only logging switches are updated."
 else

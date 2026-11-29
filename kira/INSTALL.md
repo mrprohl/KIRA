@@ -122,8 +122,8 @@ With `--web` the page is only reachable on the server itself (127.0.0.1), so key
 unencrypted over the network. Fill in the steps (German or English, switch at the top right; every field is explained, more fields
 appear once their switch is on), check the
 summary, start: the page shows the output of `setup.sh` and, if it stops, the reason – correct the value and start
-again. Not asked in the browser: external services with their own virtual key (add them afterwards with
-`scripts/external-service.py`, README, section "Operations"). The assistant only starts while KIRA is not set up yet; afterwards the admin interface
+again. Not asked in the browser: external services with their own virtual key (add them afterwards in the admin
+interface, page "Access and budgets", or with `scripts/external-service.py`). The assistant only starts while KIRA is not set up yet; afterwards the admin interface
 ([admin/README.md](../admin/README.md)) or `setup.sh` change the settings.
 
 Answers for this server:

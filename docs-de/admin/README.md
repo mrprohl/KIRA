@@ -20,6 +20,7 @@ laufen (`bash /opt/kira/setup.sh --web`, [Installation](../kira/INSTALL.md), Sch
 | Agenten | alle Agenten mit Modell, Fähigkeiten, Gruppen; bearbeiten, anlegen, ausblenden, löschen | Dateien des Servers |
 | Gruppen | welche Keycloak-Gruppe welchen Agenten sieht (Matrix), Admin-Gruppe, Gruppe für Agenten ohne Privacy Guard, Builder-Gruppe und Modellgruppen | `agents/groups.env` |
 | Modelle | Modelle der Anbieter, kleines Modell, Modellmapping (Ersatzmodelle, Fallbacks), Preise | `models.env`, `env/setup.env` |
+| Zugänge und Budgets | Obergrenze jedes Budgets (KIRA, Onyx, Prüfungen, Dokumente, externe Dienste) mit dem Verbrauch im laufenden Zeitfenster; externe Dienste über die LLM-API: anlegen (Schlüssel einmal gezeigt), entfernen | `bifrost.json`, `bifrost.env` |
 | Einstellungen | jeder Schalter und Wert, nach dem `setup.sh` fragt, in zehn Abschnitten; Schlüssel der Anbieter, von Slack und Uptime Kuma (nur schreibend) | `env/setup.env` |
 | Änderungen | Aufträge, die auf den Server warten, das Ergebnis jeder Änderung mit der Ausgabe des Servers, Zurücknehmen | der Server |
 
@@ -90,7 +91,7 @@ OpenAI, Azure), der Slack-Webhook und die Uptime-Kuma-URLs lassen sich jederzeit
 (Keycloak-Client-Secrets, NAS-Kennwort, Onyx-Schlüssel, vLLM-Schlüssel) werden nur beim ersten Einschalten ihrer
 Funktion verwendet – später ändern: auf dem Server.
 
-Nicht in der Oberfläche: Budgets (`bifrost.json`), externe Dienste mit eigenem Schlüssel (`scripts/external-service.py`), Versionen
+Nicht in der Oberfläche: das erste Budget einer neuen Funktion (z. B. Agenten ohne Prüfung durch den Privacy Guard – danach fragt `setup.sh` einmal auf dem Server), Versionen
 (`versions.env`, [Aktualisieren](../kira/UPDATING.md)) und der Keycloak-Client von KIRA.
 
 Gut zu wissen:

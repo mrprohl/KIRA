@@ -7,6 +7,7 @@
 #   python3 -I /opt/kira/scripts/external-service.py list
 #   python3 -I /opt/kira/scripts/external-service.py add <name> <USD per day> <USD per month> [--key sk-bf-…]
 #   python3 -I /opt/kira/scripts/external-service.py remove <name>
+# The admin interface does the same on the page "Access and budgets" (admin-apply.py uses the functions below).
 #
 # add     writes VK_EXT_<NAME> to /opt/bifrost/env/bifrost.env (a new key, or --key to keep the one a service has),
 #         adds the virtual key vk-<name> with a budget per day and month and 60 requests per minute to
@@ -32,6 +33,11 @@ CONF = os.path.join(BIFROST, "config", "bifrost.json")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,30}")
 RESERVED = {"librechat", "librechat-exempt", "onyx", "guard", "docs"}
 MONEY = re.compile(r"[0-9]{1,6}([.][0-9]{1,2})?")
+KEY = re.compile(r"sk-bf-[A-Za-z0-9_-]{16,128}")
+
+
+def new_key():
+    return "sk-bf-" + secrets.token_hex(24)
 
 
 def die(text):
@@ -85,12 +91,14 @@ def write_env(lines):
 
 
 def restart():
+    """Bifrost reads bifrost.env only when the container is created – recreate it (that loads bifrost.json too)."""
     if os.environ.get("KIRA_NO_START") == "1":
         return
     running = subprocess.run(["docker", "ps", "-q", "-f", "name=^bifrost$"], capture_output=True, text=True)   # noqa: S603,S607
     if running.returncode == 0 and running.stdout.strip():
-        subprocess.run(["docker", "restart", "bifrost"], check=False, stdout=subprocess.DEVNULL)               # noqa: S603,S607
-        print("Bifrost restarted.")
+        done = subprocess.run(["docker", "compose", "-f", os.path.join(BIFROST, "docker-compose.yml"), "up", "-d",      # noqa: S603,S607
+                               "--force-recreate", "bifrost"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("Bifrost restarted." if done.returncode == 0 else f"Bifrost could not be restarted – run bash {KIRA}/setup.sh.")
     else:
         print("Bifrost is not running – the change applies when it starts.")
 
@@ -118,42 +126,36 @@ def cmd_list():
         print(f"{name:<24} {day if day is not None else '-':>9} {month if month is not None else '-':>10}  {env}")
 
 
-def cmd_add(name, day, month, key):
-    name = name.lower().replace(" ", "-").replace("_", "-")
+def add_service(cfg, have, name, day, month, key, external_models):
+    """Adds the service to cfg (bifrost.json as a dict). have: the lines of bifrost.env as {name: value}.
+    Returns the name of its line in bifrost.env; raises ValueError with the reason."""
     if not NAME.fullmatch(name):
-        die("the name may only contain letters a-z, digits and hyphens (at most 31 characters).")
+        raise ValueError("the name may only contain letters a-z, digits and hyphens (at most 31 characters).")
     if name in RESERVED:
-        die(f"the name {name} is used by KIRA itself.")
+        raise ValueError(f"the name {name} is used by KIRA itself.")
     for value, what in ((day, "per day"), (month, "per month")):
         if not MONEY.fullmatch(value):
-            die(f"the budget {what} must be an amount in USD like 5 or 7.5.")
+            raise ValueError(f"the budget {what} must be an amount in USD like 5 or 7.5.")
     if float(month) < float(day):
-        die("the budget per month is smaller than the budget per day.")
-    if key and not re.fullmatch(r"sk-bf-[A-Za-z0-9_-]{16,128}", key):
-        die("--key must be a virtual key of the form sk-bf-… (letters, digits, - and _).")
-    cfg = load()
+        raise ValueError("the budget per month is smaller than the budget per day.")
+    if not KEY.fullmatch(key):
+        raise ValueError("the key must be a virtual key of the form sk-bf-… (letters, digits, - and _).")
     gov = cfg.setdefault("governance", {})
     if any(vk.get("id") == f"vk-{name}" or vk.get("name") == name for vk in gov.get("virtual_keys", [])):
-        die(f"there is already a virtual key for {name} – external-service.py list")
-    env, have = env_name(name), env_file(ENV)
+        raise ValueError(f"there is already a virtual key for {name}.")
+    env = env_name(name)
     if env in have:
-        die(f"{env} already exists in {ENV} – remove that line first or choose another name.")
-    if key and key in have.values():
-        die("this key already belongs to another service – each service needs its own.")
+        raise ValueError(f"{env} already exists in bifrost.env – remove that line first or choose another name.")
+    if key in have.values():
+        raise ValueError("this key already belongs to another service – each service needs its own.")
     wanted = {}
-    for m in model("EXTERNAL_MODELS").split():
+    for m in external_models.split():
         prov, _, short = m.partition("/")
         wanted.setdefault(prov, []).append(short)
     configs = [{"provider": p, "weight": 1, "key_ids": ["*"], "allowed_models": ms}
                for p, ms in wanted.items() if cfg.get("providers", {}).get(p, {}).get("keys")]
     if not configs:
-        die("none of the providers of EXTERNAL_MODELS (kira/models.env) has a key in bifrost.json.")
-    key = key or "sk-bf-" + secrets.token_hex(24)
-    with open(ENV, encoding="utf-8") as fh:
-        lines = fh.readlines()
-    if lines and not lines[-1].endswith("\n"):
-        lines[-1] += "\n"
-    write_env(lines + [f"{env}={key}\n"])
+        raise ValueError("none of the providers of EXTERNAL_MODELS (kira/models.env) has a key in bifrost.json.")
     gov.setdefault("budgets", []).extend([
         {"id": f"budget-{name}-1d", "max_limit": float(day), "reset_duration": "1d", "virtual_key_id": f"vk-{name}"},
         {"id": f"budget-{name}-1M", "max_limit": float(month), "reset_duration": "1M", "virtual_key_id": f"vk-{name}"}])
@@ -161,7 +163,49 @@ def cmd_add(name, day, month, key):
     gov.setdefault("virtual_keys", []).append({
         "id": f"vk-{name}", "name": name, "description": f"External service {name} via the LLM API", "value": f"env.{env}",
         "is_active": True, "calendar_aligned": True, "provider_configs": configs, "rate_limit_id": f"rl-{name}"})
+    return env
+
+
+def remove_service(cfg, name):
+    """Takes the service out of cfg; returns the name of its line in bifrost.env. ValueError if there is none."""
+    gov = cfg.get("governance", {})
+    vk = next((v for v in gov.get("virtual_keys", []) if v.get("name") == name and v.get("value", "").startswith("env.VK_EXT_")), None)
+    if not vk:
+        raise ValueError(f"there is no external service {name}.")
+    gov["virtual_keys"] = [v for v in gov["virtual_keys"] if v is not vk]
+    gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != vk["id"]]
+    gov["rate_limits"] = [r for r in gov.get("rate_limits", []) if r.get("id") != vk.get("rate_limit_id")]
+    if not gov["rate_limits"]:
+        del gov["rate_limits"]
+    return vk["value"][4:]
+
+
+def set_budget(cfg, budget_id, limit):
+    """New upper limit (USD) of an existing budget. ValueError if the budget does not exist or the amount is no amount."""
+    if not MONEY.fullmatch(limit) or float(limit) <= 0:
+        raise ValueError("a budget must be an amount in USD above 0, like 5 or 7.5.")
+    for b in cfg.get("governance", {}).get("budgets", []):
+        if b.get("id") == budget_id:
+            b["max_limit"] = float(limit)
+            return
+    raise ValueError(f"there is no budget {budget_id}.")
+
+
+def cmd_add(name, day, month, key):
+    name = name.lower().replace(" ", "-").replace("_", "-")
+    cfg = load()
+    key = key or new_key()
+    try:
+        env = add_service(cfg, env_file(ENV), name, day, month, key, model("EXTERNAL_MODELS"))
+    except ValueError as err:
+        die(str(err))
+    with open(ENV, encoding="utf-8") as fh:
+        lines = fh.readlines()
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    write_env(lines + [f"{env}={key}\n"])
     save(cfg)
+    configs = cfg["governance"]["virtual_keys"][-1]["provider_configs"]
     setup = env_file(os.path.join(KIRA, "env", "setup.env"))
     domain = setup.get("LLM_API_DOMAIN", "")
     print(f"Service {name} added: {day} USD per day, {month} USD per month, 60 requests per minute.")
@@ -176,16 +220,10 @@ def cmd_add(name, day, month, key):
 
 def cmd_remove(name):
     cfg = load()
-    gov = cfg.get("governance", {})
-    vk = next((v for v in gov.get("virtual_keys", []) if v.get("name") == name and v.get("value", "").startswith("env.VK_EXT_")), None)
-    if not vk:
-        die(f"there is no external service {name} – external-service.py list")
-    env = vk["value"][4:]
-    gov["virtual_keys"] = [v for v in gov["virtual_keys"] if v is not vk]
-    gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != vk["id"]]
-    gov["rate_limits"] = [r for r in gov.get("rate_limits", []) if r.get("id") != vk.get("rate_limit_id")]
-    if not gov["rate_limits"]:
-        del gov["rate_limits"]
+    try:
+        env = remove_service(cfg, name)
+    except ValueError as err:
+        die(str(err))
     save(cfg)
     with open(ENV, encoding="utf-8") as fh:
         write_env([line for line in fh if not line.startswith(env + "=")])

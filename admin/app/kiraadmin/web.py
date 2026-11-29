@@ -632,8 +632,9 @@ ROUTES = {"/": page_overview, "/operations": page_operations, "/costs": page_cos
           "/findings": page_findings, "/requests": page_requests, "/chats": page_chats, "/audit": page_audit,
           "/unlock": page_unlock, "/agents": manage.page_agents, "/agents/edit": manage.page_agent_edit,
           "/groups": manage.page_groups, "/models": manage.page_models, "/changes": manage.page_changes,
-          "/settings": manage.page_settings}
-POSTS = {"/agents/save": manage.save_agent, "/agents/delete": manage.delete_agent, "/groups/save": manage.save_groups,
+          "/settings": manage.page_settings, "/access": manage.page_access}
+POSTS = {"/access/save": manage.save_budgets, "/access/add": manage.add_service, "/access/remove": manage.remove_service,
+         "/agents/save": manage.save_agent, "/agents/delete": manage.delete_agent, "/groups/save": manage.save_groups,
          "/models/save": manage.save_models, "/settings/save": manage.save_settings, "/changes/submit": manage.submit, "/changes/revert": manage.revert}
 
 

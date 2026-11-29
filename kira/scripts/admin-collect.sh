@@ -136,12 +136,18 @@ for path in sorted(glob.glob(os.path.join(agents_dir, "[0-9][0-9]-*.env"))):
     agents.append({"file": stem, "env": env_file(path, lambda k: True), "md": text(os.path.join(agents_dir, stem + ".md")),
                    "md_en": text(os.path.join(agents_dir, stem + ".en.md"))})
 allowed = set()
+access = {"keys": [], "budgets": []}      # virtual keys and their budgets for the page "Access and budgets" – never a key itself
 try:
     gov = json.load(open("/opt/bifrost/config/bifrost.json", encoding="utf-8")).get("governance", {})
     for vk in gov.get("virtual_keys", []):
+        models = sorted(f"{pc.get('provider')}/{m}" for pc in vk.get("provider_configs", []) for m in pc.get("allowed_models", []))
         if vk.get("id") == "vk-librechat":
-            for pc in vk.get("provider_configs", []):
-                allowed |= {f"{pc.get('provider')}/{m}" for m in pc.get("allowed_models", [])}
+            allowed |= set(models)
+        access["keys"].append({"id": str(vk.get("id", "")), "name": str(vk.get("name", "")), "description": str(vk.get("description", "")),
+                               "external": str(vk.get("value", "")).startswith("env.VK_EXT_"), "models": models})
+    for b in gov.get("budgets", []):
+        access["budgets"].append({"id": str(b.get("id", "")), "key": str(b.get("virtual_key_id", "")),
+                                  "limit": b.get("max_limit"), "reset": str(b.get("reset_duration", ""))})
 except (OSError, ValueError):
     pass
 config = {"time": now.isoformat(timespec="seconds"), "agents": agents,
@@ -153,7 +159,7 @@ config = {"time": now.isoformat(timespec="seconds"), "agents": agents,
           "models_own": env_file(os.path.join(KIRA, "env", "models.env"), lambda k: True),
           "mapping": env_file(os.path.join(KIRA, "env", "setup.env"),
                               {"MODEL_FALLBACKS", "MODEL_REPLACEMENTS", "AZURE_FALLBACK_OUT"}.__contains__),
-          "allowed_models": sorted(allowed)}
+          "allowed_models": sorted(allowed), "access": access}
 # all settings of the schema (admin/app/kiraadmin/settings.json) with their current values – no secrets: of those
 # only whether one is stored
 try:
