@@ -149,6 +149,25 @@ class WebTests(unittest.TestCase):
         self.assertEqual(tiles.get("Abgelehnt"), "1", tiles)
         self.assertIn("dazu 4 Chat-Titel", text)
         self.assertIn("Chat-Titel (automatisch)", text)           # the refused title is still listed, marked as such
+        # filter of the list: by category, decision and kind; unknown values are ignored
+        demo.events = [dict(base, decision="refuse", endpoint="chat", categories=["illegal"]),
+                       dict(base, decision="local", endpoint="chat", categories=["iban", "email"]),
+                       dict(base, decision="refuse", endpoint="title", categories=["Violent"])]
+        try:
+            rows = lambda q: re.findall(r"<tr><td>[^<]+</td><td>.*?</tr>", self.site.request("GET", "/findings?d=1" + q)[2], re.S)  # noqa: E731
+            self.assertEqual(len(rows("")), 3)
+            self.assertEqual(len(rows("&cat=illegal")), 1)
+            self.assertIn("illegal", rows("&cat=illegal")[0])
+            self.assertEqual(len(rows("&dec=refuse")), 2)
+            self.assertEqual(len(rows("&dec=refuse&kind=chat")), 1)
+            self.assertEqual(len(rows("&cat=iban&dec=refuse")), 0)
+            self.assertEqual(len(rows("&cat=%3Cscript%3E&dec=x")), 3)
+            page = self.site.request("GET", "/findings?d=1&cat=illegal")[2]
+            self.assertIn('<option value="illegal" selected>', page)
+            self.assertIn("Filter aufheben", page)
+            self.assertNotIn("<script>", page)
+        finally:
+            demo.events = kept
 
     def test_pages_show_no_names_without_unlock(self):
         for path in ("/", "/operations", "/costs", "/usage", "/findings", "/requests", "/chats", "/audit", "/access",

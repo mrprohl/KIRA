@@ -439,8 +439,40 @@ def page_findings(ctx):
                        ui.bar_list(sorted(cats.values(), key=lambda r: -r["total"]), "name", "total", fmt_num,
                                    tr("Befunde", "Findings"),
                                    [(tr(*DECISIONS["local"]), "local", fmt_num), (tr(*DECISIONS["refuse"]), "refuse", fmt_num)]))
-    latest = [ev for ev in every if ev.get("decision") in ("local", "refuse") or ev.get("failed")][-200:][::-1]
     kinds = {"chat": tr("Nachricht", "Message"), "title": tr("Chat-Titel (automatisch)", "Chat title (automatic)")}
+    found = [ev for ev in every if ev.get("decision") in ("local", "refuse") or ev.get("failed")]
+    # filter of the list: category, decision, kind – offered are the values that occur in the period
+    all_cats = sorted({c for ev in found for c in ev.get("categories") or []}, key=str.lower)
+    want_cat = ctx.query.get("cat", [""])[0]
+    want_dec = ctx.query.get("dec", [""])[0]
+    want_kind = ctx.query.get("kind", [""])[0]
+    want_cat = want_cat if want_cat in all_cats else ""
+    want_dec = want_dec if want_dec in ("local", "refuse", "failed") else ""
+    want_kind = want_kind if want_kind in ("chat", "title") else ""
+    latest = [ev for ev in found
+              if (not want_cat or want_cat in (ev.get("categories") or []))
+              and (not want_dec or (ev.get("failed") if want_dec == "failed" else ev.get("decision") == want_dec))
+              and (not want_kind or (ev.get("endpoint") == "title") == (want_kind == "title"))]
+    matches = len(latest)
+    latest = latest[-200:][::-1]
+
+    def options(pairs, chosen):
+        return "".join(f'<option value="{e(v)}"{" selected" if v == chosen else ""}>{e(label)}</option>' for v, label in pairs)
+    active = bool(want_cat or want_dec or want_kind)
+    filters = (
+        f'<form class="filters" method="get" action="/findings"><input type="hidden" name="d" value="{ctx.days}">'
+        f'<label for="f_cat">{e(tr("Kategorie", "Category"))}</label><select id="f_cat" name="cat">'
+        + options([("", tr("alle", "all"))] + [(c, c) for c in all_cats], want_cat) + "</select>"
+        f'<label for="f_dec">{e(tr("Entscheidung", "Decision"))}</label><select id="f_dec" name="dec">'
+        + options([("", tr("alle", "all")), ("refuse", tr(*DECISIONS["refuse"])), ("local", tr(*DECISIONS["local"])),
+                   ("failed", tr("Prüfung fehlgeschlagen", "Check failed"))], want_dec) + "</select>"
+        f'<label for="f_kind">{e(tr("Art", "Kind"))}</label><select id="f_kind" name="kind">'
+        + options([("", tr("alle", "all")), ("chat", kinds["chat"]), ("title", kinds["title"])], want_kind) + "</select>"
+        f'<button>{e(tr("Filtern", "Filter"))}</button>'
+        + (f' <a href="/findings?d={ctx.days}">{e(tr("Filter aufheben", "Clear filter"))}</a>' if active else "")
+        + f'</form><p class="hint" role="status">{e(tr(f"{fmt_num(matches)} Befunde", f"{fmt_num(matches)} findings"))}'
+        + (e(tr(" passen zum Filter", " match the filter")) if active else "")
+        + (e(tr(" – gezeigt werden die letzten 200", " – the latest 200 are shown")) if matches > 200 else "") + ".</p>")
     rows = [[e(fmt_dt(ev["ts"], seconds=True)),
              e(tr(*DECISIONS["external"])) if ev.get("decision") == "external" else
              ui.pill("critical" if ev.get("decision") == "refuse" else "warning",
@@ -448,8 +480,9 @@ def page_findings(ctx):
              e(", ".join(ev.get("categories") or []) or "–"), e(kinds.get(ev.get("endpoint"), ev.get("endpoint") or "")), e(ev.get("mode") or ""),
              ui.pill("warning", tr("fehlgeschlagen", "failed")) if ev.get("failed") else ""] for ev in latest]
     body += ui.section(tr("Letzte Befunde", "Latest findings"),
-                       ui.table([tr("Zeit", "Time"), tr("Entscheidung", "Decision"), tr("Kategorien", "Categories"),
-                                 tr("Art", "Kind"), tr("Modus", "Mode"), tr("Prüfung", "Check")], rows),
+                       filters + ui.table([tr("Zeit", "Time"), tr("Entscheidung", "Decision"), tr("Kategorien", "Categories"),
+                                           tr("Art", "Kind"), tr("Modus", "Mode"), tr("Prüfung", "Check")], rows,
+                                          empty=tr("Kein Befund passt zu diesem Filter.", "No finding matches this filter.") if active else None),
                        tr("Zu jedem neuen Chat lässt KIRA automatisch einen Titel erzeugen. Der Privacy Guard prüft auch diese "
                           "Anfrage und entscheidet wie bei der Nachricht – deshalb steht eine abgelehnte erste Nachricht hier zweimal. "
                           "In den Zahlen oben zählt sie einmal.",

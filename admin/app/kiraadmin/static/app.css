@@ -150,6 +150,9 @@ button[disabled] { opacity: 0.5; cursor: not-allowed; }
 .agent-icon { vertical-align: middle; border-radius: 7px; margin-right: 4px; } .agent-icon.large { border-radius: 13px; }
 .icon-choice { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 4px 0 10px; }
 .icon-choice legend { font-weight: 600; padding: 0 6px; } .icon-choice p { margin: 0; } .icon-choice label { margin-top: 6px; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 6px; }
+.filters label { font-weight: 600; margin: 0 -4px 0 6px; } .filters label:first-of-type { margin-left: 0; }
+.filters select { width: auto; max-width: 30ch; } .filters button { padding: 5px 12px; }
 input.amount { width: 9ch; text-align: right; font-variant-numeric: tabular-nums; }
 input.key { width: min(100%, 62ch); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; }
 .note label { display: block; margin-bottom: 6px; } .note .hint { margin: 6px 0 0; }
