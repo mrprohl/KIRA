@@ -210,7 +210,10 @@ How it works:
 - The settings `observe` / `inform` / `enforce` do not apply to these agents. Who uses them is responsible for the
   data – clarify the purpose with your data protection officer.
 - Not possible with `CONFIDENTIAL=true` (always local anyway) or for the image agent. Without the privacy guard
-  `GUARD_EXEMPT` has no effect.
+  only the group restriction applies. Without `GUARD_EXEMPT_GROUP` (or without agents per group) such agents stay
+  hidden.
+- Shipped: the agent `security` (`agents/95-security.*`, IT security: logs, alerts, phishing, hardening, incidents) –
+  it appears as soon as `GUARD_EXEMPT_GROUP` and its group line are set; not wanted: `ENABLED=false`.
 
 ## Other requests
 

@@ -25,9 +25,9 @@ ENDPOINT = "Bifrost"               # name of the custom endpoint (invisible to u
 PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "vllm": "Lokal", "azure": "Azure"}
 # CONFIDENTIAL=true: answers and titles from the local answer model of the privacy guard (vLLM, kira/PRIVACY-GUARD.md)
 LOCAL_MODEL = "vllm/kira-answer"
-# GUARD_EXEMPT=true: the agent's requests use the virtual key that the privacy guard does not check
-# (BIFROST_EXEMPT_API_KEY = vk-librechat-exempt) on own endpoints "Bifrost Direkt …" – only for the group
-# GUARD_EXEMPT_GROUP in groups.env (all other groups get these endpoints removed)
+# GUARD_EXEMPT=true: the agent is only shown to the group GUARD_EXEMPT_GROUP in groups.env (without it: hidden); with the
+# privacy guard its requests use the virtual key the guard does not check (BIFROST_EXEMPT_API_KEY = vk-librechat-exempt)
+# on own endpoints "Bifrost Direkt …", which all other groups get removed
 EXEMPT_LABEL = "Direkt"
 EXEMPT_AGENTS, EXEMPT_MODELS = [], []
 BIFROST_JSON = os.environ.get("BIFROST_JSON", "/opt/bifrost/config/bifrost.json")
@@ -372,9 +372,6 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         want_templates = is_yes(a.get("TEMPLATES", "false"), "TEMPLATES", where)
         confidential = is_yes(a.get("CONFIDENTIAL", "false"), "CONFIDENTIAL", where)
         exempt = is_yes(a.get("GUARD_EXEMPT", "false"), "GUARD_EXEMPT", where)
-        if exempt and not setup["PRIVACY_GUARD"]:
-            notes.append(f"{where}: GUARD_EXEMPT=true without effect – the privacy guard is off")
-            exempt = False
         if exempt and confidential:
             fail(f"{where}: GUARD_EXEMPT=true and CONFIDENTIAL=true contradict each other – a confidential agent "
                  "always answers with the local model.")
@@ -456,15 +453,15 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
             docs[name] = {"label": title, "docs": uses_docs, "templates": uses_templates,
                           "confidential": confidential}
         if exempt:
+            EXEMPT_AGENTS.append(name)      # only for GUARD_EXEMPT_GROUP (main/load_groups)
+        bypass = exempt and setup["PRIVACY_GUARD"]
+        if bypass:
             # own endpoint with the key the guard does not check – the model is not added to the checked endpoints
-            EXEMPT_AGENTS.append(name)
             if model not in EXEMPT_MODELS:
                 EXEMPT_MODELS.append(model)
-            notes.append(f"{where}: GUARD_EXEMPT – requests without the privacy check (image generation, speech and "
-                         "titles stay as they are)")
         elif model not in models:
             models.append(model)
-        preset = {"endpoint": exempt_endpoint_name(model) if exempt else fixed_endpoint_name(model), "model": model}
+        preset = {"endpoint": exempt_endpoint_name(model) if bypass else fixed_endpoint_name(model), "model": model}
         if a.get("TEMPERATURE"):
             try:
                 temp = float(a["TEMPERATURE"].replace(",", "."))
@@ -802,10 +799,27 @@ def main():
             "X-LibreChat-User-Id": "{{LIBRECHAT_USER_ID}}",
         }
 
-    if EXEMPT_AGENTS and not setup["AGENT_GROUPS"]:
-        fail(f"GUARD_EXEMPT=true ({', '.join(EXEMPT_AGENTS)}) needs agents per group (AGENT_GROUPS=true) – otherwise "
-             "every user would see these agents. GUARD_EXEMPT_GROUP in agents/groups.env names the only group.")
-    if EXEMPT_AGENTS and not lc.get("BIFROST_EXEMPT_API_KEY"):
+    # agents with GUARD_EXEMPT=true are only for GUARD_EXEMPT_GROUP – without agents per group or without that group they
+    # stay hidden (shipped agents such as "security" are opt-in this way)
+    exempt_group = ""
+    gpath = os.path.join(KIRA_DIR, "agents", GROUPS_FILE)
+    if setup["AGENT_GROUPS"] and os.path.exists(gpath):
+        exempt_group = read_env(gpath).get("GUARD_EXEMPT_GROUP", "")
+    if EXEMPT_AGENTS and not exempt_group:
+        hidden = list(EXEMPT_AGENTS)
+        specs[:] = [sp for sp in specs if sp["name"] not in hidden]
+        notes.append(f"{', '.join(hidden)}: hidden – agents with GUARD_EXEMPT=true are only shown to GUARD_EXEMPT_GROUP in "
+                     "agents/groups.env (needs AGENT_GROUPS=true)")
+        EXEMPT_AGENTS.clear()
+        EXEMPT_MODELS.clear()
+        if not specs:
+            fail("no active agent left – the only ones have GUARD_EXEMPT=true and no GUARD_EXEMPT_GROUP.")
+        if not any(sp.get("default") for sp in specs):
+            specs[0]["default"] = True
+    if EXEMPT_MODELS:
+        notes.append(f"{', '.join(EXEMPT_AGENTS)}: GUARD_EXEMPT – requests without the privacy check (image generation, "
+                     "speech and titles stay as they are)")
+    if EXEMPT_MODELS and not lc.get("BIFROST_EXEMPT_API_KEY"):
         fail("GUARD_EXEMPT=true, but BIFROST_EXEMPT_API_KEY is missing in env/librechat.env – run setup.sh.")
     plan = load_groups(specs, notes) if setup["AGENT_GROUPS"] else {"enabled": False}
     image_agent_id = setup.get("_image_agent_id")
@@ -1107,8 +1121,8 @@ def main():
             print(f"  Group {g}: {', '.join(labels[i['name']] for i in plan['roles'][g])}")
         print(f"  Group {plan['admin_group']} (admins): all agents")
         if plan.get("exempt_group"):
-            print(f"  Without the privacy check (GUARD_EXEMPT): {', '.join(labels[n] for n in EXEMPT_AGENTS)} – only "
-                  f"{plan['exempt_group']} (and the admins)")
+            what = "Without the privacy check (GUARD_EXEMPT)" if EXEMPT_MODELS else "GUARD_EXEMPT (privacy guard off)"
+            print(f"  {what}: {', '.join(labels[n] for n in EXEMPT_AGENTS)} – only {plan['exempt_group']} (and the admins)")
         print("  without one of these groups: no login, no agent")
         print(f"  Own agents: members of {plan['builder_group']} (plus {plan['admin_group']}) with the models of "
               "their model groups:")

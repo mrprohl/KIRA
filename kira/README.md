@@ -247,10 +247,14 @@ Titles, descriptions and instructions are German; with `KIRA_LANGUAGE=en` the En
 | `images` | as `TITLE` in `40-images.env` (Bilder / Images) | Claude Haiku 5.5 (prompt), image: `IMAGE_MODEL` | – | yes | – | yes | – | – |
 | `writing` | Textwerkstatt / Writing | Claude Sonnet 5.5 | – | yes | – | – | yes¹ | yes², templates |
 | `minutes` | Protokoll / Minutes | Claude Sonnet 5.5 | – | yes | – | – | yes¹ | – |
+| `security` ⁴ | Security | Claude Opus 5.5 | yes | yes | – | – | yes¹ | – |
 
 ¹ only with `CODE_INTERPRETER=true` – runs Python and writes documents (section "Code interpreter").
 ² only with `DOCS_ENABLED=true` – searches its own NAS folder (`DOCS`), templates from `_vorlagen` (German for "templates", `TEMPLATES`) –
 [docs/README.md](../docs/README.md). ³ with `DOCS_ENABLED=true` replaced by the agent's own folder.
+⁴ IT security (logs, alerts, phishing, hardening, incidents) with `GUARD_EXEMPT=true`: only visible to
+`GUARD_EXEMPT_GROUP` in `agents/groups.env` (needs `AGENT_GROUPS=true`), otherwise hidden; with the privacy guard its
+chats are not checked ([PRIVACY-GUARD.md](PRIVACY-GUARD.md), section "Agents without the privacy check").
 
 Titles of chats and summaries of long chats: Claude Haiku 5.5. Opus ignores `TEMPERATURE` (Bifrost drops it).
 

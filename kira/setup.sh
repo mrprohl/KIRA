@@ -597,7 +597,9 @@ VK_DOCS=$(env_get "$BIFROST/env/bifrost.env" VK_DOCS)
 # agents without the privacy check (GUARD_EXEMPT=true in the agent file, only for GUARD_EXEMPT_GROUP in groups.env):
 # their requests use an own virtual key that the guard does not check (vk-librechat-exempt, own budget)
 EXEMPT_ON=false
-if is_true PRIVACY_GUARD; then
+# only with agents per group and GUARD_EXEMPT_GROUP – otherwise these agents stay hidden (librechat-config.py)
+if is_true PRIVACY_GUARD && is_true AGENT_GROUPS \
+   && grep -qE '^GUARD_EXEMPT_GROUP=.+' "$( [ -f "$KIRA/agents/groups.env" ] && echo "$KIRA/agents/groups.env" || echo "$KIRA/agents/groups.env.example")" 2>/dev/null; then
   for f in "$KIRA"/agents/*.env; do
     [ "$(basename "$f")" = groups.env ] && continue
     [ "$(env_get "$f" GUARD_EXEMPT)" = true ] && [ "$(env_get "$f" ENABLED)" != false ] && EXEMPT_ON=true

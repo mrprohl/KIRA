@@ -10,7 +10,7 @@ Optionally a privacy guard checks every request with own LLMs before it leaves t
 
 ## Features
 
-- **Chat with fixed agents** (KIRA, code, intranet, images, writing, minutes) – which agents a user sees comes from
+- **Chat with fixed agents** (KIRA, code, intranet, images, writing, minutes, optionally security) – which agents a user sees comes from
   the Keycloak groups; own agents with the models of the user's model groups
 - **LLM gateway** Bifrost: one virtual key per application, budgets per time window, cost logs, fallbacks
 - **Web search** without a search API (SearXNG, Firecrawl), **search in uploaded files** (RAG, no Onyx needed), **intranet search** (Onyx, optional) – the search in the agents' own NAS folders is the separate module below
