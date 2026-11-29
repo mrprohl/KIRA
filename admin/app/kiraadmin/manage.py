@@ -586,6 +586,20 @@ def save_groups(ctx, form):
         if not g["admin"] or not g["groups"]:
             raise FormError(tr("Es braucht die Gruppe der Admins und mindestens eine Gruppe mit Agenten.",
                                "The group of the admins and at least one group with agents are needed."))
+        # what librechat-config.py refuses on the server, said here already and in plain words
+        if g["exempt"] and g["exempt"] not in g["groups"]:
+            raise FormError(tr(f"Die Gruppe {g['exempt']} darf ungeprüfte Agenten sehen, steht aber oben nicht als Zeile. Legen Sie in der "
+                               "Tabelle eine Zeile mit diesem Namen an und haken Sie alle Agenten an, die ihre Mitglieder sehen sollen.",
+                               f"The group {g['exempt']} may see unchecked agents but is not a row above. Add a row with this name to "
+                               "the table and tick all agents its members are to see."))
+        unchecked = {a["env"].get("NAME", "") for a in cfg.get("agents", []) if a["env"].get("GUARD_EXEMPT") == "true"}
+        for name, agents in g["groups"].items():
+            wrong = sorted(unchecked & set(agents))
+            if wrong and name != g["exempt"]:
+                raise FormError(tr(f"Die Gruppe {name} enthält {', '.join(wrong)} – Agenten ohne Prüfung durch den Privacy Guard darf nur "
+                                   "die Gruppe sehen, die unter „Besondere Gruppen“ dafür eingetragen ist.",
+                                   f"The group {name} contains {', '.join(wrong)} – agents not checked by the privacy guard may only be "
+                                   "seen by the group entered for them under \"Special groups\"."))
         for line in form.get("model_groups", "").replace("\r", "").split("\n"):
             if not line.strip():
                 continue

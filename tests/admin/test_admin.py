@@ -444,6 +444,11 @@ class ManageTests(unittest.TestCase):
         self.assertIn("BUILDER_GROUP=kira-builder\nbuilder.kira-model-default=anthropic/claude-haiku-5-5,openai/gpt-6-luna\n", text)
         self.assertIn("keinen Agenten", self.post("/groups/save", dict(base, rows="1"))[2])
         self.assertIn("Modellgruppe", self.post("/groups/save", dict(base, rows="1", a0="kira", model_groups="x=kein modell"))[2])
+        # the group for unchecked agents must be a row of the table – said in the form, not only by the server
+        page = self.post("/groups/save", dict(base, rows="1", a0="kira", exempt="kira-users-guard-exempt"))[2]
+        self.assertIn("steht aber oben nicht als Zeile", page)
+        self.assertNotIn('name="payload"', page)
+        self.assertIn('name="payload"', self.post("/groups/save", dict(base, rows="1", a0="kira", exempt="kira-users-default"))[2])
         models = {"ANTHROPIC_MODELS": "claude-sonnet-5-5\nclaude-opus-5-5\nclaude-haiku-5-5\nclaude-sonnet-6", "OPENAI_MODELS": "gpt-6-astra gpt-6.1-sol gpt-6.1-terra gpt-6-luna",
                   "SMALL_MODEL": "anthropic/claude-haiku-5-5", "DEFAULT_FALLBACKS": "anthropic/claude-sonnet-5-5=openai/gpt-6.1-sol\nopenai/gpt-6.1-sol=anthropic/claude-sonnet-5-5",
                   "MODEL_PRICES": "claude-haiku-5-5=0.1/0.5\nclaude-sonnet-5-5=2/10\ngpt-6.1-sol=2/10", "MODEL_REPLACEMENTS": "",
