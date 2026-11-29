@@ -106,4 +106,11 @@ PYCHECK
   cp /opt/caddy/config/Caddyfile "$OUT/Caddyfile-$name" 2>/dev/null || true
   cp /opt/bifrost/config/bifrost.json "$OUT/bifrost-$name.json" 2>/dev/null || true
 done
+# setup.sh --apply (used by the admin interface) must never wait for an answer: on a fresh /opt it stops at once
+if [ $# -eq 0 ]; then
+  reset_opt
+  out=$(timeout 60 bash /opt/kira/setup.sh --apply < /dev/null 2>&1); rc=$?
+  if [ $rc -eq 1 ] && grep -q "needs an answer that only the server can give" <<<"$out"; then printf '%-14s %s\n' "--apply" "ok"
+  else printf '%-14s %s\n' "--apply" "FAILED (exit $rc – expected a stop at the first question)"; failed=1; fi
+fi
 [ $failed -eq 0 ] || { echo "At least one profile failed – logs in $OUT." >&2; exit 1; }

@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+# ============================================================================
+# admin-apply.py – applies the changes requested in the admin interface (stack admin). Runs on the host as root
+# (cron, every minute, only with ADMIN_ENABLED=true); the interface itself can change nothing on the server.
+#
+#   /opt/admin/queue/pending/<id>.json   written by admin-web: who, what, and a list of operations
+#   /opt/admin/data/changes.jsonl        result of every request (read by admin-web): ok / failed / rejected
+#   /opt/admin/history/<id>/             the files as they were before the change (for "revert"), last 50 changes
+#
+# A request is untrusted input – admin-web is reachable from the network. So:
+#   - only the operations below, only on the files listed in ALLOWED, every value checked against a fixed form
+#   - nothing from a request is ever executed; the only command run is  bash /opt/kira/setup.sh --apply
+#   - setup.sh checks the result as a whole (agents, groups, models); if it fails, the files are put back and
+#     setup.sh runs again, so a refused change leaves KIRA as it was
+#
+# Operations:  {"op": "write", "path": …, "text": …}      text file (agent settings, instruction, groups, models)
+#              {"op": "image", "path": …, "data": <base64>}   agent icon (PNG, JPEG, WebP)
+#              {"op": "delete", "path": …}
+#              {"op": "setenv", "values": {KEY: value}}        some keys of kira/env/setup.env (SETUP_KEYS)
+#              {"op": "revert", "id": <request id>}            put the files of an earlier change back
+#
+#   admin-apply.py            process the queue once
+#   admin-apply.py --check <file>   only validate a request file (exit 1 with the reason)
+# Python standard library only.
+# ============================================================================
+import base64
+import datetime
+import fcntl
+import json
+import os
+import re
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+ROOT = os.path.realpath(os.environ.get("KIRA_ROOT", "/opt"))   # tests use a copy
+ADMIN = os.path.join(ROOT, "admin")
+PENDING = os.path.join(ADMIN, "queue", "pending")
+DATA = os.path.join(ADMIN, "data")
+HISTORY = os.path.join(ADMIN, "history")
+SETUP_CMD = shlex.split(os.environ.get("KIRA_SETUP_CMD", "")) or ["bash", f"{ROOT}/kira/setup.sh", "--apply"]
+COLLECT_CMD = shlex.split(os.environ.get("KIRA_COLLECT_CMD", "")) or ["bash", f"{ROOT}/kira/scripts/admin-collect.sh"]
+MAX_REQUEST = 3 * 1024 * 1024
+MAX_OPS, MAX_TEXT, MAX_IMAGE, KEEP = 60, 200 * 1024, 256 * 1024, 50
+
+AGENT = r"kira/agents/\d{2}-[a-z0-9][a-z0-9-]{0,40}"
+ID_RE = re.compile(r"^[0-9a-f]{16}$")
+# value of a KEY=VALUE line: bare, or in double quotes without ", $, ` and \ (the files are read, never executed –
+# the limit keeps them harmless for every reader)
+BARE = r"[A-Za-z0-9._/:,+@%=-]*"
+QUOTED = r'"[^"$`\\\r\n]*"'
+AGENT_KEYS = {"NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
+              "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "DOCS", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT", "IMAGES",
+              "CODE", "AGENT_ID", "ENABLED"}
+MODEL_KEYS = {"ANTHROPIC_MODELS", "OPENAI_MODELS", "SMALL_MODEL", "EMBEDDING_MODEL", "DOCS_VISION_DEFAULT",
+              "GUARD_TEST_DEFAULT", "EXTERNAL_MODELS", "ONYX_MODELS", "DEFAULT_FALLBACKS", "MODEL_PRICES"}
+# keys of env/setup.env the interface may set (more in a later stage): model mapping
+SETUP_KEYS = {"MODEL_FALLBACKS": r"^[A-Za-z0-9._/=,: -]{0,4000}$", "MODEL_REPLACEMENTS": r"^[A-Za-z0-9._/=,: -]{0,4000}$",
+              "AZURE_FALLBACK_OUT": r"^(true|false)$"}
+
+
+class Rejected(Exception):
+    """The request breaks a rule – nothing was changed."""
+
+
+def env_lines(text, key_ok, what):
+    for no, line in enumerate(text.split("\n"), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = re.fullmatch(rf"([A-Za-z0-9._-]+)=({BARE}|{QUOTED})", line)
+        if not m or not key_ok(m.group(1)):
+            raise Rejected(f"{what}, line {no}: not allowed")
+
+
+def check_text(path, text):
+    if not isinstance(text, str) or len(text.encode("utf-8", "replace")) > MAX_TEXT or "\x00" in text or "\r" in text:
+        raise Rejected(f"{path}: text too long or with control characters")
+    if re.fullmatch(AGENT + r"\.env", path):
+        env_lines(text, AGENT_KEYS.__contains__, path)
+    elif path == "kira/agents/groups.env":
+        env_lines(text, lambda k: True, path)
+    elif path == "kira/env/models.env":
+        env_lines(text, MODEL_KEYS.__contains__, path)
+    elif not re.fullmatch(AGENT + r"(\.en)?\.md", path):
+        raise Rejected(f"{path}: this file cannot be written")
+
+
+def check_image(path, data):
+    if not re.fullmatch(AGENT + r"\.(png|jpg|webp)", path):
+        raise Rejected(f"{path}: not an icon file of an agent")
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (ValueError, TypeError):
+        raise Rejected(f"{path}: image is not base64") from None
+    kinds = {"png": raw[:8] == b"\x89PNG\r\n\x1a\n", "jpg": raw[:3] == b"\xff\xd8\xff",
+             "webp": raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"}
+    if not raw or len(raw) > MAX_IMAGE or not kinds[path.rsplit(".", 1)[1]]:
+        raise Rejected(f"{path}: not a PNG, JPEG or WebP image of at most {MAX_IMAGE // 1024} KB")
+    return raw
+
+
+def check_delete(path):
+    if not (re.fullmatch(AGENT + r"\.(env|md|en\.md|png|jpg|webp|svg)", path) or path == "kira/env/models.env"):
+        raise Rejected(f"{path}: this file cannot be deleted")
+
+
+def validate(req):
+    """Checks a request and returns the plan: [(kind, relative path, content)] with kind write/delete/setenv."""
+    if not isinstance(req, dict) or not ID_RE.match(str(req.get("id", ""))):
+        raise Rejected("no valid id")
+    ops = req.get("ops")
+    if not isinstance(ops, list) or not 0 < len(ops) <= MAX_OPS:
+        raise Rejected("no operations (or too many)")
+    for field in ("actor", "title"):
+        if not isinstance(req.get(field), str) or not 0 < len(req[field]) <= 300 or re.search(r"[\x00-\x1f]", req[field]):
+            raise Rejected(f"{field} is missing")
+    plan, seen = [], set()
+    for op in ops:
+        if not isinstance(op, dict):
+            raise Rejected("operation is not an object")
+        kind, path = op.get("op"), op.get("path")
+        if kind in ("write", "image", "delete"):
+            if not isinstance(path, str) or path in seen:
+                raise Rejected("path missing or used twice")
+            seen.add(path)
+        if kind == "write":
+            check_text(path, op.get("text"))
+            plan.append(("write", path, op["text"].encode("utf-8")))
+        elif kind == "image":
+            plan.append(("write", path, check_image(path, op.get("data"))))
+        elif kind == "delete":
+            check_delete(path)
+            plan.append(("delete", path, None))
+        elif kind == "setenv":
+            values = op.get("values")
+            if not isinstance(values, dict) or not values:
+                raise Rejected("setenv without values")
+            for key, value in values.items():
+                if key not in SETUP_KEYS or not isinstance(value, str) or not re.match(SETUP_KEYS[key], value):
+                    raise Rejected(f"setup.env: {key} cannot be set this way")
+            plan.append(("setenv", "kira/env/setup.env", dict(values)))
+        elif kind == "revert":
+            if len(ops) != 1 or not ID_RE.match(str(op.get("id", ""))):
+                raise Rejected("revert stands alone and names a request id")
+            plan.append(("revert", op["id"], None))
+        else:
+            raise Rejected(f"unknown operation {str(kind)[:30]!r}")
+    return plan
+
+
+# ---------------------------------------------------------------- files
+def inside(path):
+    """Absolute path of a relative one below ROOT; refuses anything that leaves it or passes a symbolic link."""
+    full = os.path.join(ROOT, path)
+    parent = os.path.realpath(os.path.dirname(full))
+    if parent != os.path.dirname(os.path.normpath(full)) or os.path.islink(full):
+        raise Rejected(f"{path}: not a plain file below {ROOT}")
+    return full
+
+
+def read_request(path):
+    """A request file as admin-web wrote it – a regular file of limited size, never a link."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as fh:
+        st = os.fstat(fh.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_REQUEST:
+            raise Rejected("not a regular file or too large")
+        try:
+            return json.loads(fh.read().decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise Rejected("not JSON") from None
+
+
+def write_file(full, content, mode=0o644):
+    tmp = full + ".admin-tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(content)
+    os.chmod(tmp, mode)
+    os.replace(tmp, full)
+
+
+def set_env(full, values):
+    """Replace or append KEY="value" lines, as setup.sh writes them."""
+    lines = open(full, encoding="utf-8").read().split("\n") if os.path.exists(full) else []
+    left = dict(values)
+    for i, line in enumerate(lines):
+        key = line.split("=", 1)[0]
+        if key in left and "=" in line:
+            lines[i] = f'{key}="{left.pop(key)}"'
+    lines = [ln for ln in lines if ln != ""] + [f'{k}="{v}"' for k, v in left.items()]
+    write_file(full, ("\n".join(lines) + "\n").encode("utf-8"), 0o600)
+
+
+def backup(req_id, paths):
+    """Keep the current version of every file the change touches (or note that it did not exist)."""
+    folder = os.path.join(HISTORY, req_id)
+    os.makedirs(os.path.join(folder, "files"), mode=0o700, exist_ok=True)
+    manifest = {}
+    for path in paths:
+        full = inside(path)
+        manifest[path] = os.path.isfile(full)
+        if manifest[path]:
+            dst = os.path.join(folder, "files", path)
+            os.makedirs(os.path.dirname(dst), mode=0o700, exist_ok=True)
+            shutil.copy2(full, dst)
+    with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh)
+    return folder
+
+
+def restore(folder):
+    """Put the files of a backup back; returns the paths."""
+    with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    for path, existed in manifest.items():
+        full = inside(path)
+        if existed:
+            shutil.copy2(os.path.join(folder, "files", path), full)
+        elif os.path.isfile(full):
+            os.unlink(full)
+    return sorted(manifest)
+
+
+def apply_plan(plan):
+    for kind, path, content in plan:
+        full = inside(path)
+        if kind == "write":
+            write_file(full, content, 0o600 if path.startswith("kira/env/") else 0o644)
+        elif kind == "delete":
+            if os.path.isfile(full):
+                os.unlink(full)
+        elif kind == "setenv":
+            set_env(full, content)
+
+
+def run(cmd, timeout):
+    """Run a fixed command; (exit code, last lines of its output)."""
+    try:
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             timeout=timeout, check=False)        # cmd is a constant of this script, never from a request
+        out, code = res.stdout.decode("utf-8", "replace"), res.returncode
+    except subprocess.TimeoutExpired as err:
+        out, code = (err.stdout or b"").decode("utf-8", "replace") + "\n(timeout)", 124
+    lines = [ln for ln in out.splitlines() if ln.strip()]
+    return code, "\n".join(lines[-40:])[-6000:]
+
+
+def record(entry):
+    os.makedirs(DATA, exist_ok=True)
+    path = os.path.join(DATA, "changes.jsonl")
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    os.chmod(path, 0o644)
+
+
+def process(req_file):
+    """One request: validate, back up, write, run setup.sh --apply; on failure put everything back."""
+    started = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    entry = {"id": os.path.basename(req_file)[:-5][:16], "actor": "?", "title": "?", "time": started, "files": []}
+    try:
+        req = read_request(req_file)
+        entry.update(id=str(req.get("id", entry["id"]))[:16], actor=str(req.get("actor", "?"))[:300],
+                     title=str(req.get("title", "?"))[:300], requested=str(req.get("time", ""))[:40])
+        plan = validate(req)
+        if plan[0][0] == "revert":
+            source = os.path.join(HISTORY, plan[0][1])
+            if not os.path.isfile(os.path.join(source, "manifest.json")):
+                raise Rejected("the files of that change are no longer kept")
+            with open(os.path.join(source, "manifest.json"), encoding="utf-8") as fh:
+                paths = sorted(json.load(fh))
+            folder = backup(entry["id"], paths)
+            restore(source)
+        else:
+            paths = sorted({p for _, p, _ in plan})
+            folder = backup(entry["id"], paths)
+            apply_plan(plan)
+        entry["files"] = paths
+    except Rejected as err:
+        entry.update(status="rejected", log=str(err))
+        return entry
+    except OSError as err:
+        entry.update(status="rejected", log=f"file error: {err.strerror}")
+        return entry
+    code, log = run(SETUP_CMD, 3600)
+    if code == 0:
+        entry.update(status="ok", log=log)
+    else:
+        restore(folder)
+        code2, _ = run(SETUP_CMD, 3600)
+        entry.update(status="failed", log=log, restored=code2 == 0)
+    entry["finished"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    return entry
+
+
+def remove(path):
+    """Remove an entry of the queue – a file or link by unlinking it, a folder with its content."""
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            os.unlink(path)
+    except OSError:
+        pass
+
+
+def prune_history():
+    try:
+        folders = sorted((os.path.getmtime(os.path.join(HISTORY, d)), d) for d in os.listdir(HISTORY))
+    except OSError:
+        return
+    for _, name in folders[:-KEEP]:
+        shutil.rmtree(os.path.join(HISTORY, name), ignore_errors=True)
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--check":
+        try:
+            validate(read_request(sys.argv[2]))
+        except Rejected as err:
+            sys.exit(f"rejected: {err}")
+        print("ok")
+        return
+    os.makedirs(PENDING, exist_ok=True)
+    os.makedirs(HISTORY, mode=0o700, exist_ok=True)
+    if os.path.islink(PENDING) or os.path.islink(os.path.dirname(PENDING)):
+        sys.exit(f"{PENDING} is a link – refusing to work on it")
+    lock = open(os.path.join(ADMIN, ".apply.lock"), "w", encoding="ascii")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return                                            # another run is still applying
+    try:
+        names = sorted(n for n in os.listdir(PENDING) if re.fullmatch(r"[0-9a-f]{16}\.json", n))
+        for name in sorted(names, key=lambda n: os.lstat(os.path.join(PENDING, n)).st_mtime):
+            path = os.path.join(PENDING, name)
+            entry = process(path)
+            remove(path)
+            record(entry)
+            print(f"{entry['id']} {entry.get('status')}: {entry.get('title')} ({entry.get('actor')})")
+        if names:
+            run(COLLECT_CMD, 300)
+            prune_history()
+        for name in os.listdir(PENDING):                      # anything else in the queue is not a request
+            if re.fullmatch(r"[0-9a-f]{16}\.json", name):
+                continue
+            path = os.path.join(PENDING, name)
+            try:      # a request being written (.<id>.tmp) is left alone for a minute
+                fresh = name.startswith(".") and time.time() - os.lstat(path).st_mtime < 60
+            except OSError:
+                continue
+            if not fresh:
+                remove(path)
+    finally:
+        lock.close()
+
+
+if __name__ == "__main__":
+    main()

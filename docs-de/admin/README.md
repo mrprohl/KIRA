@@ -4,9 +4,8 @@ Eine Weboberfläche für alle, die KIRA betreiben: Läuft alles, was kostet es, 
 gefunden – und, nur nach einer Freischaltung mit Begründung, was in einem Chat stand. Eigene Domain, nur für erlaubte
 IPs, Anmeldung über Keycloak. Schalter: `ADMIN_ENABLED` in `/opt/kira/env/setup.env` (fragt `setup.sh`).
 
-**Stufe 1 (diese Fassung) liest nur.** Einstellungen, Agenten, Gruppen und Modelle in der Oberfläche ändern, das
-Anwenden über einen Dienst auf dem Host und ein Installationsassistent im Browser folgen in den nächsten Stufen – bis
-dahin bleiben `setup.sh` und die Dateien der Weg, KIRA zu ändern.
+**Diese Fassung liest alles und ändert Agenten, Gruppen und Modelle.** Die übrigen Einstellungen und ein
+Installationsassistent im Browser folgen in der nächsten Stufe – bis dahin bleibt dafür `setup.sh` der Weg.
 
 | Seite | Zeigt | Quelle |
 |---|---|---|
@@ -17,7 +16,11 @@ dahin bleiben `setup.sh` und die Dateien der Weg, KIRA zu ändern.
 | Nutzung | aktive Personen, Unterhaltungen und Fragen je Tag, je Agent und je Person | LibreChat-Datenbank |
 | Datenschutz und Sicherheit | Entscheidungen des Privacy Guards je Tag und Kategorie, die letzten Befunde | Bifrost-Log |
 | Chats | Unterhaltungen als Liste ohne Namen, Titel und Inhalte; Klartext nach einer Freischaltung | LibreChat-Datenbank |
-| Protokoll | jede Freischaltung, jeder Klartext-Aufruf, jeder Download, jeder abgewiesene Zugriff | die Oberfläche selbst |
+| Protokoll | jede Freischaltung, jeder Klartext-Aufruf, jeder Download, jeder abgewiesene Zugriff, jede beauftragte Änderung | die Oberfläche selbst |
+| Agenten | alle Agenten mit Modell, Fähigkeiten, Gruppen; bearbeiten, anlegen, ausblenden, löschen | Dateien des Servers |
+| Gruppen | welche Keycloak-Gruppe welchen Agenten sieht (Matrix), Admin-Gruppe, Gruppe für Agenten ohne Privacy Guard, Builder-Gruppe und Modellgruppen | `agents/groups.env` |
+| Modelle | Modelle der Anbieter, kleines Modell, Modellmapping (Ersatzmodelle, Fallbacks), Preise | `models.env`, `env/setup.env` |
+| Änderungen | Aufträge, die auf den Server warten, das Ergebnis jeder Änderung mit der Ausgabe des Servers, Zurücknehmen | der Server |
 
 ## Personenbezogene Daten: Pseudonyme und Freischaltungen
 
@@ -43,6 +46,49 @@ Mitbestimmungsrecht. Die technischen Vorkehrungen oben ersetzen nicht die Abstim
 Datenschutzbeauftragten und dem Personalrat – vor dem Einschalten klären, wer zu welchen Anlässen freischalten darf.
 (Keine Rechtsberatung.)
 
+## KIRA ändern: beauftragen, prüfen, anwenden
+
+Die Oberfläche kann auf dem Server selbst nichts ändern – sie hat keinen Zugriff auf `/opt` und keinen Docker-Socket.
+Eine Änderung geht diesen Weg:
+
+1. **Formular → Unterschiede.** Aus dem Formular (Agent, Gruppen, Modelle) wird eine Liste von Dateioperationen. Bevor
+   etwas geschieht, zeigt die Seite die Unterschiede Zeile für Zeile; der Admin bestätigt.
+2. **Warteschlange.** Der bestätigte Auftrag wird nach `/opt/admin/queue/pending` geschrieben – der einzige Ordner des
+   Servers, in den der Container schreiben kann – und im Protokoll vermerkt (wer, was, welche Dateien).
+3. **Prüfen und Anwenden auf dem Host.** `scripts/admin-apply.py` (cron, jede Minute, als root) behandelt den Auftrag
+   als nicht vertrauenswürdig: nur diese Operationen, nur diese Dateien, jede Zeile in fester Form –
+
+   | Darf geändert werden | Nicht möglich |
+   |---|---|
+   | `kira/agents/NN-name.env`, `.md`, `.en.md`, Symbole (PNG, JPEG, WebP) | jede andere Datei, jeder Pfad außerhalb von `kira/agents` |
+   | `kira/agents/groups.env` | Geheimnisse (`env/*.env`), `setup.sh`, Skripte, Compose-Dateien |
+   | `kira/env/models.env` (die Modellnamen aus `models.env`) | andere Schlüssel |
+   | in `kira/env/setup.env`: `MODEL_FALLBACKS`, `MODEL_REPLACEMENTS`, `AZURE_FALLBACK_OUT` | jeder andere Schalter (Domains, IPs, LAN-Sperre, Privacy Guard …) |
+
+   Nichts aus einem Auftrag wird ausgeführt. Das Skript sichert die bisherigen Dateien, schreibt die neuen und startet
+   `bash /opt/kira/setup.sh --apply` – dieselben Prüfungen wie auf der Konsole (Agenten, Gruppen, Modelle gegen
+   Bifrost), danach der Neustart dessen, was sich geändert hat. **Lehnt `setup.sh` das Ergebnis ab, werden die
+   bisherigen Dateien zurückgelegt** und `setup.sh` läuft erneut; KIRA bleibt, wie es war.
+4. **Ergebnis.** Die Seite „Änderungen“ zeigt angewendet / abgelehnt mit den letzten Zeilen der Ausgabe des Servers.
+   „Zurücknehmen“ stellt die Dateien einer Änderung als neue, geprüfte Änderung wieder her (der Server bewahrt die
+   letzten 50 auf).
+
+Gut zu wissen:
+
+- Das Anwenden dauert etwa eine Minute und startet LibreChat kurz neu – laufende Antworten brechen ab. Änderungen
+  sammeln, statt in der Arbeitszeit viele einzelne zu schicken.
+- `setup.sh --apply` fragt nichts. Ein Modell ohne bekannten Fallback bekommt keinen (Warnung in der Ausgabe – unter
+  Modelle einen setzen); eine Änderung, die eine Antwort braucht, die nur der Server geben kann (z. B. ein
+  Anbieter-Schlüssel für einen neuen Anbieter), bricht mit diesem Hinweis ab und wird zurückgenommen.
+- Eine in der Oberfläche bearbeitete Datei wird in fester Reihenfolge geschrieben, ohne die Kommentare der
+  mitgelieferten Datei.
+- Neue Agenten bekommen eines der vorhandenen Symbole; eigene Symboldateien werden auf dem Server nach
+  `/opt/kira/agents` kopiert.
+- Prüfer sehen diese Seiten, können aber nichts ändern.
+- Ein neues Paket ersetzt die mitgelieferten Agenten (`kira/agents/10-…` bis `60-…`): Änderungen daran aus der
+  Oberfläche gehen mit einem Paket-Update verloren – für Dauerhaftes einen eigenen Agenten anlegen (eigene Nummer und
+  eigener Name) und den mitgelieferten ausblenden.
+
 ## Aufbau
 
 | Container | Aufgabe | Netzwerke |
@@ -54,7 +100,8 @@ Datenschutzbeauftragten und dem Personalrat – vor dem Einschalten klären, wer
   der LibreChat-Datenbank (MongoDB, Rolle `read`) an. Jede Datenbank erreicht `admin-web` über ein eigenes Netzwerk, in
   dem sonst nichts hängt.
 - **Zustand des Servers:** Die Oberfläche hat keinen Docker-Socket. `scripts/admin-collect.sh` (cron, alle 2 Minuten)
-  schreibt `/opt/admin/data/status.json` und die Entscheidungen des Privacy Guards (`guard-events.jsonl`, aufbewahrt
+  schreibt `/opt/admin/data/status.json`, die Konfiguration, die die Oberfläche bearbeitet (`config.json`: Agenten,
+  Gruppen, Modellnamen), und die Entscheidungen des Privacy Guards (`guard-events.jsonl`, aufbewahrt
   für `ADMIN_GUARD_DAYS` Tage, Standard 180); `admin-web` bindet den Ordner nur lesend ein. Geheimnisse stehen dort
   nicht.
 - **Caddy** (`sites/admin.caddy`): erlaubte IPs (`ADMIN_ALLOWED_IPS`), dann die Anmeldung, dann `admin-web`. Die Header
@@ -107,7 +154,10 @@ Wer aus der Gruppe entfernt wird, behält den Zugang höchstens 30 Minuten (Erne
 | Aufgabe | So geht es |
 |---|---|
 | Oberfläche ohne Server ansehen | `cd admin/app && ADMIN_DEMO=true ADMIN_SECRET=x STATE_DIR=/tmp/kira-admin python3 -m kiraadmin.web`, dann `http://localhost:8080` – erfundene Daten, keine Anmeldung |
-| Logs | `docker logs admin-web` · `docker logs admin-login` (Anmeldungen) · `journalctl -t kira-admin` (Sammler) |
+| Logs | `docker logs admin-web` · `docker logs admin-login` (Anmeldungen) · `journalctl -t kira-admin` (Sammler) · `journalctl -t kira-admin-apply` (Änderungen) |
+| Eine Änderung bleibt bei „wartet auf den Server“ | cron startet `scripts/admin-apply.py` jede Minute – von Hand zeigt `python3 -I /opt/kira/scripts/admin-apply.py` den Grund; ein langer `setup.sh`-Lauf (Image-Build) hält den nächsten auf, bis er fertig ist |
+| Einen Auftrag von Hand prüfen | `python3 -I /opt/kira/scripts/admin-apply.py --check /opt/admin/queue/pending/<id>.json` |
+| Frühere Fassungen geänderter Dateien | `/opt/admin/history/<id>/` (nur root), Ergebnis jeder Änderung: `/opt/admin/data/changes.jsonl` |
 | „Der Server hat noch keinen Zustand gemeldet“ | `bash /opt/kira/scripts/admin-collect.sh` – Fehler? cron installiert (`/etc/cron.d/kira`)? |
 | „Bifrost / LibreChat: Daten sind gerade nicht erreichbar“ | das Nur-Lese-Konto fehlt: `setup.sh` erneut ausführen, während beide Datenbanken laufen; `docker logs admin-web` nennt die Art des Fehlers |
 | Kosten je Person sind leer | `SEND_USER_HEADERS=false` – Bifrost bekommt keine Person |

@@ -4,6 +4,7 @@
 # 2 minutes (only with ADMIN_ENABLED=true); the interface itself has no Docker access and reads these files only.
 #
 #   /opt/admin/data/status.json         containers, disk, memory, load, last backup, LAN block, switches, versions
+#   /opt/admin/data/config.json         what the interface edits: agents, groups, model names, model mapping
 #   /opt/admin/data/guard-events.jsonl  decisions of the privacy guard from the Bifrost log (decision and category –
 #                                       the plugin logs neither content nor users); kept for ADMIN_GUARD_DAYS days
 #
@@ -90,7 +91,8 @@ if runs:
 SHOW = {"KIRA_DOMAIN", "KIRA_LANGUAGE", "PRIVACY_GUARD", "GUARD_MODE", "GUARD_TEST", "GUARD_PRIVACY_LEVEL",
         "GUARD_SAFETY_LEVEL", "ONYX_ENABLED", "DOCS_ENABLED", "CODE_INTERPRETER", "IMAGE_GENERATION", "SPEECH",
         "AGENT_GROUPS", "AGENT_BUILDER", "SEND_USER_HEADERS", "LOG_CHAT_CONTENT", "CHAT_RETENTION",
-        "TEMP_CHAT_RETENTION", "BIFROST_LOG_RETENTION", "SLACK", "UPTIME_KUMA", "TERMS_ENABLED", "LAN_BLOCK"}
+        "TEMP_CHAT_RETENTION", "BIFROST_LOG_RETENTION", "SLACK", "UPTIME_KUMA", "TERMS_ENABLED", "LAN_BLOCK",
+        "AZURE_DEPLOYMENTS"}
 
 
 def env_file(path, wanted):
@@ -116,6 +118,42 @@ status = {"time": now.isoformat(timespec="seconds"), "host": os.uname().nodename
           "cpus": os.cpu_count(), "backup": backup, "firewall": json.loads(os.environ["FIREWALL"]),
           "setup": setup, "versions": versions}
 write(os.path.join(DATA, "status.json"), json.dumps(status, ensure_ascii=False))
+
+# what the interface may edit (agents, groups, model names, model mapping) – it has no access to /opt itself
+def text(path, limit=300000):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read(limit)
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+agents_dir = os.path.join(KIRA, "agents")
+agents = []
+for path in sorted(glob.glob(os.path.join(agents_dir, "[0-9][0-9]-*.env"))):
+    stem = os.path.basename(path)[:-4]
+    agents.append({"file": stem, "env": env_file(path, lambda k: True), "md": text(os.path.join(agents_dir, stem + ".md")),
+                   "md_en": text(os.path.join(agents_dir, stem + ".en.md"))})
+allowed = set()
+try:
+    gov = json.load(open("/opt/bifrost/config/bifrost.json", encoding="utf-8")).get("governance", {})
+    for vk in gov.get("virtual_keys", []):
+        if vk.get("id") == "vk-librechat":
+            for pc in vk.get("provider_configs", []):
+                allowed |= {f"{pc.get('provider')}/{m}" for m in pc.get("allowed_models", [])}
+except (OSError, ValueError):
+    pass
+config = {"time": now.isoformat(timespec="seconds"), "agents": agents,
+          "icons": sorted(os.path.basename(p) for ext in ("svg", "png", "webp", "jpg")
+                          for p in glob.glob(os.path.join(agents_dir, "*." + ext))),
+          "groups": text(os.path.join(agents_dir, "groups.env")),
+          "groups_template": text(os.path.join(agents_dir, "groups.env.example")),
+          "models": env_file(os.path.join(KIRA, "models.env"), lambda k: True),
+          "models_own": env_file(os.path.join(KIRA, "env", "models.env"), lambda k: True),
+          "mapping": env_file(os.path.join(KIRA, "env", "setup.env"),
+                              {"MODEL_FALLBACKS", "MODEL_REPLACEMENTS", "AZURE_FALLBACK_OUT"}.__contains__),
+          "allowed_models": sorted(allowed)}
+write(os.path.join(DATA, "config.json"), json.dumps(config, ensure_ascii=False))
 
 # privacy guard: new decisions since the last run. Docker prefixes every line with its time, always in the form
 # 2026-11-29T12:00:01.123456789Z – times in this form can be compared as text

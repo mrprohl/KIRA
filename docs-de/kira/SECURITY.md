@@ -96,8 +96,11 @@ akzeptiert und unter „Akzeptierte Restrisiken“ aufgelistet.
 - Admin-Oberfläche (optional): `admin-web` erreicht die Datenbanken von Bifrost und LibreChat über je ein Netzwerk
   (`kira-admin-*`) mit Nur-Lese-Konten und ist selbst nur von Caddy aus erreichbar (`kira-adminweb-app`). Kein
   Docker-Socket, kein Internet; den Zustand des Servers liest sie aus Dateien, die der Host schreibt. Namen und
-  Chat-Inhalte nur nach einer Freischaltung mit Begründung, jeder Zugriff in einem verketteten Protokoll –
-  [Admin-Oberfläche](../admin/README.md).
+  Chat-Inhalte nur nach einer Freischaltung mit Begründung, jeder Zugriff in einem verketteten Protokoll. Änderungen
+  (Agenten, Gruppen, Modelle) sind Aufträge in einer Warteschlange: Ein Skript auf dem Host prüft sie gegen eine feste
+  Liste von Dateien und Formen, startet `setup.sh` und legt die Dateien zurück, wenn es ablehnt – eine kompromittierte
+  Oberfläche kann höchstens beauftragen, was ein Admin könnte, nie ein Geheimnis, ein Skript oder einen Schalter wie
+  die LAN-Sperre schreiben – [Admin-Oberfläche](../admin/README.md).
 - LAN-Sperre (`kira-egress-firewall`): Container mit Internet erreichen weder LAN noch Host. Ausnahmen: DNS-Server des
   Hosts (Port 53), Keycloak auf Port 443 – **nur für LibreChat, Onyx und den Anmeldedienst der Dokumente** – und das NAS
   auf Port 445 **nur für den Dokumenten-Sync** (der sonst nichts bekommt).

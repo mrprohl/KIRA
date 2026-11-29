@@ -114,6 +114,33 @@ class DemoStatus:
                           "SEND_USER_HEADERS": "true", "LOG_CHAT_CONTENT": "false", "CHAT_RETENTION": "90d"},
                 "versions": {"LIBRECHAT_TAG": "v0.8.9", "BIFROST_TAG": "v2.6.0", "ONYX_TAG": "v5.1.3"}}
 
+    def config(self):
+        def agent(no, name, title, model, **flags):
+            env = {"NAME": name, "TITLE": title, "DESCRIPTION": f"Beispiel-Agent {title}", "MODEL": model,
+                   "ICON": f"{no}-{name}.svg", "ENABLED": "true", "WEB_SEARCH": "true", "FILE_SEARCH": "true"}
+            env.update({k.upper(): "true" for k, v in flags.items() if v})
+            return {"file": f"{no}-{name}", "env": env, "md_en": None,
+                    "md": f"Du bist {title}, ein Assistent der Beispiel-Organisation.\nAntworte knapp und sachlich.\n"}
+        agents = [agent("10", "kira", "KIRA", "anthropic/claude-sonnet-5-5", default=True),
+                  agent("20", "code", "Code", "anthropic/claude-opus-5-5", code=True),
+                  agent("30", "intranet", "Intranet", "anthropic/claude-sonnet-5-5", intranet=True),
+                  agent("50", "writing", "Textwerkstatt", "anthropic/claude-sonnet-5-5", docs=True, templates=True, code=True),
+                  agent("60", "minutes", "Protokolle", "openai/gpt-6.1-sol")]
+        return {"time": self.d.end.isoformat(timespec="seconds"), "agents": agents,
+                "icons": [f"{a['file']}.svg" for a in agents],
+                "groups": ("ADMIN_GROUP=kira-admins\n\nkira-users-default=kira,intranet,writing,minutes\n"
+                           "kira-users-it=kira,code,intranet,writing,minutes\n\nBUILDER_GROUP=kira-builder\n"
+                           "builder.kira-model-default=anthropic/claude-haiku-5-5,openai/gpt-6-luna\n"),
+                "groups_template": "ADMIN_GROUP=kira-admins\n",
+                "models": {"ANTHROPIC_MODELS": "claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5",
+                           "OPENAI_MODELS": "gpt-6-astra gpt-6.1-sol gpt-6.1-terra gpt-6-luna",
+                           "SMALL_MODEL": "anthropic/claude-haiku-5-5",
+                           "DEFAULT_FALLBACKS": "anthropic/claude-sonnet-5-5=openai/gpt-6.1-sol openai/gpt-6.1-sol=anthropic/claude-sonnet-5-5",
+                           "MODEL_PRICES": "claude-haiku-5-5=0.1/0.5 claude-sonnet-5-5=2/10 gpt-6.1-sol=2/10"},
+                "models_own": {}, "mapping": {"MODEL_FALLBACKS": "", "MODEL_REPLACEMENTS": "", "AZURE_FALLBACK_OUT": "true"},
+                "allowed_models": ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5",
+                                   "openai/gpt-6-astra", "openai/gpt-6-luna", "openai/gpt-6.1-sol", "openai/gpt-6.1-terra"]}
+
     def guard_events(self, start, end):
         return [dict(e) for e in self.d.events if start <= e["ts"] <= end]
 

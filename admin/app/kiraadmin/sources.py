@@ -41,6 +41,15 @@ class Status:
             return {}
         return data if isinstance(data, dict) else {}
 
+    def config(self):
+        """config.json of the host collector: agents, groups, model names, model mapping; {} if not there yet."""
+        try:
+            with open(os.path.join(self.dir, "config.json"), encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
     def guard_events(self, start, end):
         """Decisions of the privacy guard in the period, oldest first."""
         out = []

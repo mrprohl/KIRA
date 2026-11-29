@@ -4,9 +4,8 @@ A web interface for the people who run KIRA: is everything running, what does it
 privacy guard find – and, only after an unlock with a reason, what was written in a chat. Own domain, allowed IPs only,
 login via Keycloak. Switch: `ADMIN_ENABLED` in `/opt/kira/env/setup.env` (asked by `setup.sh`).
 
-**Stage 1 (this version) only reads.** Changing settings, agents, groups and models in the interface, applying them
-through a service on the host, and an installation assistant in the browser come in the next stages – until then
-`setup.sh` and the files stay the way to change KIRA.
+**This version reads everything and changes agents, groups and models.** The remaining settings and an installation
+assistant in the browser come in the next stage – until then `setup.sh` stays the way to change them.
 
 | Page | Shows | Source |
 |---|---|---|
@@ -17,7 +16,11 @@ through a service on the host, and an installation assistant in the browser come
 | Usage | active people, conversations and questions per day, per agent and per person | LibreChat database |
 | Privacy and safety | decisions of the privacy guard per day and category, the latest findings | Bifrost log |
 | Chats | conversations as a list without names, titles and content; plain text after an unlock | LibreChat database |
-| Audit log | every unlock, every plain-text view, every download, every refused access | the interface itself |
+| Audit log | every unlock, every plain-text view, every download, every refused access, every change requested | the interface itself |
+| Agents | all agents with model, abilities, groups; edit, create, hide, delete | files of the server |
+| Groups | which Keycloak group sees which agent (matrix), admin group, group for agents without the privacy guard, builder group and model groups | `agents/groups.env` |
+| Models | models of the providers, small model, model mapping (replacement models, fallbacks), prices | `models.env`, `env/setup.env` |
+| Changes | requests waiting for the server, the result of every change with the server's output, revert | the server |
 
 ## Personal data: pseudonyms and unlocks
 
@@ -41,6 +44,45 @@ Reading employees' chats and evaluating use per person touch data protection and
 safeguards above do not replace the agreement with the data protection officer and the staff council – clarify before
 switching the interface on who may unlock for which occasions. (No legal advice.)
 
+## Changing KIRA: request, check, apply
+
+The interface cannot change anything on the server itself – it has no access to `/opt` and no Docker socket. A change
+goes this way:
+
+1. **Form → differences.** The form (agent, groups, models) becomes a list of file operations. Before anything
+   happens, the page shows the differences line by line; the admin confirms.
+2. **Queue.** The confirmed request is written to `/opt/admin/queue/pending` – the only folder of the server the
+   container can write to – and noted in the audit log (who, what, which files).
+3. **Check and apply on the host.** `scripts/admin-apply.py` (cron, every minute, as root) treats the request as
+   untrusted: only these operations, only these files, every line in a fixed form –
+
+   | May be changed | Not possible |
+   |---|---|
+   | `kira/agents/NN-name.env`, `.md`, `.en.md`, icons (PNG, JPEG, WebP) | any other file, any path outside `kira/agents` |
+   | `kira/agents/groups.env` | secrets (`env/*.env`), `setup.sh`, scripts, compose files |
+   | `kira/env/models.env` (the model names of `models.env`) | other keys |
+   | in `kira/env/setup.env`: `MODEL_FALLBACKS`, `MODEL_REPLACEMENTS`, `AZURE_FALLBACK_OUT` | every other switch (domains, IPs, LAN block, privacy guard …) |
+
+   Nothing from a request is executed. The script keeps the previous files, writes the new ones and runs
+   `bash /opt/kira/setup.sh --apply` – the same checks as on the console (agents, groups, models against Bifrost), then
+   the restart of what changed. **If `setup.sh` refuses the result, the previous files are put back** and `setup.sh`
+   runs again; KIRA stays as it was.
+4. **Result.** The page "Changes" shows applied / refused with the last lines of the server's output. "Revert" puts
+   the files of a change back as a new, checked change (the server keeps the last 50).
+
+Good to know:
+
+- Applying takes about a minute and restarts LibreChat briefly – running answers are cut off. Collect changes instead
+  of sending many single ones during working hours.
+- `setup.sh --apply` asks nothing. A model without a known fallback gets none (warning in the output – set one under
+  Models); a change that needs an answer only the server can give (e.g. a provider key for a new provider) stops with
+  that message and is undone.
+- A file edited in the interface is written in a fixed order without the comments of the supplied file.
+- New agents get one of the existing icons; own icon files are copied to `/opt/kira/agents` on the server.
+- Auditors see these pages but cannot change anything.
+- A new package replaces the supplied agents (`kira/agents/10-…` to `60-…`): changes to them made here are lost with a
+  package update – for lasting changes create an own agent (own number and name) and hide the supplied one.
+
 ## How it is built
 
 | Container | Task | Networks |
@@ -52,7 +94,8 @@ switching the interface on who may unlock for which occasions. (No legal advice.
   the LibreChat database (MongoDB, role `read`). Each database is reachable from `admin-web` over a network of its own;
   nothing else is in these networks.
 - **State of the server:** the interface has no Docker socket. `scripts/admin-collect.sh` (cron, every 2 minutes) writes
-  `/opt/admin/data/status.json` and the decisions of the privacy guard (`guard-events.jsonl`, kept for
+  `/opt/admin/data/status.json`, the configuration the interface edits (`config.json`: agents, groups, model names) and
+  the decisions of the privacy guard (`guard-events.jsonl`, kept for
   `ADMIN_GUARD_DAYS` days, default 180); `admin-web` mounts the folder read-only. No secrets are written there.
 - **Caddy** (`sites/admin.caddy`): allowed IPs (`ADMIN_ALLOWED_IPS`), then the login, then `admin-web`. The headers
   `X-Auth-Request-*` from the browser are removed; `admin-web` is reachable from Caddy only and checks the group again.
@@ -103,7 +146,10 @@ A user removed from the group keeps access for at most 30 minutes (session refre
 | Task | How |
 |---|---|
 | Look at the interface without a server | `cd admin/app && ADMIN_DEMO=true ADMIN_SECRET=x STATE_DIR=/tmp/kira-admin python3 -m kiraadmin.web`, then `http://localhost:8080` – invented data, no login |
-| Logs | `docker logs admin-web` · `docker logs admin-login` (logins) · `journalctl -t kira-admin` (collector) |
+| Logs | `docker logs admin-web` · `docker logs admin-login` (logins) · `journalctl -t kira-admin` (collector) · `journalctl -t kira-admin-apply` (changes) |
+| A change stays "waiting for the server" | cron runs `scripts/admin-apply.py` every minute – `python3 -I /opt/kira/scripts/admin-apply.py` by hand shows the reason; a long `setup.sh` run (image build) blocks the next one until it ends |
+| Check a request by hand | `python3 -I /opt/kira/scripts/admin-apply.py --check /opt/admin/queue/pending/<id>.json` |
+| Earlier versions of changed files | `/opt/admin/history/<id>/` (root only), result of every change: `/opt/admin/data/changes.jsonl` |
 | "The server has not reported its state yet" | `bash /opt/kira/scripts/admin-collect.sh` – error? cron installed (`/etc/cron.d/kira`)? |
 | "Bifrost / LibreChat: data is not reachable" | the read-only account is missing: run `setup.sh` again while both databases are running; `docker logs admin-web` names the kind of error |
 | Costs per person are empty | `SEND_USER_HEADERS=false` – Bifrost gets no user |

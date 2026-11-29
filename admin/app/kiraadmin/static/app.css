@@ -119,6 +119,26 @@ button { font: inherit; font-weight: 600; cursor: pointer; padding: 7px 14px; bo
 .msg-meta { margin: 0 0 2px; color: var(--muted); font-size: 0.87rem; }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.form-wide { max-width: none; } .form-wide > button { margin-top: 4px; }
+.form-wide .panel > label:not(.radio) { display: block; font-weight: 600; margin-top: 12px; }
+.form-wide .panel > input, .form-wide .panel > select { display: block; margin-top: 4px; width: min(100%, 44ch); }
+.form-wide .panel > .hint { margin: 2px 0 4px; }
+.form-wide textarea { font: 0.93rem/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+input:not([type=checkbox]):not([type=radio]):not([type=hidden]) { font: inherit; color: inherit; background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 9px; max-width: 100%; }
+.form > input:not([type=checkbox]) { width: min(100%, 62ch); }
+h3 { font-size: 1rem; margin: 14px 0 4px; font-weight: 600; }
+.diff { margin: 0 0 8px; padding: 10px 12px; background: var(--page); border: 1px solid var(--line); border-radius: 6px;
+  font: 0.87rem/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-x: auto; white-space: pre; }
+.diff span { display: block; } .diff .add { background: color-mix(in srgb, var(--good) 18%, transparent); }
+.diff .del { background: color-mix(in srgb, var(--critical) 16%, transparent); } .diff .hunk { color: var(--muted); }
+table.matrix th.check, table.matrix td.check { text-align: center; padding: 6px 8px; font-weight: 400; font-size: 0.87rem; }
+table.matrix thead th.check { white-space: normal; max-width: 9ch; vertical-align: bottom; }
+table.matrix th[scope=row] { font-weight: 400; }
+button.danger { background: var(--critical); border-color: var(--critical); color: #fff; }
+button.quiet-button { background: transparent; color: var(--brand); border-color: var(--line-strong); padding: 3px 10px; font-weight: 400; }
+button[disabled] { opacity: 0.5; cursor: not-allowed; }
+
 @media (max-width: 820px) {
   .frame { grid-template-columns: 1fr; }
   .side { position: static; flex-direction: row; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); }

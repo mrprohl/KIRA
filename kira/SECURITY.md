@@ -91,7 +91,10 @@ No critical finding. The controls are listed by area below; some small residual 
 - Admin interface (optional): `admin-web` reaches the Bifrost and the LibreChat database over one network each
   (`kira-admin-*`) with read-only accounts and is itself reachable from Caddy only (`kira-adminweb-app`). It has no
   Docker socket and no internet; the state of the server comes from files the host writes. Names and chat content
-  only after an unlock with a reason, every access in a chained audit log – [admin/README.md](../admin/README.md).
+  only after an unlock with a reason, every access in a chained audit log. Changes (agents, groups, models) are
+  requests in a queue: a script on the host checks them against a fixed list of files and forms, runs `setup.sh` and
+  puts the files back if it refuses – a compromised interface can at most request what an admin could, never
+  write a secret, a script or a switch such as the LAN block – [admin/README.md](../admin/README.md).
 - LAN block (`kira-egress-firewall`): containers with internet cannot reach the LAN or the host. Exceptions:
   DNS servers of the host (port 53), Keycloak on port 443 – **only for LibreChat, Onyx and the documents' login
   service** – and the NAS on port 445 **only for the document sync** (which gets nothing else).

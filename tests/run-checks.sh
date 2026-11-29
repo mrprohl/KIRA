@@ -9,7 +9,8 @@
 # python  every *.py compiles
 # js      tests of kira/scripts/agent-groups.js and builder-sync.js (node)
 # docs    tests of the document services (needs the packages of docs/app/requirements.txt and poppler-utils)
-# admin   tests of the admin interface (optional: mongomock; the Bifrost queries only with ADMIN_TEST_PG_DSN)
+# admin   tests of the admin interface and of the host side that applies its changes (optional: mongomock; the
+#         Bifrost queries only with ADMIN_TEST_PG_DSN)
 # guard   Go tests of the privacy guard (needs Go)
 # secrets tests/secret-scan.py
 # compose the vLLM compose file with every env template (the stacks on the KIRA server: setup/run-profiles.sh)
@@ -59,6 +60,8 @@ for c in "${CHECKS[@]}"; do
     admin)
       log=$(mktemp)
       if python3 tests/admin/test_admin.py > "$log" 2>&1; then tail -3 "$log"; grep -o 'skipped.*' "$log" || true; else cat "$log"; failed=1; fi
+      python3 tests/admin/test_apply.py > "$log.apply" 2>&1 || { cat "$log.apply"; failed=1; }
+      rm -f "$log.apply"
       if [ "${KIRA_CHECKS_STRICT:-}" = 1 ] && grep -q "skipped" "$log"; then echo "  a test was skipped (mongomock, ADMIN_TEST_PG_DSN)" >&2; failed=1; fi
       rm -f "$log" ;;
     guard) if need go; then tests/guard/run.sh || failed=1; fi ;;

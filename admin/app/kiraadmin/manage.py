@@ -1,0 +1,642 @@
+"""Management pages of the admin interface: agents, groups, models – and the queue of change requests.
+
+Nothing here changes KIRA directly. A form builds a change request (a list of file operations), the admin sees the
+differences and confirms, and the request is put into the queue. The host applies it (kira/scripts/admin-apply.py):
+it checks every operation again, runs setup.sh and puts the files back if setup.sh refuses the result.
+"""
+import base64
+import difflib
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+
+from . import ui
+from .common import fmt_dt, now, parse_ts, tr
+from .ui import e
+
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+FILE_RE = re.compile(r"^\d{2}-[a-z0-9][a-z0-9-]{0,40}$")
+GROUP_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+MODEL_RE = re.compile(r"^[a-z]+/[A-Za-z0-9][A-Za-z0-9._-]*$")
+TEXT_RE = re.compile(r'^[^"$`\\\r\n]{0,300}$')                 # what a quoted value of an env file may hold
+FLAGS = [("WEB_SEARCH", ("Websuche", "Web search")), ("FILE_SEARCH", ("Suche in hochgeladenen Dateien", "Search in uploaded files")),
+         ("INTRANET", ("Intranet-Suche (Onyx)", "Intranet search (Onyx)")), ("DOCS", ("Eigener Dokumentenordner (NAS)", "Own document folder (NAS)")),
+         ("TEMPLATES", ("Vorlagen für Dokumente", "Templates for documents")), ("CODE", ("Code-Ausführung und Dokumente", "Code execution and documents")),
+         ("CONFIDENTIAL", ("Vertraulich: nur das lokale Modell", "Confidential: local model only")),
+         ("GUARD_EXEMPT", ("Ohne Prüfung durch den Privacy Guard", "Not checked by the privacy guard")),
+         ("DEFAULT", ("Vorausgewählt", "Preselected")), ("ENABLED", ("Sichtbar", "Visible"))]
+AGENT_ORDER = ["NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
+               "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "IMAGES", "DOCS", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT",
+               "CODE", "AGENT_ID", "ENABLED"]
+MODEL_LISTS = [("ANTHROPIC_MODELS", ("Modelle von Anthropic", "Models of Anthropic")), ("OPENAI_MODELS", ("Modelle von OpenAI", "Models of OpenAI"))]
+MODEL_PAIRS = [("DEFAULT_FALLBACKS", ("Standard-Fallbacks (Modell=Ersatz bei Ausfall)", "Default fallbacks (model=replacement on failure)")),
+               ("MODEL_PRICES", ("Preise je Million Token (Modell=Eingabe/Ausgabe in USD)", "Prices per million tokens (model=input/output in USD)"))]
+MAPPING = [("MODEL_REPLACEMENTS", ("Ersatzmodelle für fehlende Anbieter (Modell=Ersatz)", "Replacement models for missing providers (model=replacement)")),
+           ("MODEL_FALLBACKS", ("Eigene Fallbacks (Modell=Ersatz, „none“ = keiner)", "Own fallbacks (model=replacement, \"none\" = none)"))]
+
+
+class FormError(Exception):
+    """The form has a mistake the admin can fix – shown above the form."""
+
+
+# ---------------------------------------------------------------- queue
+class Queue:
+    def __init__(self, pending_dir, data_dir):
+        self.pending_dir, self.data_dir = pending_dir, data_dir
+
+    def submit(self, actor, title, ops):
+        req = {"id": secrets.token_hex(8), "actor": actor, "title": title, "time": now().isoformat(timespec="seconds"),
+               "ops": ops}
+        os.makedirs(self.pending_dir, exist_ok=True)
+        tmp = os.path.join(self.pending_dir, f".{req['id']}.tmp")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(req, fh, ensure_ascii=False)
+        os.replace(tmp, os.path.join(self.pending_dir, f"{req['id']}.json"))
+        return req
+
+    def pending(self):
+        out = []
+        try:
+            names = sorted(os.listdir(self.pending_dir))
+        except OSError:
+            return out
+        for name in names:
+            if re.fullmatch(r"[0-9a-f]{16}\.json", name):
+                try:
+                    with open(os.path.join(self.pending_dir, name), encoding="utf-8") as fh:
+                        req = json.load(fh)
+                    out.append({"id": req["id"], "actor": req["actor"], "title": req["title"], "time": req["time"]})
+                except (OSError, ValueError, KeyError):
+                    continue
+        return out
+
+    def history(self, limit=100):
+        rows = []
+        try:
+            with open(os.path.join(self.data_dir, "changes.jsonl"), encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        continue
+        except OSError:
+            pass
+        return rows[-limit:][::-1]
+
+
+# ---------------------------------------------------------------- files as text
+def quote(value):
+    return f'"{value}"'
+
+
+def agent_env(fields):
+    """Text of an agent's .env file from the form fields (fixed order, as the supplied agents)."""
+    lines = ["# Agent – edited in the KIRA admin interface (fields: agents/README.md)"]
+    for key in AGENT_ORDER:
+        value = fields.get(key)
+        if value in (None, ""):
+            continue
+        plain = re.fullmatch(r"[A-Za-z0-9._/:,+-]*", value) and key not in ("TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN")
+        lines.append(f"{key}={value if plain else quote(value)}")
+    return "\n".join(lines) + "\n"
+
+
+def parse_groups(text):
+    """groups.env → {'admin', 'exempt', 'builder', 'groups': {name: [agents]}, 'model_groups': {name: [models]}}."""
+    out = {"admin": "", "exempt": "", "builder": "", "groups": {}, "model_groups": {}}
+    for line in (text or "").split("\n"):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (x.strip().strip('"') for x in line.split("=", 1))
+        items = [x.strip() for x in value.split(",") if x.strip()]
+        if key == "ADMIN_GROUP":
+            out["admin"] = value
+        elif key == "GUARD_EXEMPT_GROUP":
+            out["exempt"] = value
+        elif key == "BUILDER_GROUP":
+            out["builder"] = value
+        elif key.lower().startswith("builder."):
+            out["model_groups"][key.split(".", 1)[1]] = items
+        else:
+            out["groups"][key] = items
+    return out
+
+
+def groups_env(g):
+    lines = ["# Agents per Keycloak group – edited in the KIRA admin interface (explanations: agents/groups.env.example)",
+             f"ADMIN_GROUP={g['admin']}"]
+    if g["exempt"]:
+        lines.append(f"GUARD_EXEMPT_GROUP={g['exempt']}")
+    lines.append("")
+    lines += [f"{name}={','.join(agents)}" for name, agents in g["groups"].items()]
+    if g["builder"] or g["model_groups"]:
+        lines.append("")
+        if g["builder"]:
+            lines.append(f"BUILDER_GROUP={g['builder']}")
+        lines += [f"builder.{name}={','.join(models)}" for name, models in g["model_groups"].items()]
+    return "\n".join(lines) + "\n"
+
+
+def pairs_text(value):
+    """'a=b c=d' → one pair per line (for a text area)."""
+    return "\n".join((value or "").split())
+
+
+def pairs_value(text, what, right):
+    """Lines 'left=right' → 'left=right left=right'; right: regex for the right side."""
+    out = []
+    for line in (text or "").replace(",\n", "\n").split():
+        left, sep, value = line.partition("=")
+        if not sep or not MODEL_RE.match(left if "/" in left else "x/" + left) or not re.fullmatch(right, value):
+            raise FormError(tr(f"{what}: „{line}“ hat nicht die Form Modell=Wert.", f"{what}: \"{line}\" is not of the form model=value."))
+        out.append(f"{left}={value}")
+    return " ".join(out)
+
+
+# ---------------------------------------------------------------- preview and confirmation
+def sign(app, user, payload):
+    return hmac.new(app.secret, f"change|{user}|{payload}".encode(), hashlib.sha256).hexdigest()
+
+
+def current_text(cfg, path):
+    """Current content of a file the interface edits, from the configuration the host exported ('' = new file)."""
+    if path == "kira/agents/groups.env":
+        return cfg.get("groups") or ""
+    if path == "kira/env/models.env":
+        return "".join(f'{k}="{v}"\n' for k, v in (cfg.get("models_own") or {}).items())
+    m = re.fullmatch(r"kira/agents/(.+?)\.(env|md|en\.md)", path)
+    if m:
+        agent = next((a for a in cfg.get("agents", []) if a["file"] == m.group(1)), None)
+        if agent:
+            if m.group(2) == "env":
+                return agent_env(agent["env"])
+            return agent.get("md" if m.group(2) == "md" else "md_en") or ""
+    return ""
+
+
+def diff_html(old, new, name):
+    lines = list(difflib.unified_diff(old.split("\n"), new.split("\n"), lineterm="", n=2))[2:]
+    if not lines:
+        return f'<p class="muted">{e(tr("unverändert", "unchanged"))}</p>'
+    out = []
+    for line in lines[:400]:
+        cls = "add" if line.startswith("+") else "del" if line.startswith("-") else "hunk" if line.startswith("@@") else ""
+        out.append(f'<span class="{cls}">{e(line) or " "}</span>')
+    return f'<pre class="diff" aria-label="{e(name)}">' + "".join(out) + "</pre>"
+
+
+def confirm_page(ctx, active, title, ops, back):
+    """Shows what would change and asks for confirmation; the operations travel signed in the form."""
+    cfg = ctx.app.status.config()
+    parts, changed = [], False
+    for op in ops:
+        if op["op"] == "write":
+            old = current_text(cfg, op["path"])
+            changed = changed or old != op["text"]
+            head = tr("neu", "new") if not old else tr("geändert", "changed")
+            parts.append(f'<h3><code>{e(op["path"])}</code> <span class="muted">{e(head)}</span></h3>' + diff_html(old, op["text"], op["path"]))
+        elif op["op"] == "delete":
+            changed = True
+            parts.append(f'<h3><code>{e(op["path"])}</code> <span class="muted">{e(tr("wird gelöscht", "is deleted"))}</span></h3>')
+        elif op["op"] == "setenv":
+            for key, value in op["values"].items():
+                old = (cfg.get("mapping") or {}).get(key, "")
+                changed = changed or old != value
+                parts.append(f'<h3><code>setup.env: {e(key)}</code></h3>' + diff_html(pairs_text(old), pairs_text(value), key))
+        elif op["op"] == "revert":
+            changed = True
+            parts.append(f'<p>{e(tr("Die Dateien dieser Änderung werden auf den Stand davor zurückgesetzt.", "The files of this change are put back to the state before it."))}</p>')
+    if not changed:
+        ctx.notes.append(("warning", tr("Es hat sich nichts geändert.", "Nothing has changed.")))
+        return ui.page(ctx, active, title, f'<p><a href="{e(back)}">{e(tr("Zurück", "Back"))}</a></p>', periods=False)
+    payload = base64.b64encode(json.dumps({"title": title, "ops": ops}, ensure_ascii=False).encode()).decode()
+    form = (f'<form class="form" method="post" action="/changes/submit">{ctx.csrf_field()}'
+            f'<input type="hidden" name="payload" value="{payload}"><input type="hidden" name="sig" value="{sign(ctx.app, ctx.user, payload)}">'
+            f'<button>{e(tr("Änderung anwenden", "Apply change"))}</button> '
+            f'<a href="{e(back)}">{e(tr("Abbrechen", "Cancel"))}</a></form>')
+    body = ui.section(tr("Das ändert sich", "This changes"), "".join(parts) + form,
+                      tr("Der Server prüft die Änderung und wendet sie innerhalb etwa einer Minute an. Dabei startet KIRA "
+                         "(LibreChat) kurz neu, laufende Antworten brechen ab. Lehnt die Prüfung die Änderung ab, bleibt "
+                         "alles, wie es war.",
+                         "The server checks the change and applies it within about a minute. KIRA (LibreChat) restarts "
+                         "briefly, running answers are cut off. If the check refuses the change, everything stays as it was."))
+    return ui.page(ctx, active, title, body, periods=False)
+
+
+def submit(ctx, form):
+    """POST /changes/submit – the confirmed request goes into the queue."""
+    payload, sig = form.get("payload", ""), form.get("sig", "")
+    if not hmac.compare_digest(sig, sign(ctx.app, ctx.user, payload)):
+        return None
+    data = json.loads(base64.b64decode(payload))
+    req = ctx.app.queue.submit(ctx.user, data["title"], data["ops"])
+    files = [op.get("path") or ("setup.env: " + ", ".join(op.get("values", {})) if op["op"] == "setenv" else "revert " + op.get("id", ""))
+             for op in data["ops"]]
+    ctx.app.audit.append(ctx.user, "change", id=req["id"], title=data["title"], files=", ".join(files))
+    return ("redirect", "/changes")
+
+
+# ---------------------------------------------------------------- pages
+def need_config(ctx):
+    cfg = ctx.get(ctx.app.status.config, {}, tr("Konfiguration", "Configuration"))
+    if not cfg.get("agents"):
+        ctx.notes.append(("warning", tr("Der Server hat die Konfiguration noch nicht gemeldet (scripts/admin-collect.sh).",
+                                        "The server has not reported the configuration yet (scripts/admin-collect.sh).")))
+    return cfg
+
+
+def read_only_note(ctx):
+    if ctx.role != "admin":
+        ctx.notes.append(("warning", tr("Als Prüfer können Sie hier nichts ändern.", "As an auditor you cannot change anything here.")))
+
+
+def all_models(cfg):
+    models = set(cfg.get("allowed_models") or [])
+    merged = dict(cfg.get("models") or {}, **(cfg.get("models_own") or {}))
+    models |= {"anthropic/" + m for m in merged.get("ANTHROPIC_MODELS", "").split()}
+    models |= {"openai/" + m for m in merged.get("OPENAI_MODELS", "").split()}
+    return sorted(m for m in models if "embedding" not in m and "image" not in m and "transcribe" not in m and "tts" not in m)
+
+
+def page_agents(ctx):
+    cfg = need_config(ctx)
+    read_only_note(ctx)
+    groups = parse_groups(cfg.get("groups") or cfg.get("groups_template"))
+    rows = []
+    for a in cfg.get("agents", []):
+        env = a["env"]
+        name = env.get("NAME", "")
+        on = [tr(*label) for key, label in FLAGS if env.get(key) == "true" and key not in ("ENABLED", "DEFAULT")]
+        seen = [g for g, agents in groups["groups"].items() if name in agents]
+        hidden = env.get("ENABLED") == "false"
+        title = e(env.get("TITLE") or name)
+        if ctx.role == "admin":
+            title = f'<a href="/agents/edit?f={e(a["file"])}">{title}</a>'
+        rows.append([title + (f' <span class="muted">{e(tr("vorausgewählt", "preselected"))}</span>' if env.get("DEFAULT") == "true" else ""),
+                     f"<code>{e(name)}</code>", e(env.get("MODEL", "")), e(", ".join(on) or "–"), e(", ".join(seen) or "–"),
+                     ui.pill("off", tr("ausgeblendet", "hidden")) if hidden else ui.pill("good", tr("sichtbar", "visible"))])
+    new = f'<p class="export"><a href="/agents/edit">{e(tr("Neuen Agenten anlegen", "Create a new agent"))}</a></p>' if ctx.role == "admin" else ""
+    body = ui.section(tr("Agenten", "Agents"),
+                      ui.table([tr("Titel", "Title"), tr("Name", "Name"), tr("Modell", "Model"), tr("Fähigkeiten", "Abilities"),
+                                tr("Gruppen", "Groups"), tr("Status", "State")], rows) + new,
+                      tr("Die Reihenfolge in KIRA folgt der Zahl am Anfang des Dateinamens. Wer welchen Agenten sieht, steht unter Gruppen.",
+                         "The order in KIRA follows the number at the start of the file name. Who sees which agent is under Groups."))
+    return ui.page(ctx, "agents", tr("Agenten", "Agents"), body, periods=False)
+
+
+def _field(label, name, value, hint="", attrs=""):
+    hint_html = f'<p class="hint">{e(hint)}</p>' if hint else ""
+    return f'<label for="{name}">{e(label)}</label>{hint_html}<input id="{name}" name="{name}" value="{e(value)}" {attrs}>'
+
+
+def agent_form(ctx, cfg, agent, values=None):
+    env = dict(values if values is not None else (agent["env"] if agent else {"ENABLED": "true", "WEB_SEARCH": "true", "FILE_SEARCH": "true"}))
+    new = agent is None
+    used = [int(a["file"][:2]) for a in cfg.get("agents", [])]
+    number = env.pop("_number", None) or (agent["file"][:2] if agent else f"{min(99, (max(used or [0]) // 5 + 1) * 5):02d}")
+    md = env.pop("_md", None)
+    md = md if md is not None else ((agent or {}).get("md") or "")
+    md_en = env.pop("_md_en", None)
+    md_en = md_en if md_en is not None else ((agent or {}).get("md_en") or "")
+    models = all_models(cfg)
+    if env.get("MODEL") and env["MODEL"] not in models:
+        models.append(env["MODEL"])
+    if env.get("IMAGES") == "true" and not env.get("MODEL"):
+        models.insert(0, "")                 # the image agent: its model is the stored agent's (README, image agent)
+    model_opts = "".join(f'<option value="{e(m)}"{" selected" if m == env.get("MODEL", "") else ""}>'
+                         f'{e(m or tr("(Modell des Bild-Agenten)", "(model of the image agent)"))}</option>' for m in models)
+    icons = [""] + list(cfg.get("icons") or [])
+    icon_opts = "".join(f'<option value="{e(i)}"{" selected" if i == env.get("ICON", "") else ""}>{e(i or tr("(kein Symbol)", "(no icon)"))}</option>' for i in icons)
+    flags = "".join(f'<label class="radio"><input type="checkbox" name="{key}" value="true"{" checked" if env.get(key) == "true" else ""}> {e(tr(*label))}</label>'
+                    for key, label in FLAGS)
+    ident = (_field(tr("Reihenfolge (00–99)", "Order (00–99)"), "_number", number, attrs='inputmode="numeric" pattern="[0-9]{2}" required size="3"')
+             + _field(tr("Technischer Name", "Technical name"), "NAME", env.get("NAME", ""),
+                      tr("Nur a–z, 0–9 und Bindestrich. Lässt sich später nicht ändern – Gruppen und Dokumentenordner hängen daran.",
+                         "Only a–z, 0–9 and hyphen. Cannot be changed later – groups and document folders depend on it."),
+                      'required pattern="[a-z0-9][a-z0-9-]{0,40}"')) if new else \
+        f'<input type="hidden" name="_file" value="{e(agent["file"])}"><p><code>{e(agent["file"])}</code> · {e(tr("Name", "name"))} <code>{e(env.get("NAME", ""))}</code></p>'
+    body = f"""<form class="form form-wide" method="post" action="/agents/save">{ctx.csrf_field()}
+{ident}
+{_field(tr("Titel", "Title"), "TITLE", env.get("TITLE", ""), attrs='required maxlength="80"')}
+{_field(tr("Beschreibung (Untertitel in der Auswahl)", "Description (subtitle in the selection)"), "DESCRIPTION", env.get("DESCRIPTION", ""), attrs='maxlength="300"')}
+<label for="MODEL">{e(tr("Modell", "Model"))}</label><select id="MODEL" name="MODEL">{model_opts}</select>
+{_field(tr("Temperatur (leer = Vorgabe des Modells)", "Temperature (empty = the model's default)"), "TEMPERATURE", env.get("TEMPERATURE", ""),
+        tr("0 bis 1 für Claude, 0 bis 2 für OpenAI: niedrig = sachlich, hoch = kreativ.", "0 to 1 for Claude, 0 to 2 for OpenAI: low = factual, high = creative."),
+        'inputmode="decimal" size="5"')}
+<label for="ICON">{e(tr("Symbol", "Icon"))}</label><select id="ICON" name="ICON">{icon_opts}</select>
+<fieldset><legend>{e(tr("Fähigkeiten und Sichtbarkeit", "Abilities and visibility"))}</legend>{flags}</fieldset>
+<label for="_md">{e(tr("Anweisung (Systemprompt)", "Instruction (system prompt)"))}</label>
+<textarea id="_md" name="_md" rows="16" required>{e(md)}</textarea>
+<details><summary>{e(tr("Englische Fassung (nur mit KIRA_LANGUAGE=en)", "English version (only with KIRA_LANGUAGE=en)"))}</summary>
+{_field(tr("Titel (englisch)", "Title (English)"), "TITLE_EN", env.get("TITLE_EN", ""), attrs='maxlength="80"')}
+{_field(tr("Beschreibung (englisch)", "Description (English)"), "DESCRIPTION_EN", env.get("DESCRIPTION_EN", ""), attrs='maxlength="300"')}
+<label for="_md_en">{e(tr("Anweisung (englisch)", "Instruction (English)"))}</label><textarea id="_md_en" name="_md_en" rows="8">{e(md_en)}</textarea></details>
+<input type="hidden" name="IMAGES" value="{e(env.get("IMAGES", ""))}"><input type="hidden" name="AGENT_ID" value="{e(env.get("AGENT_ID", ""))}">
+<button>{e(tr("Änderungen ansehen", "Review changes"))}</button></form>"""
+    delete = ""
+    if not new:
+        delete = ui.section(tr("Agent löschen", "Delete agent"),
+                            f'<form class="form" method="post" action="/agents/delete">{ctx.csrf_field()}<input type="hidden" name="_file" value="{e(agent["file"])}">'
+                            f'<button class="danger">{e(tr("Löschen vorbereiten", "Prepare deletion"))}</button></form>',
+                            tr("Zum Ausblenden genügt es, „Sichtbar“ abzuwählen. Agenten aus dem Paket kommen mit dem nächsten Paket-Update zurück.",
+                               "To hide an agent, unticking \"Visible\" is enough. Agents of the package come back with the next package update."))
+    title = tr("Neuer Agent", "New agent") if new else tr("Agent bearbeiten", "Edit agent")
+    return ui.page(ctx, "agents", title, ui.section(title, body) + delete, periods=False)
+
+
+def page_agent_edit(ctx):
+    cfg = need_config(ctx)
+    if ctx.role != "admin":
+        return ("redirect", "/agents")
+    stem = ctx.query.get("f", [""])[0]
+    agent = next((a for a in cfg.get("agents", []) if a["file"] == stem), None)
+    if stem and not agent:
+        return None
+    return agent_form(ctx, cfg, agent)
+
+
+def save_agent(ctx, form):
+    cfg = ctx.app.status.config()
+    stem = form.get("_file", "")
+    agent = next((a for a in cfg.get("agents", []) if a["file"] == stem), None)
+    env = dict(agent["env"]) if agent else {}
+    for key in ("TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "IMAGES", "AGENT_ID"):
+        env[key] = " ".join(form.get(key, "").split())
+    for key, _ in FLAGS:                    # an unticked switch the file never had is left out (a file without changes
+        if form.get(key) == "true":         # stays without differences)
+            env[key] = "true"
+        elif key in env or agent is None:
+            env[key] = "false"
+    md, md_en = form.get("_md", "").replace("\r\n", "\n").strip() + "\n", form.get("_md_en", "").replace("\r\n", "\n").strip()
+    try:
+        if agent is None:
+            number, name = form.get("_number", ""), form.get("NAME", "").strip()
+            if not re.fullmatch(r"\d{2}", number) or not NAME_RE.match(name):
+                raise FormError(tr("Reihenfolge: zwei Ziffern; Name: nur a–z, 0–9 und Bindestrich.", "Order: two digits; name: only a–z, 0–9 and hyphen."))
+            if any(a["env"].get("NAME") == name for a in cfg.get("agents", [])):
+                raise FormError(tr(f"Den Namen {name} gibt es schon.", f"The name {name} already exists."))
+            stem, env["NAME"] = f"{number}-{name}", name
+            if any(a["file"] == stem for a in cfg.get("agents", [])):
+                raise FormError(tr(f"Die Datei {stem} gibt es schon.", f"The file {stem} already exists."))
+        if not env["TITLE"] or not all(TEXT_RE.match(env[k]) for k in ("TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN")):
+            raise FormError(tr('Titel und Beschreibung: bitte ohne Anführungszeichen ("), $, ` und \\ – der Titel darf nicht leer sein.',
+                               'Title and description: please without quotes ("), $, ` and \\ – the title must not be empty.'))
+        if not MODEL_RE.match(env["MODEL"]) and not (env.get("IMAGES") == "true" and not env["MODEL"]):
+            raise FormError(tr("Bitte ein Modell wählen.", "Please choose a model."))
+        if env["TEMPERATURE"] and not re.fullmatch(r"[0-2](\.\d{1,2})?", env["TEMPERATURE"].replace(",", ".")):
+            raise FormError(tr("Temperatur: eine Zahl von 0 bis 2, z. B. 0.3.", "Temperature: a number from 0 to 2, e.g. 0.3."))
+        env["TEMPERATURE"] = env["TEMPERATURE"].replace(",", ".")
+        if env["ICON"] and env["ICON"] not in (cfg.get("icons") or []):
+            raise FormError(tr("Dieses Symbol gibt es nicht.", "This icon does not exist."))
+        if len(md.strip()) < 20:
+            raise FormError(tr("Die Anweisung fehlt (mindestens 20 Zeichen).", "The instruction is missing (at least 20 characters)."))
+        if env.get("CONFIDENTIAL") == "true" and env.get("GUARD_EXEMPT") == "true":
+            raise FormError(tr("„Vertraulich“ und „Ohne Prüfung durch den Privacy Guard“ schließen sich aus.",
+                               "\"Confidential\" and \"Not checked by the privacy guard\" exclude each other."))
+    except FormError as err:
+        ctx.notes.append(("critical", str(err)))
+        values = dict(env, _md=md, _md_en=md_en, _number=form.get("_number", ""))
+        return agent_form(ctx, cfg, agent, values)
+    base = f"kira/agents/{stem}"
+    ops = [{"op": "write", "path": base + ".env", "text": agent_env(env)}, {"op": "write", "path": base + ".md", "text": md}]
+    if md_en:
+        ops.append({"op": "write", "path": base + ".en.md", "text": md_en + "\n"})
+    elif agent and agent.get("md_en"):
+        ops.append({"op": "delete", "path": base + ".en.md"})
+    title = tr(f"Agent {env.get('NAME')} angelegt", f"Agent {env.get('NAME')} created") if agent is None \
+        else tr(f"Agent {env.get('NAME')} geändert", f"Agent {env.get('NAME')} changed")
+    return confirm_page(ctx, "agents", title, ops, f"/agents/edit?f={stem}" if agent else "/agents")
+
+
+def delete_agent(ctx, form):
+    cfg = ctx.app.status.config()
+    agent = next((a for a in cfg.get("agents", []) if a["file"] == form.get("_file", "")), None)
+    if not agent:
+        return None
+    base = f"kira/agents/{agent['file']}"
+    ops = [{"op": "delete", "path": base + ".env"}, {"op": "delete", "path": base + ".md"}]
+    if agent.get("md_en"):
+        ops.append({"op": "delete", "path": base + ".en.md"})
+    name = agent["env"].get("NAME", "")
+    groups = parse_groups(cfg.get("groups"))
+    if cfg.get("groups") and any(name in agents for agents in groups["groups"].values()):
+        groups["groups"] = {g: [a for a in agents if a != name] for g, agents in groups["groups"].items()}
+        ops.append({"op": "write", "path": "kira/agents/groups.env", "text": groups_env(groups)})
+    return confirm_page(ctx, "agents", tr(f"Agent {name} gelöscht", f"Agent {name} deleted"), ops, f"/agents/edit?f={agent['file']}")
+
+
+def page_groups(ctx, values=None):
+    cfg = need_config(ctx)
+    read_only_note(ctx)
+    g = values or parse_groups(cfg.get("groups") or cfg.get("groups_template"))
+    if not cfg.get("groups") and not values:
+        ctx.notes.append(("warning", tr("Es gibt noch keine groups.env – gezeigt wird die Vorlage. Wirksam nur mit AGENT_GROUPS=true.",
+                                        "There is no groups.env yet – the template is shown. Effective only with AGENT_GROUPS=true.")))
+    agents = [(a["env"].get("NAME", ""), a["env"].get("TITLE") or a["env"].get("NAME", "")) for a in cfg.get("agents", [])]
+    head = "".join(f'<th scope="col" class="check">{e(title)}</th>' for _, title in agents)
+    rows = []
+    names = list(g["groups"]) + ["", ""]
+    for i, group in enumerate(names):
+        cells = "".join(f'<td class="check"><input type="checkbox" name="a{i}" value="{e(name)}" aria-label="{e(title)}"'
+                        f'{" checked" if name in g["groups"].get(group, []) else ""}></td>' for name, title in agents)
+        rows.append(f'<tr><th scope="row"><input name="g{i}" value="{e(group)}" size="26" aria-label="{e(tr("Keycloak-Gruppe", "Keycloak group"))}"'
+                    f' placeholder="{e(tr("neue Gruppe", "new group"))}"></th>{cells}</tr>')
+    matrix = (f'<div class="table-wrap"><table class="matrix"><thead><tr><th scope="col">{e(tr("Keycloak-Gruppe", "Keycloak group"))}</th>{head}</tr></thead>'
+              f'<tbody>{"".join(rows)}</tbody></table></div><input type="hidden" name="rows" value="{len(names)}">')
+    model_groups = "\n".join(f"{name}={','.join(models)}" for name, models in g["model_groups"].items())
+    disabled = "" if ctx.role == "admin" else " disabled"
+    body = f"""<form class="form form-wide" method="post" action="/groups/save">{ctx.csrf_field()}
+{ui.section(tr("Wer sieht welchen Agenten", "Who sees which agent"), matrix,
+            tr("Eine Zeile je Keycloak-Gruppe; eine Zeile mit leerem Namen wird entfernt. Wer in mehreren Gruppen ist, bekommt die mit "
+               "den meisten Agenten. Admins sehen alle Agenten.",
+               "One row per Keycloak group; a row with an empty name is removed. A user in several groups gets the one with the most "
+               "agents. Admins see all agents."))}
+{ui.section(tr("Besondere Gruppen", "Special groups"),
+            _field(tr("Gruppe der Admins", "Group of the admins"), "admin", g["admin"], attrs="required")
+            + _field(tr("Gruppe für Agenten ohne Privacy-Guard-Prüfung (leer = keine)", "Group for agents without the privacy guard check (empty = none)"), "exempt", g["exempt"],
+                     tr("Agenten mit „Ohne Prüfung durch den Privacy Guard“ sieht nur diese Gruppe; sie muss oben als Zeile stehen.",
+                        "Agents with \"Not checked by the privacy guard\" are shown to this group only; it must be a row above.")))}
+{ui.section(tr("Eigene Agenten (Modellsteuerung)", "Own agents (model control)"),
+            _field(tr("Gruppe, die eigene Agenten bauen darf (leer = niemand)", "Group that may build own agents (empty = nobody)"), "builder", g["builder"])
+            + f'<label for="model_groups">{e(tr("Modellgruppen: Gruppe=Modell,Modell", "Model groups: group=model,model"))}</label>'
+            + f'<p class="hint">{e(tr("Eine Zeile je Keycloak-Gruppe. Mitglieder dürfen in eigenen Agenten diese Modelle nutzen; mehrere Gruppen addieren sich.", "One line per Keycloak group. Members may use these models in own agents; several groups add up."))}</p>'
+            + f'<textarea id="model_groups" name="model_groups" rows="5" spellcheck="false">{e(model_groups)}</textarea>')}
+<button{disabled}>{e(tr("Änderungen ansehen", "Review changes"))}</button></form>"""
+    return ui.page(ctx, "groups", tr("Gruppen", "Groups"), body, periods=False)
+
+
+def save_groups(ctx, form):
+    cfg = ctx.app.status.config()
+    known = {a["env"].get("NAME", "") for a in cfg.get("agents", [])}
+    g = {"admin": form.get("admin", "").strip(), "exempt": form.get("exempt", "").strip(), "builder": form.get("builder", "").strip(),
+         "groups": {}, "model_groups": {}}
+    try:
+        for i in range(min(200, int(form.get("rows", "0") or 0))):
+            name = form.get(f"g{i}", "").strip()
+            if not name:
+                continue
+            if not GROUP_RE.match(name) or name in g["groups"]:
+                raise FormError(tr(f"Gruppenname „{name}“: nur Buchstaben, Ziffern, . _ - und jede Gruppe nur einmal.",
+                                   f"Group name \"{name}\": only letters, digits, . _ - and each group only once."))
+            g["groups"][name] = [a for a in form.get_all(f"a{i}") if a in known]
+            if not g["groups"][name]:
+                raise FormError(tr(f"Die Gruppe {name} hat keinen Agenten.", f"The group {name} has no agent."))
+        for key in ("admin", "exempt", "builder"):
+            if g[key] and not GROUP_RE.match(g[key]):
+                raise FormError(tr("Gruppennamen: nur Buchstaben, Ziffern, . _ -", "Group names: only letters, digits, . _ -"))
+        if not g["admin"] or not g["groups"]:
+            raise FormError(tr("Es braucht die Gruppe der Admins und mindestens eine Gruppe mit Agenten.",
+                               "The group of the admins and at least one group with agents are needed."))
+        for line in form.get("model_groups", "").replace("\r", "").split("\n"):
+            if not line.strip():
+                continue
+            name, sep, models = (x.strip() for x in line.partition("="))
+            items = [m.strip() for m in models.split(",") if m.strip()]
+            if not sep or not GROUP_RE.match(name) or not items or not all(MODEL_RE.match(m) for m in items):
+                raise FormError(tr(f"Modellgruppe „{line.strip()}“: Form Gruppe=anbieter/modell,anbieter/modell.",
+                                   f"Model group \"{line.strip()}\": form group=provider/model,provider/model."))
+            g["model_groups"][name] = items
+    except FormError as err:
+        ctx.notes.append(("critical", str(err)))
+        return page_groups(ctx, g)
+    ops = [{"op": "write", "path": "kira/agents/groups.env", "text": groups_env(g)}]
+    return confirm_page(ctx, "groups", tr("Gruppen geändert", "Groups changed"), ops, "/groups")
+
+
+def page_models(ctx, values=None):
+    cfg = need_config(ctx)
+    read_only_note(ctx)
+    merged = dict(cfg.get("models") or {}, **(cfg.get("models_own") or {}))
+    mapping = cfg.get("mapping") or {}
+    v = values or dict({k: "\n".join(merged.get(k, "").split()) for k, _ in MODEL_LISTS},
+                       **{k: pairs_text(merged.get(k, "")) for k, _ in MODEL_PAIRS},
+                       **{k: pairs_text(mapping.get(k, "")) for k, _ in MAPPING},
+                       SMALL_MODEL=merged.get("SMALL_MODEL", ""), AZURE_FALLBACK_OUT=mapping.get("AZURE_FALLBACK_OUT", "true"))
+
+    def area(key, label, rows=5):
+        return (f'<label for="{key}">{e(tr(*label))}</label>'
+                f'<textarea id="{key}" name="{key}" rows="{rows}" spellcheck="false">{e(v.get(key, ""))}</textarea>')
+    models = all_models(cfg)
+    if v.get("SMALL_MODEL") and v["SMALL_MODEL"] not in models:
+        models.append(v["SMALL_MODEL"])
+    small = "".join(f'<option{" selected" if m == v.get("SMALL_MODEL") else ""}>{e(m)}</option>' for m in models)
+    used = {}
+    for a in cfg.get("agents", []):
+        used.setdefault(a["env"].get("MODEL", ""), []).append(a["env"].get("TITLE") or a["env"].get("NAME", ""))
+    usage = ui.table([tr("Modell", "Model"), tr("Agenten", "Agents")], [[e(m), e(", ".join(t))] for m, t in sorted(used.items())], cls="plain")
+    disabled = "" if ctx.role == "admin" else " disabled"
+    body = f"""<form class="form form-wide" method="post" action="/models/save">{ctx.csrf_field()}
+{ui.section(tr("Modelle der Anbieter", "Models of the providers"),
+            "".join(area(k, label, 5) for k, label in MODEL_LISTS)
+            + f'<label for="SMALL_MODEL">{e(tr("Kleines Modell für Titel, Zusammenfassungen und den Bild-Agenten", "Small model for titles, summaries and the image agent"))}</label>'
+            + f'<select id="SMALL_MODEL" name="SMALL_MODEL">{small}</select>',
+            tr("Ein Modell je Zeile, ohne Anbieter. Neue Namen gibt der Server für KIRA frei; entfernte bleiben in Bifrost freigegeben, "
+               "bis sie dort gelöscht werden.",
+               "One model per line, without provider. The server allows new names for KIRA; removed ones stay allowed in Bifrost until "
+               "they are deleted there."))}
+{ui.section(tr("Modellmapping", "Model mapping"),
+            "".join(area(k, label, 4) for k, label in MAPPING + MODEL_PAIRS[:1])
+            + f'<label class="radio"><input type="checkbox" name="AZURE_FALLBACK_OUT" value="true"{" checked" if v.get("AZURE_FALLBACK_OUT") != "false" else ""}> '
+            + e(tr("Azure-Modelle dürfen auf OpenAI oder Claude ausweichen (sonst bleiben die Daten in der Azure-Region)",
+                   "Azure models may fall back to OpenAI or Claude (otherwise the data stays in the Azure region)")) + "</label>",
+            tr("Ein Paar je Zeile, Modelle mit Anbieter (anthropic/…, openai/…, azure/…). Ersatzmodelle leiten ein Modell dauerhaft um; "
+               "Fallbacks greifen nur, wenn der Anbieter ausfällt.",
+               "One pair per line, models with provider (anthropic/…, openai/…, azure/…). Replacement models redirect a model "
+               "permanently; fallbacks only apply when the provider fails."))}
+{ui.section(tr("Preise", "Prices"), area(*MODEL_PAIRS[1], 7),
+            tr("Nur für die Verbrauchsangaben von LibreChat und die Kontextgrenze eigener Agenten – Kosten und Budgets zählt Bifrost.",
+               "Only for LibreChat's usage records and the context limit of own agents – Bifrost counts costs and budgets."))}
+<button{disabled}>{e(tr("Änderungen ansehen", "Review changes"))}</button></form>
+{ui.section(tr("Modell je Agent", "Model per agent"), usage, tr("Das Modell eines Agenten ändern Sie unter Agenten.", "Change an agent's model under Agents."))}"""
+    return ui.page(ctx, "models", tr("Modelle", "Models"), body, periods=False)
+
+
+def save_models(ctx, form):
+    cfg = ctx.app.status.config()
+    v = {k: form.get(k, "").replace("\r", "") for k in [k for k, _ in MODEL_LISTS + MODEL_PAIRS + MAPPING] + ["SMALL_MODEL"]}
+    v["AZURE_FALLBACK_OUT"] = "true" if form.get("AZURE_FALLBACK_OUT") == "true" else "false"
+    try:
+        own = {}
+        for key, label in MODEL_LISTS:
+            names = v[key].split()
+            if not names or not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", n) for n in names):
+                raise FormError(tr(f"{tr(*label)}: ein Modellname je Zeile, ohne Anbieter.", f"{tr(*label)}: one model name per line, without provider."))
+            own[key] = " ".join(names)
+        if not MODEL_RE.match(v["SMALL_MODEL"]):
+            raise FormError(tr("Bitte ein kleines Modell wählen.", "Please choose a small model."))
+        own["SMALL_MODEL"] = v["SMALL_MODEL"]
+        own["DEFAULT_FALLBACKS"] = pairs_value(v["DEFAULT_FALLBACKS"], tr(*MODEL_PAIRS[0][1]), r"[a-z]+/[A-Za-z0-9][A-Za-z0-9._-]*")
+        own["MODEL_PRICES"] = pairs_value(v["MODEL_PRICES"], tr(*MODEL_PAIRS[1][1]), r"\d+(\.\d+)?/\d+(\.\d+)?")
+        mapping = {"MODEL_REPLACEMENTS": pairs_value(v["MODEL_REPLACEMENTS"], tr(*MAPPING[0][1]), r"[a-z]+/[A-Za-z0-9][A-Za-z0-9._-]*"),
+                   "MODEL_FALLBACKS": pairs_value(v["MODEL_FALLBACKS"], tr(*MAPPING[1][1]), r"(none|[a-z]+/[A-Za-z0-9][A-Za-z0-9._-]*(,[a-z]+/[A-Za-z0-9][A-Za-z0-9._-]*)*)"),
+                   "AZURE_FALLBACK_OUT": v["AZURE_FALLBACK_OUT"]}
+    except FormError as err:
+        ctx.notes.append(("critical", str(err)))
+        return page_models(ctx, v)
+    defaults = cfg.get("models") or {}
+    kept = {k: val for k, val in (cfg.get("models_own") or {}).items() if k not in own}      # keys this page does not edit
+    differing = dict(kept, **{k: val for k, val in own.items() if val != defaults.get(k, "")})
+    ops = []
+    text = "".join(f'{k}="{val}"\n' for k, val in differing.items())
+    if text != current_text(cfg, "kira/env/models.env"):
+        ops.append({"op": "write", "path": "kira/env/models.env",
+                    "text": "# Own model names – edited in the KIRA admin interface (defaults and explanations: kira/models.env)\n" + text}
+                   if differing else {"op": "delete", "path": "kira/env/models.env"})
+    old = cfg.get("mapping") or {}
+    changed = {k: val for k, val in mapping.items() if val != old.get(k, "true" if k == "AZURE_FALLBACK_OUT" else "")}
+    if changed:
+        ops.append({"op": "setenv", "values": changed})
+    if not ops:
+        ctx.notes.append(("warning", tr("Es hat sich nichts geändert.", "Nothing has changed.")))
+        return page_models(ctx, v)
+    return confirm_page(ctx, "models", tr("Modelle geändert", "Models changed"), ops, "/models")
+
+
+STATUS = {"ok": ("good", ("angewendet", "applied")), "failed": ("critical", ("abgelehnt – alles wie zuvor", "refused – everything as before")),
+          "rejected": ("critical", ("nicht zulässig", "not permitted"))}
+
+
+def page_changes(ctx):
+    queue = ctx.app.queue
+    pending = queue.pending()
+    body = ""
+    if pending:
+        rows = [[e(fmt_dt(parse_ts(p["time"]), seconds=True)), e(p["actor"]), e(p["title"]), ui.pill("warning", tr("wartet auf den Server", "waiting for the server"))]
+                for p in pending]
+        body += ui.section(tr("In Arbeit", "In progress"),
+                           ui.table([tr("Zeit", "Time"), tr("Wer", "Who"), tr("Änderung", "Change"), tr("Status", "State")], rows, cls="plain"),
+                           tr("Der Server sieht jede Minute nach. Diese Seite lädt sich selbst neu.", "The server checks every minute. This page reloads itself."))
+    rows = []
+    for h in queue.history():
+        state, label = STATUS.get(h.get("status"), ("off", (h.get("status") or "?",) * 2))
+        log = f'<details><summary>{e(tr("Ausgabe des Servers", "Output of the server"))}</summary><pre class="diff">{e(h.get("log") or "")}</pre></details>' if h.get("log") else ""
+        revert = ""
+        if ctx.role == "admin" and h.get("status") == "ok" and not pending:
+            revert = (f'<form method="post" action="/changes/revert">{ctx.csrf_field()}<input type="hidden" name="id" value="{e(h.get("id"))}">'
+                      f'<button class="quiet-button">{e(tr("Zurücknehmen", "Revert"))}</button></form>')
+        rows.append([e(fmt_dt(parse_ts(h.get("time")), seconds=True)), e(h.get("actor")),
+                     e(h.get("title")) + f'<br><span class="muted">{e(", ".join(h.get("files") or []))}</span>{log}', ui.pill(state, tr(*label)), revert])
+    body += ui.section(tr("Verlauf", "History"),
+                       ui.table([tr("Zeit", "Time"), tr("Wer", "Who"), tr("Änderung", "Change"), tr("Ergebnis", "Result"), ""], rows,
+                                empty=tr("Noch keine Änderungen über die Oberfläche.", "No changes through the interface yet.")),
+                       tr("Zurücknehmen stellt die Dateien einer Änderung auf den Stand davor – als neue Änderung, die ebenfalls geprüft wird. "
+                          "Der Server bewahrt dafür die letzten 50 Änderungen auf.",
+                          "Revert puts the files of a change back to the state before it – as a new change that is checked as well. The "
+                          "server keeps the last 50 changes for this."))
+    html = ui.page(ctx, "changes", tr("Änderungen", "Changes"), body, periods=False)
+    if pending:
+        html = html.replace("<head>", '<head><meta http-equiv="refresh" content="15">', 1)
+    return html
+
+
+def revert(ctx, form):
+    rid = form.get("id", "")
+    entry = next((h for h in ctx.app.queue.history(500) if h.get("id") == rid and h.get("status") == "ok"), None)
+    if not entry:
+        return None
+    title = tr(f"Zurückgenommen: {entry.get('title')}", f"Reverted: {entry.get('title')}")[:290]
+    return confirm_page(ctx, "changes", title, [{"op": "revert", "id": rid}], "/changes")

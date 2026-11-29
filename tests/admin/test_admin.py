@@ -3,8 +3,10 @@
 MongoDB is replaced by mongomock (pip install mongomock). The queries against Bifrost's PostgreSQL run only if
 ADMIN_TEST_PG_DSN names a throw-away database (the CI starts one); otherwise that test is skipped.
 """
+import base64
 import datetime
 import http.client
+import importlib.util
 import json
 import os
 import re
@@ -213,6 +215,127 @@ class WebTests(unittest.TestCase):
             self.assertNotIn("geheim", text, path)
         web.Handler.app = self.site.app
         server.shutdown()
+
+
+class ManageTests(unittest.TestCase):
+    """Agents, groups and models: forms become change requests that the host side (admin-apply.py) accepts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.site = Site()
+        spec = importlib.util.spec_from_file_location("admin_apply", os.path.join(ROOT, "kira", "scripts", "admin-apply.py"))
+        cls.apply = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.apply)
+        cls.admin = "verwaltung@example.org"
+        cls.token = cls.site.app.csrf(cls.admin)
+
+    def post(self, path, fields, **kw):
+        return self.site.request("POST", path, user=kw.pop("user", self.admin), form=dict(fields, csrf=kw.pop("csrf", self.token)), **kw)
+
+    def confirm(self, page):
+        """Press "apply" on a confirmation page; returns the request the host will read."""
+        payload = re.search(r'name="payload" value="([^"]+)"', page).group(1)
+        sig = re.search(r'name="sig" value="([0-9a-f]+)"', page).group(1)
+        before = set(os.listdir(self.site.app.queue.pending_dir)) if os.path.isdir(self.site.app.queue.pending_dir) else set()
+        status, headers, _ = self.post("/changes/submit", {"payload": payload, "sig": sig})
+        self.assertEqual((status, headers["Location"]), (303, "/changes"))
+        new = set(os.listdir(self.site.app.queue.pending_dir)) - before
+        self.assertEqual(len(new), 1)
+        req = json.load(open(os.path.join(self.site.app.queue.pending_dir, new.pop()), encoding="utf-8"))
+        self.apply.validate(req)                                  # the host accepts what the interface builds
+        return req
+
+    def test_pages_and_roles(self):
+        for path in ("/agents", "/agents/edit?f=20-code", "/agents/edit", "/groups", "/models", "/changes"):
+            self.assertEqual(self.site.request("GET", path, user=self.admin)[0], 200, path)
+        self.assertEqual(self.site.request("GET", "/agents/edit?f=99-nope", user=self.admin)[0], 404)
+        # auditors read, but cannot open the editor or send a change
+        self.assertEqual(self.site.request("GET", "/agents", user="leser@example.org", groups="kira-pruefer")[0], 200)
+        self.assertEqual(self.site.request("GET", "/agents/edit?f=20-code", user="leser@example.org", groups="kira-pruefer")[0], 303)
+        for path in ("/agents/save", "/groups/save", "/models/save", "/changes/submit", "/changes/revert", "/agents/delete"):
+            status = self.post(path, {"x": "1"}, user="leser@example.org", groups="kira-pruefer", csrf=self.site.app.csrf("leser@example.org"))[0]
+            self.assertEqual(status, 403, path)
+        self.assertEqual(self.post("/agents/save", {"_file": "20-code"}, csrf="0" * 32)[0], 403)
+
+    def test_agent_change(self):
+        fields = {"_file": "20-code", "TITLE": "Code und Skripte", "DESCRIPTION": "Hilft beim Programmieren", "MODEL": "anthropic/claude-sonnet-5-5",
+                  "TEMPERATURE": "0,3", "ICON": "20-code.svg", "CODE": "true", "ENABLED": "true",
+                  "_md": "Du bist Code.\r\nNutze $HOME und `ls` nur als Beispiel, nie \"wirklich\".\r\n", "_md_en": ""}
+        status, _, page = self.post("/agents/save", dict(fields, TITLE='Code "X"'))
+        self.assertEqual(status, 200)
+        self.assertIn("ohne Anführungszeichen", page)                                         # form error, nothing queued
+        self.assertIn("Hilft beim Programmieren", page)                                       # the input is kept
+        status, _, page = self.post("/agents/save", dict(fields, MODEL="bad model"))
+        self.assertIn("Modell wählen", page)
+        status, _, page = self.post("/agents/save", dict(fields, CONFIDENTIAL="true", GUARD_EXEMPT="true"))
+        self.assertIn("schließen sich aus", page)
+        status, _, page = self.post("/agents/save", fields)
+        self.assertIn("Das ändert sich", page)
+        self.assertIn("+MODEL=anthropic/claude-sonnet-5-5", page)
+        self.assertIn("-MODEL=anthropic/claude-opus-5-5", page)
+        req = self.confirm(page)
+        ops = {op["path"]: op for op in req["ops"]}
+        self.assertEqual(sorted(ops), ["kira/agents/20-code.env", "kira/agents/20-code.md"])
+        env = ops["kira/agents/20-code.env"]["text"]
+        self.assertIn('TITLE="Code und Skripte"\n', env)
+        self.assertIn("TEMPERATURE=0.3\n", env)
+        self.assertIn("WEB_SEARCH=false\n", env)                                             # unticked
+        self.assertIn("NAME=code\n", env)                                                    # the name cannot be changed by the form
+        self.assertEqual(ops["kira/agents/20-code.md"]["text"].count("\r"), 0)
+        self.assertEqual((req["actor"], req["title"]), (self.admin, "Agent code geändert"))
+        last = [e for e in self.site.app.audit.entries() if e["action"] == "change"][-1]
+        self.assertEqual((last["actor"], last["detail"]["id"]), (self.admin, req["id"]))
+        self.assertIn("wartet auf den Server", self.site.request("GET", "/changes", user=self.admin)[2])
+        # a changed payload is not accepted
+        payload = re.search(r'name="payload" value="([^"]+)"', page).group(1)
+        forged = base64.b64encode(json.dumps({"title": "x", "ops": [{"op": "delete", "path": "kira/agents/10-kira.env"}]}).encode()).decode()
+        sig = re.search(r'name="sig" value="([0-9a-f]+)"', page).group(1)
+        self.assertEqual(self.post("/changes/submit", {"payload": forged, "sig": sig})[0], 404)
+        self.assertEqual(self.post("/changes/submit", {"payload": payload, "sig": sig}, user="chef@example.org",
+                                   csrf=self.site.app.csrf("chef@example.org"))[0], 404)       # signed for another admin
+
+    def test_new_and_deleted_agent(self):
+        new = {"_number": "70", "NAME": "vertrieb", "TITLE": "Vertrieb", "DESCRIPTION": "", "MODEL": "openai/gpt-6.1-sol", "TEMPERATURE": "",
+               "ICON": "", "ENABLED": "true", "_md": "Du unterstützt den Vertrieb der Beispiel-Organisation.", "_md_en": "You support sales."}
+        self.assertIn("gibt es schon", self.post("/agents/save", dict(new, NAME="code"))[2])
+        self.assertIn("zwei Ziffern", self.post("/agents/save", dict(new, NAME="Vertrieb!"))[2])
+        req = self.confirm(self.post("/agents/save", new)[2])
+        self.assertEqual(sorted(op["path"] for op in req["ops"]),
+                         ["kira/agents/70-vertrieb.en.md", "kira/agents/70-vertrieb.env", "kira/agents/70-vertrieb.md"])
+        req = self.confirm(self.post("/agents/delete", {"_file": "30-intranet"})[2])
+        self.assertEqual([(op["op"], op["path"]) for op in req["ops"]][:2],
+                         [("delete", "kira/agents/30-intranet.env"), ("delete", "kira/agents/30-intranet.md")])
+        groups = next(op for op in req["ops"] if op["path"] == "kira/agents/groups.env")["text"]
+        self.assertNotIn("intranet", groups)                                                  # removed from every group too
+        self.assertIn("kira-users-default=kira,writing,minutes", groups)
+
+    def test_groups_and_models(self):
+        base = {"rows": "3", "g0": "kira-users-default", "g1": "kira-users-it", "g2": "kira-users-neu", "admin": "kira-admins", "exempt": "",
+                "builder": "kira-builder", "model_groups": "kira-model-default=anthropic/claude-haiku-5-5,openai/gpt-6-luna\n"}
+        body = urllib.parse.urlencode(list(base.items()) + [("a0", "kira"), ("a0", "writing"), ("a1", "kira"), ("a1", "code"),
+                                                            ("a2", "kira"), ("a2", "gibtsnicht"), ("csrf", self.token)])
+        conn = http.client.HTTPConnection("127.0.0.1", self.site.port, timeout=20)
+        conn.request("POST", "/groups/save", body=body, headers={"Content-Type": "application/x-www-form-urlencoded",
+                     "X-Auth-Request-Email": self.admin, "X-Auth-Request-Groups": "kira-admins"})
+        page = conn.getresponse().read().decode()
+        req = self.confirm(page)
+        text = req["ops"][0]["text"]
+        self.assertIn("kira-users-default=kira,writing\nkira-users-it=kira,code\nkira-users-neu=kira\n", text)   # unknown agent dropped
+        self.assertIn("BUILDER_GROUP=kira-builder\nbuilder.kira-model-default=anthropic/claude-haiku-5-5,openai/gpt-6-luna\n", text)
+        self.assertIn("keinen Agenten", self.post("/groups/save", dict(base, rows="1"))[2])
+        self.assertIn("Modellgruppe", self.post("/groups/save", dict(base, rows="1", a0="kira", model_groups="x=kein modell"))[2])
+        models = {"ANTHROPIC_MODELS": "claude-sonnet-5-5\nclaude-opus-5-5\nclaude-haiku-5-5\nclaude-sonnet-6", "OPENAI_MODELS": "gpt-6-astra gpt-6.1-sol gpt-6.1-terra gpt-6-luna",
+                  "SMALL_MODEL": "anthropic/claude-haiku-5-5", "DEFAULT_FALLBACKS": "anthropic/claude-sonnet-5-5=openai/gpt-6.1-sol\nopenai/gpt-6.1-sol=anthropic/claude-sonnet-5-5",
+                  "MODEL_PRICES": "claude-haiku-5-5=0.1/0.5\nclaude-sonnet-5-5=2/10\ngpt-6.1-sol=2/10", "MODEL_REPLACEMENTS": "",
+                  "MODEL_FALLBACKS": "anthropic/claude-sonnet-6=openai/gpt-6.1-sol", "AZURE_FALLBACK_OUT": "true"}
+        req = self.confirm(self.post("/models/save", models)[2])
+        self.assertEqual(req["ops"][0]["path"], "kira/env/models.env")
+        self.assertIn('ANTHROPIC_MODELS="claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5 claude-sonnet-6"\n', req["ops"][0]["text"])
+        self.assertNotIn("OPENAI_MODELS", req["ops"][0]["text"])                              # unchanged values stay defaults
+        self.assertEqual(req["ops"][1], {"op": "setenv", "values": {"MODEL_FALLBACKS": "anthropic/claude-sonnet-6=openai/gpt-6.1-sol"}})
+        self.assertIn("Modell=Wert", self.post("/models/save", dict(models, MODEL_PRICES="claude=teuer"))[2])
+        unchanged = dict(models, ANTHROPIC_MODELS="claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5", MODEL_FALLBACKS="")
+        self.assertIn("nichts geändert", self.post("/models/save", unchanged)[2])
 
 
 class ChatSourceTests(unittest.TestCase):

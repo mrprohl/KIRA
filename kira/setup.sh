@@ -16,11 +16,15 @@ trap 'echo "Error: setup.sh line $LINENO – command: $BASH_COMMAND" >&2' ERR
 
 # --update: pull newer images for the tags in env/versions.env (also the ones without a fixed version, e.g. latest).
 # Without it, images are only pulled when they are missing (a changed tag) – a run never updates anything by the way.
+# --apply: run without questions (used by scripts/admin-apply.py for changes made in the admin interface): the stacks are
+# started, a model without a fallback gets none, and any other question stops the run – it needs an answer on the server.
 UPDATE=false
+APPLY=false
 for arg in "$@"; do
   case $arg in
     --update) UPDATE=true ;;
-    -h|--help) echo "Usage: bash /opt/kira/setup.sh [--update]   (--update: pull newer images for the tags in env/versions.env)"; exit 0 ;;
+    --apply) APPLY=true ;;
+    -h|--help) echo "Usage: bash /opt/kira/setup.sh [--update] [--apply]   (--update: pull newer images for the tags in env/versions.env; --apply: no questions, start the stacks)"; exit 0 ;;
     *) echo "Error: unknown option $arg (bash /opt/kira/setup.sh --help)" >&2; exit 2 ;;
   esac
 done
@@ -48,8 +52,16 @@ random_hex() { openssl rand -hex "${1:-32}"; }
 # Answers must not contain characters that cause trouble in env files
 SAFE_RE='^[][A-Za-z0-9 ._:/@,+=?&%~-]*$'
 
+unattended() {   # unattended <prompt> – with --apply: the answer "empty" where that is harmless, otherwise stop
+  case $1 in
+    "Fallback model for "*) warn "no fallback set for ${1#Fallback model for } – choose one under Models in the admin interface."; return 0 ;;
+  esac
+  die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $1"
+}
+
 ask() {   # ask <variable> <prompt> [secret] – required, no default
   local __var=$1 __prompt=$2 __secret=${3:-} __val=""
+  [ "$APPLY" = true ] && die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $__prompt"
   while [ -z "$__val" ]; do
     if [ -n "$__secret" ]; then read -rsp "$__prompt: " __val; echo; else read -rp "$__prompt: " __val; fi
     __val=$(printf '%s' "$__val" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
@@ -62,6 +74,7 @@ ask() {   # ask <variable> <prompt> [secret] – required, no default
 
 ask_optional() {   # ask_optional <variable> <prompt> [secret] – empty input allowed
   local __var=$1 __prompt=$2 __secret=${3:-} __val=""
+  if [ "$APPLY" = true ]; then unattended "$__prompt"; printf -v "$__var" '%s' ""; return 0; fi
   while :; do
     if [ -n "$__secret" ]; then read -rsp "$__prompt: " __val; echo; else read -rp "$__prompt: " __val; fi
     __val=$(printf '%s' "$__val" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
@@ -73,6 +86,10 @@ ask_optional() {   # ask_optional <variable> <prompt> [secret] – empty input a
 
 ask_yesno() {   # ask_yesno <variable> <prompt> – sets true/false
   local __var=$1 __prompt=$2 __val=""
+  if [ "$APPLY" = true ]; then
+    [ "$__var" = START ] || die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $__prompt"
+    printf -v "$__var" 'true'; return 0
+  fi
   while :; do
     read -rp "$__prompt (yes/no): " __val
     case "${__val,,}" in
@@ -252,7 +269,7 @@ is_private_ip() {
 # ---------------------------------------------------------------- 0. Prerequisites
 section "Checking prerequisites"
 [ "$(id -u)" = 0 ] || die "please run as root (sudo bash $KIRA/setup.sh)."
-[ -t 0 ] || die "setup.sh asks questions and needs a terminal."
+[ -t 0 ] || [ "$APPLY" = true ] || die "setup.sh asks questions and needs a terminal (without questions: --apply)."
 for c in docker openssl python3 curl awk sed sha256sum; do
   command -v "$c" >/dev/null || die "program '$c' is missing (e.g. apt install $c)."
 done
@@ -2393,6 +2410,8 @@ EOF
     cat >> /etc/cron.d/kira <<'EOF'
 # every 2 minutes: state of the server and decisions of the privacy guard for the admin interface (/opt/admin/data)
 */2 * * * * root /opt/kira/scripts/admin-collect.sh 2>&1 | logger -t kira-admin
+# every minute: apply the changes requested in the admin interface (checked, then setup.sh --apply)
+* * * * * root python3 -I /opt/kira/scripts/admin-apply.py 2>&1 | logger -t kira-admin-apply
 EOF
   fi
   if is_true DOCS_ENABLED; then
@@ -2457,8 +2476,11 @@ admin_db_accounts() { :; }
 if is_true ADMIN_ENABLED; then
   section "Admin interface"
   WEB_ENV=$ADMIN/env/admin-web.env ALOGIN_ENV=$ADMIN/env/admin-login.env
-  umask 022; mkdir -p "$ADMIN/data"; umask 077
-  chmod 755 "$ADMIN/data"
+  umask 022; mkdir -p "$ADMIN/data" "$ADMIN/queue/pending"; umask 077
+  chmod 755 "$ADMIN/data" "$ADMIN/queue"
+  # the queue of change requests: written by admin-web (user 10002), read by root (scripts/admin-apply.py)
+  if [ -L "$ADMIN/queue/pending" ]; then rm -f "$ADMIN/queue/pending"; mkdir "$ADMIN/queue/pending"; fi
+  chown root:root "$ADMIN/queue"; chown -h 10002:10002 "$ADMIN/queue/pending"; chmod 700 "$ADMIN/queue/pending"
   # who gets in: with agents per group the admins' Keycloak group, otherwise the client role admin of the KIRA client
   # (as for the downloads of the documents); optional second group that may only read (ADMIN_AUDITOR_GROUP)
   if is_true AGENT_GROUPS; then
@@ -2492,6 +2514,7 @@ BIFROST_DSN=postgresql://kira_admin_ro:$A_PG_PW@bifrost-db:5432/bifrost
 MONGO_URI=mongodb://kira_admin_ro:$A_MONGO_PW@librechat-mongodb:27017/LibreChat?authSource=admin
 DATA_DIR=/data
 STATE_DIR=/state
+QUEUE_DIR=/queue
 KIRA_LANGUAGE=$KIRA_LANG
 KIRA_TZ=$KIRA_TZ
 EOF

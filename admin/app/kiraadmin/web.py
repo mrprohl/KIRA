@@ -20,7 +20,7 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import ui
+from . import manage, ui
 from .audit import REASON_MIN, UNLOCK_MINUTES, AuditLog, Unlocks
 from .common import LANG, Pseudonyms, env, fmt_dt, fmt_num, fmt_usd, local, now, parse_ts, setup_logging, tr
 from .ui import e
@@ -35,8 +35,11 @@ PAGE = 50
 class App:
     """Configuration and data sources, created once at start."""
 
-    def __init__(self, status, bifrost, chats, state_dir, secret, admin_groups, auditor_groups, demo_user=""):
+    def __init__(self, status, bifrost, chats, state_dir, secret, admin_groups, auditor_groups, demo_user="",
+                 queue_dir=None, data_dir=None):
         self.status, self.bifrost, self.chats = status, bifrost, chats
+        # change requests for the host (kira/scripts/admin-apply.py) and their results
+        self.queue = manage.Queue(queue_dir or os.path.join(state_dir, "queue"), data_dir or state_dir)
         self.audit = AuditLog(os.path.join(state_dir, "audit.jsonl"))
         self.unlocks = Unlocks(os.path.join(state_dir, "unlocks.json"), self.audit)
         self.secret = secret.encode()
@@ -586,7 +589,7 @@ def page_unlock(ctx, error=None, form=None):
 
 ACTIONS = {"unlock": ("Klartext freigeschaltet", "Plain text unlocked"), "unlock_end": ("Freischaltung beendet", "Unlock ended"),
            "view_chat": ("Unterhaltung gelesen", "Conversation read"), "view_names": ("Namen angezeigt", "Names shown"),
-           "export": ("Daten heruntergeladen", "Data downloaded"), "denied": ("Zugriff ohne Freischaltung", "Access without unlock"),
+           "export": ("Daten heruntergeladen", "Data downloaded"), "change": ("Änderung beauftragt", "Change requested"), "denied": ("Zugriff ohne Freischaltung", "Access without unlock"),
            "forbidden": ("Anmeldung ohne Berechtigung", "Login without permission")}
 
 
@@ -613,7 +616,21 @@ def page_audit(ctx):
 
 ROUTES = {"/": page_overview, "/operations": page_operations, "/costs": page_costs, "/usage": page_usage,
           "/findings": page_findings, "/requests": page_requests, "/chats": page_chats, "/audit": page_audit,
-          "/unlock": page_unlock}
+          "/unlock": page_unlock, "/agents": manage.page_agents, "/agents/edit": manage.page_agent_edit,
+          "/groups": manage.page_groups, "/models": manage.page_models, "/changes": manage.page_changes}
+POSTS = {"/agents/save": manage.save_agent, "/agents/delete": manage.delete_agent, "/groups/save": manage.save_groups,
+         "/models/save": manage.save_models, "/changes/submit": manage.submit, "/changes/revert": manage.revert}
+
+
+class Form(dict):
+    """Form fields: get() gives the first value, get_all() every value of a field (check boxes)."""
+
+    def __init__(self, fields):
+        super().__init__({k: v[0] for k, v in fields.items()})
+        self.fields = fields
+
+    def get_all(self, key):
+        return list(self.fields.get(key, []))
 
 
 # ---------------------------------------------------------------- HTTP
@@ -728,9 +745,9 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        if length > 20000:
+        if length > 600000:
             return self._plain(413, "Too large")
-        form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode("utf-8", "replace")).items()}
+        form = Form(parse_qs(self.rfile.read(length).decode("utf-8", "replace"), keep_blank_values=True))
         if not hmac.compare_digest(form.get("csrf", ""), ctx.app.csrf(ctx.user)):
             return self._plain(403, tr("Das Formular ist abgelaufen – bitte die Seite neu laden.",
                                        "The form has expired – please reload the page."))
@@ -758,6 +775,17 @@ class Handler(BaseHTTPRequestHandler):
             back = form.get("back", "")
             target = f"/chats/{quote(back)}" if scope.startswith("conv:") and CONV_RE.match(back) else "/chats"
             return self._send(303, "", extra=[("Location", target)])
+        if path in POSTS:
+            if ctx.role != "admin":
+                ctx.app.audit.append(ctx.user, "denied", what=path)
+                return self._plain(403, tr("Als Prüfer können Sie nichts ändern.", "As an auditor you cannot change anything."))
+            try:
+                result = POSTS[path](ctx, form)
+            except Exception:                            # noqa: BLE001 – never show a stack trace
+                log.exception("form %s", path)
+                return self._plain(500, tr("Die Änderung konnte nicht vorbereitet werden – Einzelheiten im Log von admin-web.",
+                                           "The change could not be prepared – details in the log of admin-web."))
+            return self._finish(ctx, result)
         return self._plain(404, tr("Nicht gefunden.", "Not found."))
 
 
@@ -776,8 +804,10 @@ def build_app():
     if not groups:
         raise SystemExit("ADMIN_GROUPS is not set")
     from .sources import Bifrost, Chats, Status
-    return App(Status(env("DATA_DIR", "/data")), Bifrost(env("BIFROST_DSN", required=True), tz_name),
-               Chats.connect(env("MONGO_URI", required=True), tz_name), state, secret, groups, auditors)
+    data = env("DATA_DIR", "/data")
+    return App(Status(data), Bifrost(env("BIFROST_DSN", required=True), tz_name),
+               Chats.connect(env("MONGO_URI", required=True), tz_name), state, secret, groups, auditors,
+               queue_dir=env("QUEUE_DIR", "/queue"), data_dir=data)
 
 
 def serve(app, port=8080):

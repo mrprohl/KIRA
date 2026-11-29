@@ -1,0 +1,169 @@
+"""Tests of kira/scripts/admin-apply.py – the host side of the admin interface. A request is untrusted input: these
+tests try to get past the checks, and check that a refused change leaves the files as they were."""
+import base64
+import importlib.util
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(prefix="kira-apply-")
+OPT = os.path.join(TMP, "opt")
+STUB = os.path.join(TMP, "setup-stub.py")
+# stands in for "setup.sh --apply": refuses an agent whose model is "bad/model", like the real check would
+open(STUB, "w").write('''import glob, sys
+for f in glob.glob(sys.argv[1] + "/kira/agents/*.env"):
+    if "MODEL=bad/model" in open(f).read():
+        print("Error: " + f + ": MODEL is not allowed"); sys.exit(1)
+print("setup ok")
+''')
+os.environ.update(KIRA_ROOT=OPT, KIRA_SETUP_CMD=f"{sys.executable} {STUB} {OPT}", KIRA_COLLECT_CMD="true")
+spec = importlib.util.spec_from_file_location("admin_apply", os.path.join(ROOT, "kira", "scripts", "admin-apply.py"))
+apply = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(apply)
+
+AGENT_ENV = 'NAME=code\nTITLE="Code"\nMODEL=anthropic/claude-x\nENABLED=true\n'
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 50).decode()
+
+
+def request(ops, rid="0123456789abcdef"):
+    return {"id": rid, "actor": "admin@example.org", "title": "Test", "time": "2026-11-29T12:00:00+00:00", "ops": ops}
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+class ValidateTests(unittest.TestCase):
+    def rejected(self, ops, **kw):
+        with self.assertRaises(apply.Rejected, msg=json.dumps(ops)[:200]):
+            apply.validate(request(ops, **kw))
+
+    def test_accepts_the_forms_of_the_interface(self):
+        plan = apply.validate(request([
+            {"op": "write", "path": "kira/agents/20-code.env", "text": "# Kommentar\n" + AGENT_ENV},
+            {"op": "write", "path": "kira/agents/20-code.md", "text": "Du bist Code.\nMit $Variablen, `Backticks` und \"Zitaten\" im Text.\n"},
+            {"op": "write", "path": "kira/agents/20-code.en.md", "text": "You are Code.\n"},
+            {"op": "image", "path": "kira/agents/20-code.png", "data": PNG},
+            {"op": "write", "path": "kira/agents/groups.env", "text": "ADMIN_GROUP=kira-admins\nkira-users=kira,code\nbuilder.kira-m=anthropic/claude-x,openai/gpt-y\n"},
+            {"op": "write", "path": "kira/env/models.env", "text": 'ANTHROPIC_MODELS="claude-a claude-b"\nMODEL_PRICES="claude-a=1/5 claude-b=0.1/0.5"\n'},
+            {"op": "setenv", "values": {"MODEL_FALLBACKS": "anthropic/claude-a=openai/gpt-y,azure/x openai/gpt-y=none", "AZURE_FALLBACK_OUT": "false"}},
+            {"op": "delete", "path": "kira/agents/65-old.env"}]))
+        self.assertEqual(len(plan), 8)
+        self.assertEqual(apply.validate(request([{"op": "revert", "id": "f" * 16}])), [("revert", "f" * 16, None)])
+
+    def test_rejects_everything_else(self):
+        text = {"op": "write", "text": AGENT_ENV}
+        for path in ("kira/agents/../env/librechat.env", "kira/env/librechat.env", "kira/env/setup.env", "kira/setup.sh",
+                     "/etc/cron.d/x", "kira/agents/20-code.sh", "kira/agents/code.env", "kira/agents/20-Code.env",
+                     "kira/agents/20-code.env/../../x", "bifrost/config/bifrost.json", "kira/agents/20-code.svg", ""):
+            self.rejected([dict(text, path=path)])
+        for bad in ("NAME=code\nEVIL=1\n", "NAME=$(id)\n", "TITLE=`id`\n", 'TITLE="a"b"\n', 'TITLE="x\\"\n', "TITLE=two words\n",
+                    "NAME=code\r\nX\n", "export NAME=code\n", "NAME=code; rm -rf /\n", "just text\n", "NAME=co\x00de\n"):
+            self.rejected([{"op": "write", "path": "kira/agents/20-code.env", "text": bad}])
+        self.rejected([{"op": "write", "path": "kira/env/models.env", "text": 'BIFROST_API_KEY="x"\n'}])
+        self.rejected([{"op": "write", "path": "kira/agents/groups.env", "text": "group=a b; c\n"}])
+        self.rejected([{"op": "write", "path": "kira/agents/20-code.md", "text": "x" * (apply.MAX_TEXT + 1)}])
+        self.rejected([{"op": "write", "path": "kira/agents/20-code.md", "text": 5}])
+        for values in ({"ADMIN_ALLOWED_IPS": "0.0.0.0/0"}, {"LAN_BLOCK": "false"}, {"MODEL_FALLBACKS": "a=b\nLAN_BLOCK=false"},
+                       {"MODEL_FALLBACKS": 'a="$(id)"'}, {"AZURE_FALLBACK_OUT": "maybe"}, {}):
+            self.rejected([{"op": "setenv", "values": values}])
+        self.rejected([{"op": "image", "path": "kira/agents/20-code.png", "data": base64.b64encode(b"<svg onload=x>").decode()}])
+        self.rejected([{"op": "image", "path": "kira/agents/20-code.svg", "data": PNG}])
+        self.rejected([{"op": "image", "path": "kira/agents/20-code.png", "data": "not base64!"}])
+        self.rejected([{"op": "delete", "path": "kira/agents/groups.env"}])
+        self.rejected([{"op": "delete", "path": "kira/env/setup.env"}])
+        self.rejected([{"op": "exec", "cmd": "id"}])
+        self.rejected([{"op": "revert", "id": "../../x"}])
+        self.rejected([{"op": "revert", "id": "f" * 16}, {"op": "delete", "path": "kira/agents/65-old.env"}])
+        self.rejected([dict(text, path="kira/agents/20-code.env")] * 2)                       # same path twice
+        self.rejected([{"op": "delete", "path": f"kira/agents/{i:02d}-a.env"} for i in range(apply.MAX_OPS + 1)])
+        self.rejected([dict(text, path="kira/agents/20-code.env")], rid="../../../etc/x")
+        self.rejected([])
+        with self.assertRaises(apply.Rejected):
+            apply.validate(["not", "an", "object"])
+
+
+class ApplyTests(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(OPT, ignore_errors=True)
+        write(os.path.join(OPT, "kira/agents/20-code.env"), AGENT_ENV)
+        write(os.path.join(OPT, "kira/agents/20-code.md"), "alt\n")
+        write(os.path.join(OPT, "kira/env/setup.env"), 'KIRA_DOMAIN="kira.example.org"\nMODEL_FALLBACKS=""\nLAN_BLOCK="true"\n')
+        write(os.path.join(OPT, "kira/env/librechat.env"), "CREDS_KEY=geheim\n")
+        os.makedirs(apply.PENDING, exist_ok=True)
+
+    def submit(self, ops, rid):
+        write(os.path.join(apply.PENDING, rid + ".json"), json.dumps(request(ops, rid)))
+
+    def results(self):
+        return [json.loads(line) for line in open(os.path.join(apply.DATA, "changes.jsonl"), encoding="utf-8")]
+
+    def read(self, rel):
+        return open(os.path.join(OPT, rel), encoding="utf-8").read()
+
+    def test_apply_refuse_and_revert(self):
+        new_env = AGENT_ENV.replace("claude-x", "claude-y")
+        self.submit([{"op": "write", "path": "kira/agents/20-code.env", "text": new_env},
+                     {"op": "write", "path": "kira/agents/65-neu.md", "text": "neu\n"},
+                     {"op": "setenv", "values": {"MODEL_FALLBACKS": "anthropic/claude-y=none"}}], "a" * 16)
+        apply.main()
+        self.assertEqual(self.results()[-1]["status"], "ok")
+        self.assertEqual(self.read("kira/agents/20-code.env"), new_env)
+        self.assertEqual(self.read("kira/agents/65-neu.md"), "neu\n")
+        self.assertEqual(self.read("kira/env/setup.env"),
+                         'KIRA_DOMAIN="kira.example.org"\nMODEL_FALLBACKS="anthropic/claude-y=none"\nLAN_BLOCK="true"\n')
+        self.assertEqual(os.listdir(apply.PENDING), [])
+        # setup.sh refuses the result: everything is put back
+        self.submit([{"op": "write", "path": "kira/agents/20-code.env", "text": AGENT_ENV.replace("anthropic/claude-x", "bad/model")},
+                     {"op": "delete", "path": "kira/agents/20-code.md"}], "b" * 16)
+        apply.main()
+        last = self.results()[-1]
+        self.assertEqual((last["status"], last["restored"]), ("failed", True))
+        self.assertIn("MODEL is not allowed", last["log"])
+        self.assertEqual(self.read("kira/agents/20-code.env"), new_env)
+        self.assertEqual(self.read("kira/agents/20-code.md"), "alt\n")
+        # revert the first change: the old files are back, the new file is gone
+        self.submit([{"op": "revert", "id": "a" * 16}], "c" * 16)
+        apply.main()
+        self.assertEqual(self.results()[-1]["status"], "ok")
+        self.assertEqual(self.read("kira/agents/20-code.env"), AGENT_ENV)
+        self.assertFalse(os.path.exists(os.path.join(OPT, "kira/agents/65-neu.md")))
+        self.assertIn('MODEL_FALLBACKS=""', self.read("kira/env/setup.env"))
+        self.submit([{"op": "revert", "id": "d" * 16}], "e" * 16)                               # nothing kept under that id
+        apply.main()
+        self.assertEqual(self.results()[-1]["status"], "rejected")
+
+    def test_queue_is_untrusted(self):
+        secret = os.path.join(OPT, "kira/env/librechat.env")
+        os.symlink(secret, os.path.join(apply.PENDING, "1" * 16 + ".json"))                    # a link instead of a request
+        write(os.path.join(apply.PENDING, "2" * 16 + ".json"), "{not json")
+        write(os.path.join(apply.PENDING, "3" * 16 + ".json"), json.dumps(request(
+            [{"op": "write", "path": "kira/env/librechat.env", "text": "CREDS_KEY=x\n"}], "3" * 16)))
+        write(os.path.join(apply.PENDING, "evil.sh"), "#!/bin/sh\n")
+        os.makedirs(os.path.join(apply.PENDING, "4" * 16 + ".json"))                           # a folder named like a request
+        # a write through a linked folder must not leave the tree
+        outside = os.path.join(TMP, "outside")
+        os.makedirs(outside, exist_ok=True)
+        shutil.rmtree(os.path.join(OPT, "kira/agents"))
+        os.symlink(outside, os.path.join(OPT, "kira/agents"))
+        write(os.path.join(apply.PENDING, "5" * 16 + ".json"), json.dumps(request(
+            [{"op": "write", "path": "kira/agents/20-code.md", "text": "x\n"}], "5" * 16)))
+        apply.main()
+        self.assertEqual([r["status"] for r in self.results()[-5:]], ["rejected"] * 5)
+        self.assertEqual(open(secret).read(), "CREDS_KEY=geheim\n")
+        self.assertNotIn("geheim", open(os.path.join(apply.DATA, "changes.jsonl")).read())
+        self.assertEqual(os.listdir(outside), [])
+        self.assertEqual(os.listdir(apply.PENDING), [])
+
+
+if __name__ == "__main__":
+    try:
+        unittest.main(verbosity=2)
+    finally:
+        shutil.rmtree(TMP, ignore_errors=True)

@@ -5,7 +5,8 @@
 #
 #   admin-web    the interface (Python). Reads: the Bifrost and LibreChat databases with read-only accounts, and the
 #                files the host writes to /opt/admin/data (scripts/admin-collect.sh). Writes only its own state:
-#                audit log and unlocks (volume state). No Docker socket, no internet, read-only file system.
+#                audit log and unlocks (volume state), and change requests into /opt/admin/queue/pending, which the
+#                host checks and applies (scripts/admin-apply.py). No Docker socket, no internet, read-only file system.
 #   admin-login  Keycloak login (oauth2-proxy, client kira-admin) – only the admin (and auditor) group gets in
 #
 # Networks:
@@ -38,6 +39,8 @@ services:
     volumes:
       - state:/state
       - /opt/admin/data:/data:ro
+      # change requests for the host (scripts/admin-apply.py) – the only thing this container can write outside /state
+      - /opt/admin/queue/pending:/queue
     networks:
       kira-adminweb-app: {}
       kira-admin-bifrostdb: {}
