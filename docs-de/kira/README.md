@@ -521,8 +521,8 @@ wirken mit dem nächsten `setup.sh`:
 Eine von Hand bearbeitete Datei bleibt erhalten: `setup.sh` erkennt sie (Hash der zuletzt geschriebenen Fassung in
 `config/caddy-state/`), legt seine Fassung als `<name>.new` daneben und warnt. Übernehmen: `mv <name>.new <name>`, danach
 erneut `setup.sh`. Eine von Hand bearbeitete Datei, deren Schalter ausgeschaltet wird, wird trotzdem abgeschaltet (nach
-`<name>.off` verschoben) – eine LLM-API oder Admin-Oberfläche darf nicht erreichbar bleiben. Dateien älterer
-`setup.sh`-Versionen gelten beim ersten Mal als von Hand bearbeitet. Eigene zusätzliche Sites: weitere Dateien
+`<name>.off` verschoben) – eine LLM-API oder Admin-Oberfläche darf nicht erreichbar bleiben. Eigene zusätzliche
+Sites: weitere Dateien
 `sites/<name>.caddy`, die `setup.sh` nicht anfasst.
 
 ## Branding

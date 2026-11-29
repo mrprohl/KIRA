@@ -577,8 +577,7 @@ effect with the next `setup.sh`:
 A file edited by hand is kept: `setup.sh` notices it (hash of the version it wrote last in `config/caddy-state/`),
 writes its own version next to it as `<name>.new` and warns. To use that version: `mv <name>.new <name>`, then
 `setup.sh` again. A file edited by hand whose switch is turned off is switched off anyway (moved to `<name>.off`) – an
-LLM API or admin interface must not stay reachable. Files from older versions of `setup.sh` count as edited by hand the
-first time. Own additional sites: further files `sites/<name>.caddy`, which `setup.sh` does not touch.
+LLM API or admin interface must not stay reachable. Own additional sites: further files `sites/<name>.caddy`, which `setup.sh` does not touch.
 
 ## Branding
 
