@@ -63,7 +63,7 @@ unattended() {   # unattended <prompt> – with --apply: the answer "empty" wher
   case $1 in
     "Fallback model for "*) warn "no fallback set for ${1#Fallback model for } – choose one under Models in the admin interface."; return 0 ;;
     "Replacement model for "*"empty = none"*) return 0 ;;          # optional function of a missing provider: stays off
-    "Name of the external service"*) return 0 ;;                 # external services are added on the console
+    "Name of the external service"*) return 0 ;;                 # added afterwards: scripts/external-service.py
   esac
   die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $1"
 }
@@ -670,7 +670,8 @@ BIFROST_DB_PASSWORD=$DB_PW
 # Virtual keys per service (prefix sk-bf- is required for "Authorization: Bearer")
 VK_LIBRECHAT=sk-bf-$(random_hex 24)
 VK_ONYX=sk-bf-$(random_hex 24)
-# External services via the LLM API (one VK_EXT_<NAME> per service; more: add a line and register it in bifrost.json)
+# External services via the LLM API (one VK_EXT_<NAME> per service) – add or remove them with
+# /opt/kira/scripts/external-service.py, not by hand
 EOF
   unset ANTHROPIC OPENAI
   info "bifrost/env/bifrost.env and database.env created."

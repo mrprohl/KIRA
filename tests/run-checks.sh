@@ -62,6 +62,7 @@ for c in "${CHECKS[@]}"; do
       log=$(mktemp)
       if python3 tests/admin/test_admin.py > "$log" 2>&1; then tail -3 "$log"; grep -o 'skipped.*' "$log" || true; else cat "$log"; failed=1; fi
       python3 tests/admin/test_apply.py > "$log.apply" 2>&1 || { cat "$log.apply"; failed=1; }
+      python3 -W ignore tests/admin/test_external.py > "$log.apply" 2>&1 || { cat "$log.apply"; failed=1; }
       rm -f "$log.apply"
       if [ "${KIRA_CHECKS_STRICT:-}" = 1 ] && grep -q "skipped" "$log"; then echo "  a test was skipped (mongomock, ADMIN_TEST_PG_DSN)" >&2; failed=1; fi
       rm -f "$log" ;;

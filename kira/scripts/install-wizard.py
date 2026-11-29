@@ -127,8 +127,8 @@ def page_step(step, errors=()):
             hint += " " + tr("Issuer, Client-ID und Secret stehen schon in env/keycloak-client.env – die drei Felder können leer bleiben.",
                              "Issuer, client ID and secret are already in env/keycloak-client.env – the three fields can stay empty.")
     if step["id"] == "budgets":
-        hint = tr("In USD je Zeitfenster. Ist ein Budget aufgebraucht, lehnt Bifrost weitere Anfragen ab. Später änderbar in der Bifrost-Oberfläche.",
-                  "In USD per time window. Once a budget is used up, Bifrost refuses further requests. Can be changed later in the Bifrost interface.")
+        hint = tr("In USD je Zeitfenster. Ist ein Budget aufgebraucht, lehnt Bifrost weitere Anfragen ab. Später ändern: in /opt/bifrost/config/bifrost.json, dann docker restart bifrost.",
+                  "In USD per time window. Once a budget is used up, Bifrost refuses further requests. To change it later: in /opt/bifrost/config/bifrost.json, then docker restart bifrost.")
     body = (f'{notes}<section class="panel"><p class="hint">{e(hint)}</p><form class="form form-wide settings" method="post" action="/step/{step["id"]}">'
             f'{token_field()}{step_fields(step)}<button>{e(tr("Speichern und weiter", "Save and continue"))}</button></form></section>')
     return page(step["title"][ST.lang], body, step["id"])

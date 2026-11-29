@@ -85,7 +85,7 @@ is never written to the result or the audit log. Provider keys (Anthropic, OpenA
 Uptime Kuma URLs can be replaced at any time; the other secrets (Keycloak client secrets, NAS password, Onyx keys,
 vLLM key) are only used when their feature is first switched on – to change them later: on the server.
 
-Not in the interface: budgets (Bifrost web interface), external services with their own key, versions
+Not in the interface: budgets (`bifrost.json`), external services with their own key (`scripts/external-service.py`), versions
 (`versions.env`, [UPDATING.md](../kira/UPDATING.md)) and the Keycloak client of KIRA.
 
 Good to know:

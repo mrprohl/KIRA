@@ -90,7 +90,7 @@ OpenAI, Azure), der Slack-Webhook und die Uptime-Kuma-URLs lassen sich jederzeit
 (Keycloak-Client-Secrets, NAS-Kennwort, Onyx-Schlüssel, vLLM-Schlüssel) werden nur beim ersten Einschalten ihrer
 Funktion verwendet – später ändern: auf dem Server.
 
-Nicht in der Oberfläche: Budgets (Bifrost-Oberfläche), externe Dienste mit eigenem Schlüssel, Versionen
+Nicht in der Oberfläche: Budgets (`bifrost.json`), externe Dienste mit eigenem Schlüssel (`scripts/external-service.py`), Versionen
 (`versions.env`, [Aktualisieren](../kira/UPDATING.md)) und der Keycloak-Client von KIRA.
 
 Gut zu wissen:
