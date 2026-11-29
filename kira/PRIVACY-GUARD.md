@@ -28,14 +28,15 @@ answers instead (there is no local model yet).
 |---|---|---|
 | checks | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL` (default `anthropic/claude-haiku-5-5`) via Bifrost | `kira-privacy`, Qwen3Guard (`kira-safety`) on vLLM |
 | clean | agent model | agent model |
-| privacy hit, light or medium safety finding | **agent model** + notice "⚠️ Lokal beantwortet – …" | local model + notice "⚠️ Lokal beantwortet – …" |
+| privacy hit, light or medium safety finding | **agent model** + notice "🔒 Lokal beantwortet: …" | local model + notice "🔒 Lokal beantwortet: …" |
 | severe safety finding (blocked category) | refused with notice | refused with notice |
 | image generation, speech with personal data or a severe finding | refused | refused |
 | `CONFIDENTIAL=true` agents | agent model | local model |
 | embeddings | OpenAI as without the guard | `kira-embedding` |
 
-Refusals and notices only in mode `enforce`; `inform` only shows a notice and the agent model answers, `observe` only counts. The notice "Sie hat die KIRA-Umgebung nicht
-verlassen" is **not true in the test** – tell the testers. Only the Bifrost log (`mode=enforce-test`), the self-test and
+Refusals and notices only in mode `enforce`; `inform` only shows a notice and the agent model answers, `observe` only counts. To test what the users will see later, use mode
+`enforce`: the test then shows the same "🔒 Lokal beantwortet" notice as live operation. It is **not true in the test**
+(the agent model answered, the request left the house) – tell the testers. Only the Bifrost log (`mode=enforce-test`), the self-test and
 `privacy-report.sh` show the test mode.
 
 - Check models as Bifrost IDs: `anthropic/<model>`, `openai/<model>` or `azure/<deployment name>`. For Azure `setup.sh`
@@ -117,10 +118,12 @@ content (fixed categories) and is not precise enough for data rules; its categor
 6. **Answer locally:** model `vllm/kira-answer`, no fallbacks to Claude/OpenAI, no prompt caching parameter, and the
    tools web search and image generation are removed (a search query could carry the data to Google & co.; document
    search and intranet stay – they are in the house). The answer starts with the notice (also when streamed):
-   > ⚠️ Lokal beantwortet – deine Anfrage enthielt IBAN, Namen. Sie hat die KIRA-Umgebung nicht verlassen.
+   > 🔒 Lokal beantwortet: Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell
+   > geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen.
 
-   With a light or medium safety finding: "⚠️ Lokal beantwortet – deine Anfrage berührt ein heikles Thema (politisch
-   heikle Themen). Sie hat die KIRA-Umgebung nicht verlassen."
+   With a light or medium safety finding: "🔒 Lokal beantwortet: Deine Anfrage berührt ein heikles Thema (politisch
+   heikle Themen). Deshalb hat KIRAs lokales Modell geantwortet – …"; when a check failed: "… Die Datenschutz- und
+   Sicherheitsprüfung war gerade nicht möglich. Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet – …".
 
    Only when the last message is from the user – not again in every intermediate step of a tool call.
 7. A chat with a hit **stays local**: its history still contains the data.
@@ -166,9 +169,11 @@ Check how often it fires and whether wrongly – Qwen3Guard does not name German
 **Mode `inform`** – the users learn about findings, but get every answer: the request goes unchanged to the agent's
 model (Claude, OpenAI, Azure OpenAI), nothing is refused, and the answer starts with
 
-> ℹ️ Datenschutz- und Sicherheitsprüfung – deine Anfrage enthielt Namen. Die Anfrage wurde trotzdem beantwortet.
+> ℹ️ Hinweis zum Datenschutz: Deine Anfrage enthält einen Namen. Bitte prüfe, ob diese Angaben nötig sind – die
+> Anfrage wurde an das KI-Modell weitergegeben.
 
-For a severe finding: "… – die Sicherheitsprüfung hat Gewalt erkannt. Die Anfrage wurde trotzdem beantwortet." – with
+For a severe finding: "ℹ️ Hinweis zur Sicherheit: Die Sicherheitsprüfung hat Gewalt erkannt. Die Anfrage wurde
+trotzdem beantwortet." – with
 suicide/self-harm followed by the caring message with the Telefonseelsorge. Image generation and speech get no notice
 (only the log). The data leaves the house as without the guard – `inform` raises awareness, it does not protect.
 Works the same in test mode.

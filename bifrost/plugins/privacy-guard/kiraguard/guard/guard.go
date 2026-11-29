@@ -534,46 +534,103 @@ func labelList(cats []string) string {
 	return strings.Join(out, ", ")
 }
 
-// finding describes what the checks found, e.g. "deine Anfrage enthielt Namen und berührt ein heikles Thema (…)".
+// LocalPrefix starts the notice of a locally answered reply; the document sync looks for it.
+const LocalPrefix = "🔒 Lokal beantwortet"
+
+// InformPrefix starts the notice in mode inform; the document sync removes it from transcriptions.
+const InformPrefix = "ℹ️ Hinweis"
+
+// privacyPhrases: privacy categories with article, for "Deine Anfrage enthält …".
+var privacyPhrases = map[string]string{
+	"iban": "eine IBAN", "credit_card": "eine Kartennummer", "email": "eine E-Mail-Adresse", "phone": "eine Telefonnummer",
+	"private_key": "einen privaten Schlüssel", "api_key": "einen API-Schlüssel", "password": "ein Passwort",
+	"name": "einen Namen", "address": "eine Adresse", "birth_date": "ein Geburtsdatum",
+	"id_number": "eine Ausweis- oder Kundennummer", "bank": "Bankdaten", "health": "Gesundheitsdaten",
+	"salary": "Gehaltsdaten", "child": "Daten über Kinder", "photo_of_person": "ein Foto einer Person",
+	"document_image": "ein Foto eines Dokuments", "internal_system": "interne Systemdaten",
+	"confidential": "vertrauliche Inhalte", "other": "personenbezogene Daten", "pii": "personenbezogene Daten",
+}
+
+// joinGerman: "a", "a und b", "a, b und c".
+func joinGerman(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " und " + items[len(items)-1]
+}
+
+func privacyList(cats []string) string {
+	seen := map[string]bool{}
+	var out []string
+	for _, c := range cats {
+		p, ok := privacyPhrases[strings.ToLower(c)]
+		if !ok {
+			p = label(c)
+		}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return joinGerman(out)
+}
+
+func checkFailed(v Verdict) bool {
+	return len(v.Categories) == 1 && (v.Categories[0] == "check-failed" || v.Categories[0] == "unreadable")
+}
+
+// finding: what the checks found, as a sentence start, e.g. "Deine Anfrage enthält einen Namen und berührt ein
+// heikles Thema (Urheberrecht)".
 func finding(v Verdict) string {
 	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
-		return "die Prüfung war nicht möglich"
+		return "Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich"
 	}
 	if len(v.Categories) == 1 && v.Categories[0] == "unreadable" {
-		return "die Anfrage konnte nicht geprüft werden (zu groß oder nicht lesbar)"
+		return "Deine Anfrage konnte nicht geprüft werden (zu groß oder nicht lesbar)"
 	}
 	var parts []string
 	if len(v.Categories) > 0 {
-		parts = append(parts, "deine Anfrage enthielt "+labelList(v.Categories))
+		parts = append(parts, "Deine Anfrage enthält "+privacyList(v.Categories))
 	}
 	if len(v.Sensitive) > 0 {
 		t := "berührt ein heikles Thema (" + labelList(v.Sensitive) + ")"
 		if len(parts) == 0 {
-			t = "deine Anfrage " + t
+			t = "Deine Anfrage " + t
 		}
 		parts = append(parts, t)
 	}
 	return strings.Join(parts, " und ")
 }
 
-// noticeText: first line of a locally answered reply (live operation).
+// noticeText: first line of a locally answered reply (mode enforce – also in the test mode, so the test looks like
+// live operation).
 func noticeText(v Verdict) string {
-	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
-		return "⚠️ Lokal beantwortet – die Datenschutz- und Sicherheitsprüfung war nicht möglich, deshalb hat deine Anfrage die KIRA-Umgebung nicht verlassen.\n\n"
+	why := "Deshalb hat KIRAs lokales Modell geantwortet"
+	if checkFailed(v) {
+		why = "Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet"
 	}
-	return "⚠️ Lokal beantwortet – " + finding(v) + ". Sie hat die KIRA-Umgebung nicht verlassen.\n\n"
+	return LocalPrefix + ": " + finding(v) + ". " + why + " – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n"
 }
 
-// InformPrefix starts the notice in mode inform; the document sync removes it from transcriptions.
-const InformPrefix = "ℹ️ Datenschutz- und Sicherheitsprüfung"
-
-// informText: first line of the agent model's answer in mode inform – what was found, answered anyway.
+// informText: first line of the agent model's answer in mode inform – what was found, answered as usual.
 func informText(v Verdict) string {
-	what := finding(v)
-	if v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 && !isPrivacyCategory(v.Categories[0]) {
-		what = "die Sicherheitsprüfung hat " + labelList(v.Categories) + " erkannt"
+	var t string
+	switch {
+	case v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 && !isPrivacyCategory(v.Categories[0]):
+		t = InformPrefix + " zur Sicherheit: Die Sicherheitsprüfung hat " + labelList(v.Categories) +
+			" erkannt. Die Anfrage wurde trotzdem beantwortet."
+	case checkFailed(v):
+		t = InformPrefix + ": " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
+	case len(v.Categories) == 0:
+		t = InformPrefix + " zur Sicherheit: " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
+	default:
+		t = InformPrefix + " zum Datenschutz: " + finding(v) +
+			". Bitte prüfe, ob diese Angaben nötig sind – die Anfrage wurde an das KI-Modell weitergegeben."
 	}
-	t := InformPrefix + " – " + what + ". Die Anfrage wurde trotzdem beantwortet.\n\n"
+	t += "\n\n"
 	if v.SelfHarm {
 		t += selfHarmText + "\n\n"
 	}

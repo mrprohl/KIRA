@@ -18,9 +18,9 @@ TEXT_EXT = {".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".h
 OFFICE_EXT = {".docx", ".xlsx", ".pptx", ".pdf"}
 SUPPORTED = IMAGE_EXT | TEXT_EXT | OFFICE_EXT
 # notices of the privacy guard (kira/PRIVACY-GUARD.md): the image held personal data → not used as transcription
-GUARD_NOTICES = ("⚠️ Lokal beantwortet",)
+GUARD_NOTICES = ("🔒 Lokal beantwortet", "⚠️ Lokal beantwortet")
 # notice of mode inform: the image model answered anyway – the notice is removed, the transcription kept
-GUARD_INFO = "ℹ️ Datenschutz- und Sicherheitsprüfung"
+GUARD_INFO = ("ℹ️ Hinweis", "ℹ️ Datenschutz- und Sicherheitsprüfung")
 
 VISION_PROMPT = (
     "Übertrage den Text auf diesem Bild vollständig und wörtlich, auch Handschrift, in der ursprünglichen "
