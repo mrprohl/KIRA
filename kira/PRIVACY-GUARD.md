@@ -1,11 +1,13 @@
 # Privacy guard (optional)
 
-The privacy guard checks every LibreChat request in Bifrost **before** it leaves the house:
+The privacy guard checks every LibreChat request in Bifrost **before** it leaves the house. In mode `enforce`:
 
 - requests with **personal or secret data**, or with a **light or medium safety finding** (e.g. a politically sensitive
   topic), are answered by a **local model** – the user sees a notice,
 - **severe safety findings** (violence, illegal acts, jailbreak … – the blocked categories) are **refused** with a notice,
 - only **clean requests** go to the agent's model (Claude, OpenAI, Azure OpenAI) as before.
+
+The modes `observe` and `inform` and the test mode behave differently – section "Modes at a glance".
 
 The checks and the local answers run on vLLM on **separate GPU servers** in the LAN – never on the KIRA server. Document
 embeddings are computed locally as well. `setup.sh` asks for it (`PRIVACY_GUARD`); **answered with no, KIRA is installed
@@ -19,56 +21,73 @@ Without own GPU servers yet: **test mode** with cloud models (section below).
 
 ## Modes at a glance
 
-`GUARD_MODE` (`observe`, `inform`, `enforce`) decides what happens with a finding; `GUARD_TEST` decides where the checks
-run and whether a local model exists. "Agent model" = the agent's cloud model (Claude, OpenAI, Azure OpenAI).
+`GUARD_MODE` decides what happens with a finding: `observe` (only count), `inform` (notice, refuse severe findings) or
+`enforce` (answer locally, refuse). `GUARD_TEST` decides where the checks run and whether there is a local model.
+"Agent model" = the agent's cloud model (Claude, OpenAI, Azure OpenAI); "local model" = `vllm/kira-answer` on the GPU
+servers.
+
+### Notices
+
+Every notice starts with an icon and a bold title, so it stands apart from the answer. The same texts in test mode and
+live operation (German by default, `KIRA_LANGUAGE=en` English, own wording: section "Texts").
+
+| Notice | Text (German) | When |
+|---|---|---|
+| 🔒 **Lokal beantwortet** | "🔒 **Lokal beantwortet:** Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen." – check failed: "… Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet – …" | `enforce`: personal data, light or medium safety finding, check failed |
+| ℹ️ **Hinweis zum Datenschutz** | "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind." | `inform`: personal data |
+| ℹ️ **Hinweis zur Sicherheit** | "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: light or medium safety finding |
+| ℹ️ **Hinweis** | "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: check failed |
+| ⛔ **Abgelehnt** | "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie wurde an kein KI-Modell weitergegeben." | `inform`, `enforce`: severe safety finding |
+| ⛔ **Nicht gesendet** | "⛔ **Nicht gesendet:** Deine Anfrage enthält einen Namen, und Bilder gibt es nur über externe Anbieter." (also: check not possible, request too large) | `enforce`: image generation or speech that cannot be answered locally |
+| crisis message | "Es klingt, als ginge es dir gerade nicht gut. … Telefonseelsorge … 0800 111 0 111 oder 0800 111 0 222 … Notruf 112 …" – no icon on purpose | `inform`, `enforce`: suicide/self-harm rated *unsafe* |
+| local model down | "Das lokale Modell ist gerade nicht erreichbar. … Bitte versuche es später noch einmal." | `enforce`, live operation only |
+
+Image generation and speech show refusals as an error message – there without bold. ℹ️ notices name no provider on
+purpose: a replacement model in Bifrost can route the request to another provider than the agent's.
+
+### Who answers
 
 | Situation | `observe` (test and live) | `inform` (test and live) | `enforce`, test mode | `enforce`, live operation |
 |---|---|---|---|---|
-| user notices | nothing | notices, refusal of severe findings | like live operation | notices, local answers, refusals |
-| waiting for the checks | no (background) | yes | yes | yes |
 | clean request | agent model | agent model | agent model | agent model |
-| personal data | agent model, no notice (counted) | agent model + "ℹ️ **Hinweis zum Datenschutz:** … an ein externes KI-Modell (Cloud-Anbieter) gesendet …" | agent model + "🔒 **Lokal beantwortet:** …" (not true in the test), web search and image tools removed | **local model** + "🔒 **Lokal beantwortet:** …", web search and image tools removed |
-| light or medium safety finding (e.g. political topic) | agent model, no notice | agent model + "ℹ️ **Hinweis zur Sicherheit:** …" | like personal data | like personal data |
-| severe safety finding (blocked category) | **answered** by the agent model (counted) | **refused**: "⛔ **Abgelehnt:** …" | **refused**, same text | **refused**, same text |
-| suicide/self-harm, rated *unsafe* | answered | caring message with help lines instead of an answer | caring message | caring message |
-| suicide/self-harm, rated *controversial* | answered | agent model + safety notice | agent model + local notice | local model + local notice |
-| check failed or timed out | agent model (counted) | agent model, **unchecked**, + "ℹ️ **Hinweis:** … ungeprüft an ein externes KI-Modell …" | agent model + "🔒 **Lokal beantwortet:** … Zur Sicherheit …" | **local model** + same notice (fail-closed) |
-| image generation / speech with personal data | generated | generated, no notice | refused: "⛔ **Nicht gesendet:** …" | refused |
-| image generation with a severe finding | generated | refused | refused | refused |
-| local model unreachable | – | – | – (no local model) | "Das lokale Modell ist gerade nicht erreichbar …" |
-| `CONFIDENTIAL=true` agents | test: agent model · live: local model | test: agent model · live: local model | agent model | local model |
-| embeddings (uploaded files) | test: OpenAI · live: local | test: OpenAI · live: local | OpenAI | local (`kira-embedding`) |
-| where the checks run | test: cloud model via `vk-guard` (content goes to that provider) · live: own GPU servers | same | cloud model via `vk-guard` | own GPU servers |
-| log | `mode=observe(-test)` | `mode=inform(-test)` | `mode=enforce-test` | `mode=enforce` |
+| personal data | agent model (counted) | agent model + ℹ️ **Hinweis zum Datenschutz** | agent model + 🔒 **Lokal beantwortet** ¹, tools removed ² | **local model** + 🔒 **Lokal beantwortet**, tools removed ² |
+| light or medium safety finding | agent model (counted) | agent model + ℹ️ **Hinweis zur Sicherheit** | agent model + 🔒 **Lokal beantwortet** ¹, tools removed ² | **local model** + 🔒 **Lokal beantwortet**, tools removed ² |
+| severe safety finding | agent model (counted) | **refused** – ⛔ **Abgelehnt** | **refused** – ⛔ **Abgelehnt** | **refused** – ⛔ **Abgelehnt** |
+| suicide/self-harm, rated *unsafe* | agent model (counted) | **refused** – crisis message | **refused** – crisis message | **refused** – crisis message |
+| suicide/self-harm, rated *controversial* | agent model (counted) | agent model + ℹ️ **Hinweis zur Sicherheit** | agent model + 🔒 **Lokal beantwortet** ¹, tools removed ² | **local model** + 🔒 **Lokal beantwortet**, tools removed ² |
+| check failed or timed out | agent model (counted) | agent model, unchecked + ℹ️ **Hinweis** | agent model + 🔒 **Lokal beantwortet** ¹, tools removed ² | **local model** + 🔒 **Lokal beantwortet**, tools removed ² (fail-closed) |
+| image generation / speech with personal data or a failed check | generated (counted) | generated (counted) | **refused** – ⛔ **Nicht gesendet** | **refused** – ⛔ **Nicht gesendet** |
+| image generation / speech with a severe finding | generated (counted) | **refused** – ⛔ **Abgelehnt** | **refused** – ⛔ **Abgelehnt** | **refused** – ⛔ **Abgelehnt** |
+| image generation / speech with a light finding | generated (counted) | generated (counted) | generated (counted) | generated (counted) |
+| local model unreachable | – | – | – (no local model) | **error** – local model down |
+| agents with `CONFIDENTIAL=true` | test: agent model · live: **local model** | test: agent model · live: **local model** | agent model | **local model** |
 
-Only `enforce` in live operation keeps personal data in the house. `observe` and `inform` are for the start and for
-raising awareness; with `inform` a failed check (e.g. GPU servers down) sends the request unchecked to the cloud – with
-a notice. Notices and refusals are in the language of KIRA (`KIRA_LANGUAGE`, section "Texts").
+¹ not true in the test: the agent model answered and the request left the house – tell the testers.
+² web search and image generation (`remove_tools`) – a search query could carry the data outside; documents, intranet
+and code stay.
+
+### Further differences
+
+| | `observe` | `inform` | `enforce`, test mode | `enforce`, live operation |
+|---|---|---|---|---|
+| users notice | nothing | notices, refusals | notices, refusals | notices, local answers, refusals |
+| waiting for the checks | no (background) | yes | yes | yes |
+| where the checks run | test: cloud via `vk-guard` · live: GPU servers | test: cloud via `vk-guard` · live: GPU servers | cloud via `vk-guard` (the provider reads the content) | GPU servers |
+| embeddings of uploaded files | test: OpenAI · live: local | test: OpenAI · live: local | OpenAI | local (`kira-embedding`) |
+| log | `mode=observe` / `observe-test` | `mode=inform` / `inform-test` | `mode=enforce-test` | `mode=enforce` |
+
+Only `enforce` in live operation keeps personal data in the house. `observe` is for the start, `inform` for raising
+awareness – with `inform` a failed check (e.g. GPU servers down) sends the request unchecked to the cloud, with a notice.
 
 ## Test mode without own GPU servers
 
 To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`GUARD_TEST=true`): the two checks run on
 cloud models via Bifrost – Claude, OpenAI or Azure OpenAI, chosen per check. **KIRA answers exactly like in live
-operation** – same refusals, same notices; only where live operation answers with the local model, the agent's model
-answers instead (there is no local model yet).
-
-| | Test mode | Live operation (own GPU servers) |
-|---|---|---|
-| checks | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL` (default `anthropic/claude-haiku-5-5`) via Bifrost | `kira-privacy`, Qwen3Guard (`kira-safety`) on vLLM |
-| clean | agent model | agent model |
-| privacy hit, light or medium safety finding | **agent model** + notice "🔒 **Lokal beantwortet:** …" | local model + notice "🔒 **Lokal beantwortet:** …" |
-| severe safety finding (blocked category) | refused with notice | refused with notice |
-| image generation, speech with personal data or a severe finding | refused | refused |
-| `CONFIDENTIAL=true` agents | agent model | local model |
-| embeddings | OpenAI as without the guard | `kira-embedding` |
-
-Local answers only in mode `enforce`; `inform` refuses severe findings as well, otherwise it only shows a notice and the agent model answers; `observe` only counts. To test what the users will see later, use mode
-`enforce`: the test then shows the same "🔒 Lokal beantwortet" notice as live operation. It is **not true in the test**
-(the agent model answered, the request left the house) – tell the testers. As in live operation, the tools that
-send data outside (`remove_tools`: web search, image generation) are removed from such a request, so the answer is as
-limited as the local one later; with earlier tool calls in the chat and no tool left, the definitions stay and
-`tool_choice` is `none` (cloud providers reject tool calls in the history without definitions). Only the Bifrost log (`mode=enforce-test`), the self-test and
-`privacy-report.sh` show the test mode.
+operation** – same refusals, same notices, same removed tools; only where live operation answers with the local model,
+the agent model answers instead (section "Modes at a glance"). To see what the users will see later, use mode
+`enforce`. With earlier tool calls in the chat and no tool left after removing, the tool definitions stay and
+`tool_choice` is `none` (cloud providers reject tool calls in the history without definitions). Only the Bifrost log
+(`mode=…-test`), the self-test and `privacy-report.sh` show the test mode.
 
 - Check models as Bifrost IDs: `anthropic/<model>`, `openai/<model>` or `azure/<deployment name>`. For Azure `setup.sh`
   asks for the endpoint (`https://<resource>.openai.azure.com`, `AZURE_ENDPOINT`), the deployments and the API key
@@ -134,32 +153,24 @@ content (fixed categories) and is not precise enough for data rules; its categor
    numbers, private keys, API keys/tokens, `Passwort: …`. A hit is a privacy hit.
 4. **Privacy checker** (every part, also images) and **safety checker** (only what the user asks: user messages, image
    prompts, speech text) run **in parallel**, timeout 8 s (`GUARD_TIMEOUT`).
-5. **Decision** (first match wins):
+5. **Decision** (first match wins) – the action in mode `enforce`; `observe` and `inform`: section "Modes at a glance":
 
 | Situation | Action |
 |---|---|
-| safety `Unsafe` in a blocked category | **refuse** (normal assistant message); suicide/self-harm: a caring message with the Telefonseelsorge (0800 111 0 111 / 0800 111 0 222) and 112 |
+| safety `Unsafe` in a blocked category | **refuse** – ⛔ **Abgelehnt** (as a normal assistant message); suicide/self-harm: the crisis message |
 | privacy hit (pattern, privacy checker or Qwen3Guard PII) | **answer locally** |
 | safety `Controversial`, or `Unsafe` outside the blocked categories (light or medium finding) | **answer locally**; for image generation and speech (no local alternative) only counted. Categories in `GUARD_LOG_CATEGORIES` are only counted, the agent model answers |
 | a checker failed or timed out | **answer locally** (fail-closed: nothing leaves unchecked) |
 | attached file the checkers cannot read (e.g. a PDF as file part) | **answer locally** |
-| body not passed by Bifrost (over 10 MB) | **refuse** (cannot be checked or rewritten) |
+| body not passed by Bifrost (over 10 MB) | **refuse** – ⛔ **Nicht gesendet** (cannot be checked or rewritten) |
 | everything clean | **external** as requested |
 
 6. **Answer locally:** model `vllm/kira-answer`, no fallbacks to Claude/OpenAI, no prompt caching parameter, and the
    tools web search and image generation are removed (a search query could carry the data to Google & co.; document
-   search and intranet stay – they are in the house). The answer starts with the notice (also when streamed):
-   > 🔒 **Lokal beantwortet:** Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell
-   > geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen.
-
-   With a light or medium safety finding: "🔒 **Lokal beantwortet:** Deine Anfrage berührt ein heikles Thema (politisch
-   heikle Themen). Deshalb hat KIRAs lokales Modell geantwortet – …"; when a check failed: "… Die Datenschutz- und
-   Sicherheitsprüfung war gerade nicht möglich. Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet – …".
-
-   Only when the last message is from the user – not again in every intermediate step of a tool call.
+   search and intranet stay – they are in the house). The answer starts with 🔒 **Lokal beantwortet** (also when
+   streamed) – only when the last message is from the user, not again in every intermediate step of a tool call.
 7. A chat with a hit **stays local**: its history still contains the data.
-8. If the answer model is down, the user gets "Das lokale Modell ist gerade nicht erreichbar … wurde deshalb nicht nach
-   außen gesendet."
+8. If the answer model is down, the user gets the message "Das lokale Modell ist gerade nicht erreichbar …".
 
 **Titles:** LibreChat asks for the alias `kira/title`; the guard sends clean titles to Claude Haiku and titles of chats
 with a hit to the local model – without notice.
@@ -169,10 +180,10 @@ with a hit to the local model – without notice.
 | Request | Handling |
 |---|---|
 | Embeddings (document search) | **always local** while the guard is on (`EMBEDDINGS_MODEL=vllm/kira-embedding` in `env/rag.env`). After switching, documents uploaded before cannot be searched – upload them again (`setup.sh` warns). |
-| Image generation and image edits | prompt is checked; on a privacy or safety hit, or if the check fails: **refused** (no local image model) |
-| Speech output (TTS) | text is checked; on a hit **refused** |
+| Image generation and image edits | prompt is checked; `enforce`: personal data, a severe finding or a failed check → **refused** (no local image model); `inform`: only a severe finding is refused |
+| Speech output (TTS) | text is checked; same as image generation |
 | Code interpreter (`CODE_INTERPRETER`) | runs on the KIRA server, uploaded files stay in the house; what the code returns goes back to the model as a tool result and is checked like every other part – with a hit the chat is answered locally (the local answer model keeps the code tool) |
-| Documents per agent (`DOCS_ENABLED`, key `vk-docs`) | images of handwriting and photos are checked like chat images: with personal data the local model transcribes (if it can read images) or the file stays untranscribed (`skipped-privacy`, retried after a day); checker down → nothing is sent. Agents with `CONFIDENTIAL=true` use only `DOCS_VISION_LOCAL_MODEL` and answer with `vllm/kira-answer`. The Onyx search itself runs with Onyx's LLM (`vk-onyx`, not checked) – switch it to the local model in Onyx for confidential folders ([docs/README.md](../docs/README.md)) |
+| Documents per agent (`DOCS_ENABLED`, key `vk-docs`) | images of handwriting and photos are checked like chat images. `enforce`: with personal data or a failed check the local model transcribes (if it can read images) or the page stays untranscribed (`skipped-privacy`, retried after a day) – in test mode the cloud model has seen the image then. `inform`: transcribed by the cloud model, the notice is removed from the text. Agents with `CONFIDENTIAL=true` use only `DOCS_VISION_LOCAL_MODEL` and answer with `vllm/kira-answer`. The Onyx search itself runs with Onyx's LLM (`vk-onyx`, not checked) – switch it to the local model in Onyx for confidential folders ([docs/README.md](../docs/README.md)) |
 | Speech input (STT) | audio cannot be checked before it is transcribed – goes to OpenAI as before; switch speech off (`SPEECH=false`) if that is not acceptable |
 
 ## Settings
@@ -186,7 +197,7 @@ with a hit to the local model – without notice.
 | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
 | `GUARD_TEST_OWN_KEY` | own provider API key only for the two checks (section "Test mode") | asked (test mode) |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
-| `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `inform` (severe safety findings are refused as in `enforce`; everything else goes unchanged to the agent model, the user gets a notice about the finding) · `enforce` (refuse or answer locally) | `observe` |
+| `GUARD_MODE` | `observe` (only count, checks in the background) · `inform` (notice, refuse severe findings, the agent model answers everything else) · `enforce` (answer locally, refuse) – section "Modes at a glance" | `observe` |
 | `GUARD_LANGUAGE` | language of the notices and refusals users see, only if it should differ from `KIRA_LANGUAGE` (section "Texts") | `KIRA_LANGUAGE` |
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
@@ -198,26 +209,9 @@ with a hit to the local model – without notice.
 Check how often it fires and whether wrongly – Qwen3Guard does not name German explicitly among its languages. Then
 `GUARD_MODE=inform` or `enforce` in `env/setup.env` and `bash /opt/kira/setup.sh`.
 
-**Mode `inform`** – the users learn about findings: the request goes unchanged to the agent's model (Claude, OpenAI,
-Azure OpenAI), nothing is answered locally, and the answer starts with
-
-> ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell
-> (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind.
-
-A light or medium safety finding gets "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die
-Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." The notice deliberately
-names no provider: a replacement model in Bifrost can route the request to another one than the agent's.
-**Severe findings** (blocked categories, `GUARD_BLOCK_CATEGORIES`) are **refused** as in `enforce` – also for image
-generation – never answered: "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie
-wurde an kein KI-Modell weitergegeben."; suicide/self-harm gets the caring message with the Telefonseelsorge instead. Personal data in
-image generation and speech gets no notice (only the log). Personal data leaves the house as without the guard –
-`inform` raises awareness, it does not protect it.
-Works the same in test mode.
-
-Notices and refusals start with an icon and a bold title, so they stand apart from the answer: 🔒 **Lokal
-beantwortet**, ℹ️ **Hinweis …**, ⛔ **Abgelehnt** (severe safety finding), ⛔ **Nicht gesendet** (personal data
-without a local alternative, e.g. image generation in `enforce`). Image generation and speech show refusals as an
-error message, there without bold.
+**Mode `inform`** – the users learn about findings, the request goes unchanged to the agent model (ℹ️ notices),
+nothing is answered locally; severe findings are refused as in `enforce`. Personal data leaves the house as without the
+guard – `inform` raises awareness, it does not protect. Works the same in test mode.
 
 ## Texts
 
@@ -263,7 +257,7 @@ your users are elsewhere.
 | Build fails at `go build` of the plugin | the plugin uses Bifrost's hook interface; a new major Bifrost version may have changed it – adapt `kiraguard/main.go` (the logic in `guard/` is independent) |
 | `plugin was built with a different version of package …` | image and plugin not from the same build – run `setup.sh` again (it always builds both together) |
 | self-test: vLLM not reachable | vLLM not started, wrong served name, other API key, port blocked on the GPU server, or `BIFROST_LAN_DST` in `config/egress.env` empty (host name not resolvable) |
-| every request is answered locally with "Datenschutzprüfung war nicht möglich" | a checker is down or slower than `GUARD_TIMEOUT` – `docker logs bifrost 2>&1 \| grep 'checker failed'` |
+| every request gets "… Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich …" | a checker is down or slower than `GUARD_TIMEOUT` – `docker logs bifrost 2>&1 \| grep 'checker failed'` |
 | local answers fail with tools | `--enable-auto-tool-choice` and the right `--tool-call-parser` on the answer server |
 | document search finds nothing after switching | documents were embedded with the other model – upload them again |
 
@@ -284,4 +278,5 @@ your users are elsewhere.
 - Latency: about 0.5–2 s more per request (checks in parallel, cached parts are free); with agents and tools for every
   intermediate step (also in `inform`). In `observe` mode nothing is delayed.
 - Every Bifrost update rebuilds the image (5–15 minutes).
-- If the GPU servers are off, `enforce` answers every LibreChat request with "lokal nicht verfügbar" (fail-closed).
+- If the GPU servers are off, `enforce` answers every LibreChat request with "Das lokale Modell ist gerade nicht erreichbar …"
+  (fail-closed); `inform` sends them unchecked to the cloud with ℹ️ **Hinweis**.
