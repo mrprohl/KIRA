@@ -233,6 +233,7 @@ restarts the affected services.
 | `AGENT_BUILDER` | only switch via `scripts/agent-builder.sh on|off` |
 | `CODE_INTERPRETER`, `CODE_PARALLEL` | code interpreter (stack codeinterpreter, needs `/dev/kvm`): analyses, charts and documents in the chat; `CODE_PARALLEL` = runs at the same time (1–16, default 4) – section "Code interpreter" |
 | `AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`, `MODEL_REPLACEMENTS` | Azure OpenAI as third provider; replacement models for the models of a missing provider (Bifrost routing) – section "Model providers and replacement models" |
+| `SITE_ENABLED`, `SITE_*` | optional product page on an own domain: static files served by Caddy, "Log in" leads to KIRA; `SITE_DOMAIN` (must differ from `KIRA_DOMAIN`), `SITE_IMPRINT_URL`, `SITE_PRIVACY_URL` ([site/README.md](../site/README.md)) |
 | `ADMIN_ENABLED`, `ADMIN_*` | optional admin interface on an own domain: system state, costs, usage, findings of the privacy guard, chats (plain text only after an unlock with a reason) and an audit log; login via Keycloak (client `kira-admin`) – [admin/README.md](../admin/README.md) |
 | `DOCS_ENABLED`, `DOCS_*` | documents per agent from the NAS (needs Onyx): NAS address, share, account, excluded folders, image model and its budget, download log – [docs/README.md](../docs/README.md) |
 | `PRIVACY_GUARD`, `GUARD_*` | privacy guard with own LLMs on vLLM servers: personal/secret data and sensitive safety findings answered locally, harmful requests refused (strictness 1–10 each, `GUARD_PRIVACY_LEVEL`, `GUARD_SAFETY_LEVEL`); without GPU servers a test mode – checks by Claude, OpenAI or Azure OpenAI, answers like live operation with the agent model instead of the local one (`GUARD_TEST`) – [PRIVACY-GUARD.md](PRIVACY-GUARD.md). `false` = as without it |
@@ -579,6 +580,7 @@ effect with the next `setup.sh`:
 | `bifrost.caddy` | `BIFROST_UI_DOMAIN`, `BIFROST_UI_ALLOWED_IPS` | – |
 | `kira.d/docs.caddy` | `DOCS_ENABLED` | removed |
 | `admin.caddy` | `ADMIN_ENABLED`, `ADMIN_DOMAIN`, `ADMIN_ALLOWED_IPS` | removed |
+| `site.caddy` | `SITE_ENABLED`, `SITE_DOMAIN` | removed |
 
 A file edited by hand is kept: `setup.sh` notices it (hash of the version it wrote last in `config/caddy-state/`),
 writes its own version next to it as `<name>.new` and warns. To use that version: `mv <name>.new <name>`, then

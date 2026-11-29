@@ -15,6 +15,7 @@ IP = r"([0-9]{1,3}\.){3}[0-9]{1,3}"
 FORMS = {"domain": DOMAIN, "ipv4": IP, "iplist": rf"{IP}(/[0-9]{{1,2}})?( +{IP}(/[0-9]{{1,2}})?)*",
          "email": r"[^@ \"$`\\]+@[^@ \"$`\\]+\.[^@ \"$`\\]+", "url": r"https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[^\s\"$`\\]*)?",
          "vllm_url": r"https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?", "https_host": r"https://[A-Za-z0-9.-]+/?",
+         "https_url": r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/?#&=%+@:,;-]*)?",
          "gmodel": r"(anthropic|openai|azure)/[A-Za-z0-9][A-Za-z0-9._-]*", "mname": r"[A-Za-z0-9][A-Za-z0-9._-]*",
          "level": r"([1-9]|10)", "money": r"[0-9]{1,6}([.][0-9]{1,2})?"}
 SAFE = re.compile(r"^[][A-Za-z0-9 ._:/@,+=?&%~-]*$")          # what setup.sh accepts as an answer (no quotes, $, `, \)
@@ -24,6 +25,7 @@ HINTS = {"domain": ("ein Hostname wie kira.example.com", "a host name like kira.
          "email": ("eine E-Mail-Adresse", "an e-mail address"), "url": ("eine Adresse mit https://", "an address with https://"),
          "vllm_url": ("die Form http://host:port", "the form http://host:port"),
          "https_host": ("die Form https://<name>", "the form https://<name>"),
+         "https_url": ("eine Adresse mit https://", "an address with https://"),
          "gmodel": ("die Form anbieter/modell (anthropic, openai, azure)", "the form provider/model (anthropic, openai, azure)"),
          "mname": ("ein Modellname ohne Anbieter", "a model name without provider"), "level": ("1 bis 10", "1 to 10"),
          "money": ("ein Betrag wie 25 oder 7.5", "an amount like 25 or 7.5")}

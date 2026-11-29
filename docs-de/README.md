@@ -41,6 +41,7 @@ Die Ordner werden auf dem Server nach `/opt` entpackt, jeder ist ein eigener Doc
 | `onyx/` | optionale Intranet-Suche (SharePoint und mehr) |
 | `codeinterpreter/` | optionaler Code-Interpreter (KVM-Sandbox, von `setup.sh` aus dem Quellcode gebaut) |
 | `docs/` | optionale Dokumente je Agent: NAS-Sync zu Onyx, Suche je Agent, Vorlagen, Downloads hinter der Anmeldung |
+| `site/` | optionale Produktseite: statisch, Deutsch und Englisch, „Anmelden“ führt zu KIRA |
 | `admin/` | optionale Admin-Oberfläche: Systemzustand, Kosten, Nutzung, Befunde des Privacy Guards, Chats hinter einer Freischaltung, Protokoll |
 | `vllm/` | Vorlagen für die GPU-Server des optionalen Privacy Guards (nicht für den KIRA-Server) |
 | `tests/` | Tests des Setups und des eigenen Codes, laufen in der CI (`.github/workflows/ci.yml`) – auf dem Server nicht nötig |
@@ -58,6 +59,7 @@ Dieses PDF enthält alle Anleitungen:
 - [Einrichtung der vLLM-Server dafür](vllm/README.md)
 - [Code-Interpreter und Dokumente im Chat](codeinterpreter/README.md)
 - [Dokumente je Agent (NAS-Ordner, Vorlagen, Downloads, Keycloak-Client `kira-docs`)](docs/README.md)
+- [Produktseite (statisch, eigene Domain) und Prüfung der Anmeldung von außen](site/README.md)
 - [Admin-Oberfläche (Systemzustand, Kosten, Nutzung, Befunde, Chats mit Freischaltung, Protokoll)](admin/README.md)
 - [Agenten festlegen](kira/agents/README.md)
 - [Aktualisieren: Prüfliste je Komponente und neue KI-Modelle](kira/UPDATING.md)

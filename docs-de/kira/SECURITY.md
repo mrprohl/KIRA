@@ -59,6 +59,15 @@ akzeptiert und unter „Akzeptierte Restrisiken“ aufgelistet.
   OpenAPI-Actions, eigene MCP-Server; Code-Ausführung nur mit dem Code-Interpreter, für Agenten mit `CODE=true`.
 - Links mit `?prompt=…&submit=true` füllen nur den Prompt aus; `/api/config` zeigt keine Build-Informationen.
 
+### Produktseite (optional)
+
+- Statische Dateien, die Caddy auf einer eigenen Domain ausliefert (`SITE_ENABLED`, [Produktseite](../site/README.md)):
+  kein Skript, kein Formular, kein Cookie, nichts dahinter. Nur `GET`/`HEAD`; keine Punkt-Dateien.
+- `Content-Security-Policy: default-src 'none'` mit nur eigenen Stilen und Bildern, kein Einbetten, keine Formulare;
+  HSTS, `nosniff`, `Referrer-Policy: no-referrer`, kein `Server`-Header.
+- „Anmelden“ ist ein fester Link zu KIRA, beim Bauen der Seite aus geprüften Werten geschrieben – kein
+  Weiterleitungs-Parameter.
+
 ### LLM-Gateway (Bifrost)
 
 - Für jede Anfrage ist ein Virtual Key Pflicht (`enforce_auth_on_inference`); keine direkten Anbieter-Schlüssel
@@ -261,6 +270,45 @@ Mit echtem Verkehr getestet (Network Namespaces, iptables wie auf dem Server):
 - **Keycloak:** `/admin` vom KIRA-Host nur für den Service Account; der Client `kira` vertraulich mit PKCE.
 - **Updates:** Releases von LibreChat, Bifrost, Onyx, Firecrawl und Code-Interpreter regelmäßig auf Sicherheitsfixes
   prüfen und die Tags in `env/versions.env` anheben; den Host-Kernel aktuell halten (KVM).
+
+## Anmeldung prüfen
+
+`scripts/login-check.py` betrachtet die Anmeldung von außen, mit Anfragen, die jeder schicken kann (kein Passwort, kein
+Konto, nichts wird geändert). Nach der Installation, nach jeder Änderung in Keycloak und nach Updates ausführen:
+
+```bash
+python3 -I /opt/kira/scripts/login-check.py        # Adressen aus env/setup.env und env/librechat.env
+python3 -I login-check.py --chat https://chat.example.com --issuer https://id.example.com/realms/kira --client kira \
+        --site https://example.com --admin https://admin.example.com      # von jedem Rechner, ohne das Paket
+```
+
+| Bereich | Was geprüft wird |
+|---|---|
+| Produktseite | HTTPS und die Umleitung von HTTP, HSTS, die Richtlinie, die jedes Skript verbietet, kein Einbetten, kein Cookie, kein Skript oder Formular in der Seite, nichts von woanders geladen, „Anmelden“ führt nur zu KIRA, nur `GET`, keine Punkt-Dateien |
+| KIRA | keine Anmeldung mit E-Mail und Passwort, keine Registrierung, kein Passwort-Reset (`/api/config` und ein echter Versuch); die Anmeldung beginnt bei Keycloak mit dem Authorization-Code-Flow, PKCE (S256), einem `state`-Wert und genau dem Callback `/oauth/openid/callback`; die Cookies der Anmeldung sind `HttpOnly` und `Secure` |
+| Keycloak | nennt den erwarteten Issuer; lehnt eine fremde Redirect-Adresse, einen anderen Pfad auf der Domain von KIRA (Wildcard), den Callback ohne HTTPS, den Implicit Flow und eine Anmeldung ohne PKCE ab |
+| Admin-Oberfläche | nichts ohne Anmeldung; gefälschte Anmelde-Header ändern nichts (404 für eine nicht erlaubte Adresse zählt als in Ordnung) |
+
+`FAIL` = vor dem Start schließen. `WARN` = funktioniert, ist aber schwächer als möglich (z. B. „Require PKCE“ im
+Client `kira` nicht eingeschaltet oder eine Redirect-URI mit `*`). Das Skript endet mit 1, wenn eine Prüfung
+fehlschlägt.
+
+**Was es nicht sehen kann – in Keycloak von Hand prüfen:**
+
+- **Schutz vor Durchprobieren:** Realm settings → Security defenses → Brute force detection: an (Sperre nach
+  wiederholt falschen Passwörtern). Liegen die Passwörter in einem anderen Verzeichnis (z. B. Microsoft 365 als
+  Identity Provider), gelten dessen Schutz und zweiter Faktor – dann das Passwortformular von Keycloak für den Realm
+  abschalten oder keine lokalen Nutzer mit Passwort lassen.
+- **Zweiter Faktor** für die Admins von KIRA und von Keycloak (in Keycloak oder beim Identity Provider).
+- **Clients** `kira`, `kira-docs`, `kira-admin`: Client authentication an, nur „Standard flow“, „Require PKCE“ mit
+  S256, je genau eine Redirect-URI ohne `*`, Web origins leer.
+- **Sitzungen:** SSO Session Idle/Max nicht länger als nötig; `LOGIN_DURATION` von KIRA passt dazu.
+- **Admin-Konsole** von Keycloak (`/admin`) nicht aus dem Internet erreichbar; Keycloak selbst aktuell.
+- **Ereignisse:** Realm settings → Events: Login-Ereignisse speichern, damit sich fehlgeschlagene Anmeldungen
+  nachvollziehen lassen.
+
+Das Skript ist kein Penetrationstest. Vor dem ersten öffentlichen Einsatz die öffentlichen Adressen von einer
+unabhängigen Stelle prüfen lassen, erst recht, wenn personenbezogene Daten verarbeitet werden.
 
 ## Auf dem Server prüfen
 

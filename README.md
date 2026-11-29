@@ -42,6 +42,7 @@ The folders are extracted to `/opt` on the server, one Docker Compose stack each
 | [`onyx/`](onyx/) | optional intranet search (SharePoint and more) |
 | [`codeinterpreter/`](codeinterpreter/) | optional code interpreter (KVM sandbox, built from source by `setup.sh`) |
 | [`docs/`](docs/) | optional documents per agent: NAS sync to Onyx, search per agent, templates, downloads behind login |
+| [`site/`](site/) | optional product page: static, German and English, "Log in" leads to KIRA |
 | [`admin/`](admin/) | optional admin interface: system state, costs, usage, findings of the privacy guard, chats behind an unlock, audit log |
 | [`vllm/`](vllm/) | templates for the GPU servers of the optional privacy guard (not for the KIRA server) |
 | [`tests/`](tests/) | tests of the setup and the own code, run by the CI (`.github/workflows/ci.yml`) – not needed on the server |
@@ -57,6 +58,7 @@ The folders are extracted to `/opt` on the server, one Docker Compose stack each
 - [vllm/README.md](vllm/README.md) – setting up the vLLM servers for it
 - [codeinterpreter/README.md](codeinterpreter/README.md) – code interpreter and documents in the chat
 - [docs/README.md](docs/README.md) – documents per agent (NAS folders, templates, downloads, Keycloak client `kira-docs`)
+- [site/README.md](site/README.md) – product page (static, own domain) and how to check the login from the outside
 - [admin/README.md](admin/README.md) – admin interface (system state, costs, usage, findings, chats with unlock, audit log)
 - [kira/agents/README.md](kira/agents/README.md) – defining agents
 - [kira/UPDATING.md](kira/UPDATING.md) – updates: checklist per component (LibreChat, Bifrost, Onyx, code interpreter),

@@ -57,6 +57,14 @@ No critical finding. The controls are listed by area below; some small residual 
   actions, own MCP servers; code execution only with the code interpreter, for agents with `CODE=true`.
 - Links with `?prompt=…&submit=true` only fill in the prompt; `/api/config` shows no build information.
 
+### Product page (optional)
+
+- Static files served by Caddy on a domain of its own (`SITE_ENABLED`, [site/README.md](../site/README.md)): no
+  script, no form, no cookie, nothing behind it. Only `GET`/`HEAD`; no dot files.
+- `Content-Security-Policy: default-src 'none'` with only own styles and images, no framing, no forms; HSTS, `nosniff`,
+  `Referrer-Policy: no-referrer`, no `Server` header.
+- "Log in" is a fixed link to KIRA, written when the page is built from checked values – no redirect parameter.
+
 ### LLM gateway (Bifrost)
 
 - A virtual key is required for every request (`enforce_auth_on_inference`); no direct provider keys
@@ -253,6 +261,43 @@ Tested with real traffic (network namespaces, iptables as on the server):
 - **Keycloak:** `/admin` from the KIRA host only for the service account; the client `kira` confidential with PKCE.
 - **Updates:** check LibreChat, Bifrost, Onyx, Firecrawl and code interpreter releases for security fixes regularly and
   raise the tags in `env/versions.env`; keep the host kernel patched (KVM).
+
+## Login check
+
+`scripts/login-check.py` looks at the login from the outside, with requests anyone can send (no password, no account,
+nothing is changed). Run it after the installation, after every change in Keycloak and after updates:
+
+```bash
+python3 -I /opt/kira/scripts/login-check.py        # addresses from env/setup.env and env/librechat.env
+python3 -I login-check.py --chat https://chat.example.com --issuer https://id.example.com/realms/kira --client kira \
+        --site https://example.com --admin https://admin.example.com      # from any computer, without the package
+```
+
+| Area | What it checks |
+|---|---|
+| Product page | HTTPS and the redirect from HTTP, HSTS, the policy that forbids every script, no framing, no cookie, no script or form in the page, nothing loaded from elsewhere, "Log in" leads to KIRA only, only `GET`, no dot files |
+| KIRA | no login with e-mail and password, no registration, no password reset (`/api/config` and a real attempt); the login starts at Keycloak with the authorization code flow, PKCE (S256), a `state` value and exactly the callback `/oauth/openid/callback`; the cookies of the login are `HttpOnly` and `Secure` |
+| Keycloak | publishes the expected issuer; refuses a foreign redirect address, another path on the domain of KIRA (wildcard), the callback without HTTPS, the implicit flow and a login without PKCE |
+| Admin interface | nothing without a login; forged login headers change nothing (404 for an address that is not allowed counts as ok) |
+
+`FAIL` = close it before going live. `WARN` = works, but weaker than it could be (e.g. "Require PKCE" not switched on
+in the client `kira`, or a redirect URI with `*`). The script exits with 1 if a check fails.
+
+**What it cannot see – check these in Keycloak by hand:**
+
+- **Brute-force protection:** Realm settings → Security defenses → Brute force detection: on (lock after repeated
+  wrong passwords). If the passwords live in another directory (e.g. Microsoft 365 as identity provider), its
+  protection and second factor apply – then switch off the password form of Keycloak for the realm or leave no local
+  users with passwords.
+- **Second factor** for admins of KIRA and of Keycloak (in Keycloak or at the identity provider).
+- **Clients** `kira`, `kira-docs`, `kira-admin`: client authentication on, only "Standard flow", "Require PKCE" with
+  S256, exactly one redirect URI each without `*`, web origins empty.
+- **Sessions:** SSO session idle/max not longer than needed; `LOGIN_DURATION` of KIRA matches them.
+- **Admin console** of Keycloak (`/admin`) not reachable from the internet; Keycloak itself up to date.
+- **Events:** Realm settings → Events: save login events, so failed logins can be traced.
+
+The script is no penetration test. Before the first public use have the public addresses checked by someone
+independent, especially if personal data is processed.
 
 ## Checking it on the server
 

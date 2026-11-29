@@ -1190,6 +1190,66 @@
    ]
   },
   {
+   "id": "site",
+   "title": {
+    "de": "Produktseite",
+    "en": "Product page"
+   },
+   "fields": [
+    {
+     "key": "SITE_ENABLED",
+     "type": "bool",
+     "label": {
+      "de": "Produktseite",
+      "en": "Product page"
+     },
+     "help": {
+      "de": "An = eine öffentliche Seite stellt KIRAhub vor, auf Deutsch und Englisch; „Anmelden“ führt zu KIRA. Die Seite ist statisch: kein Skript, kein Formular, kein Cookie. Braucht eine eigene Domain.",
+      "en": "On = a public page presents KIRAhub, in German and English; \"Log in\" leads to KIRA. The page is static: no script, no form, no cookie. Needs a domain of its own."
+     }
+    },
+    {
+     "key": "SITE_DOMAIN",
+     "type": "domain",
+     "when": "SITE_ENABLED",
+     "label": {
+      "de": "Domain der Produktseite",
+      "en": "Domain of the product page"
+     },
+     "help": {
+      "de": "Adresse der Produktseite, z. B. example.com. Sie muss sich von der Domain von KIRA unterscheiden – KIRA läuft dann z. B. auf chat.example.com.",
+      "en": "Address of the product page, e.g. example.com. It must differ from the domain of KIRA – KIRA then runs e.g. on chat.example.com."
+     }
+    },
+    {
+     "key": "SITE_IMPRINT_URL",
+     "type": "https_url",
+     "when": "SITE_ENABLED",
+     "label": {
+      "de": "Link zum Impressum",
+      "en": "Link to the imprint"
+     },
+     "help": {
+      "de": "Erscheint unten auf der Produktseite, z. B. https://example.com/impressum. Leer = kein Link – eine öffentliche Website braucht in der Regel ein Impressum; im Zweifel die Rechtsabteilung fragen.",
+      "en": "Shown at the bottom of the product page, e.g. https://example.com/imprint. Empty = no link – a public website usually needs an imprint; if in doubt ask your legal department."
+     }
+    },
+    {
+     "key": "SITE_PRIVACY_URL",
+     "type": "https_url",
+     "when": "SITE_ENABLED",
+     "label": {
+      "de": "Link zur Datenschutzerklärung der Website",
+      "en": "Link to the privacy policy of the website"
+     },
+     "help": {
+      "de": "Erscheint unten auf der Produktseite, z. B. https://example.com/datenschutz. Leer = kein Link.",
+      "en": "Shown at the bottom of the product page, e.g. https://example.com/privacy. Empty = no link."
+     }
+    }
+   ]
+  },
+  {
    "id": "monitoring",
    "title": {
     "de": "Überwachung und Meldungen",

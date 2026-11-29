@@ -168,6 +168,7 @@ startet die betroffenen Dienste neu.
 | `AGENT_BUILDER` | nur über `scripts/agent-builder.sh on|off` umschalten |
 | `CODE_INTERPRETER`, `CODE_PARALLEL` | Code-Interpreter (Stack codeinterpreter, braucht `/dev/kvm`): Auswertungen, Diagramme und Dokumente im Chat; `CODE_PARALLEL` = gleichzeitige Läufe (1–16, Standard 4) – Abschnitt „Code-Interpreter“ |
 | `AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`, `MODEL_REPLACEMENTS` | Azure OpenAI als dritter Anbieter; Ersatzmodelle für die Modelle eines fehlenden Anbieters (Bifrost-Routing) – Abschnitt „Modellanbieter und Ersatzmodelle“ |
+| `SITE_ENABLED`, `SITE_*` | optionale Produktseite auf eigener Domain: statische Dateien, die Caddy ausliefert, „Anmelden“ führt zu KIRA; `SITE_DOMAIN` (muss sich von `KIRA_DOMAIN` unterscheiden), `SITE_IMPRINT_URL`, `SITE_PRIVACY_URL` ([Produktseite](../site/README.md)) |
 | `ADMIN_ENABLED`, `ADMIN_*` | optionale Admin-Oberfläche auf eigener Domain: Systemzustand, Kosten, Nutzung, Befunde des Privacy Guards, Chats (Klartext nur nach Freischaltung mit Begründung) und ein Protokoll; Anmeldung über Keycloak (Client `kira-admin`) – [Admin-Oberfläche](../admin/README.md) |
 | `DOCS_ENABLED`, `DOCS_*` | Dokumente je Agent vom NAS (braucht Onyx): NAS-Adresse, Freigabe, Konto, ausgeschlossene Ordner, Bildmodell und sein Budget, Download-Protokoll – Kapitel „Dokumente je Agent“ |
 | `PRIVACY_GUARD`, `GUARD_*` | Privacy Guard mit eigenen LLMs auf vLLM-Servern: personenbezogene/geheime Daten und heikle Sicherheitsbefunde lokal beantwortet, schädliche Anfragen abgelehnt (je eine Strenge 1–10, `GUARD_PRIVACY_LEVEL`, `GUARD_SAFETY_LEVEL`); ohne GPU-Server ein Testbetrieb – Prüfung durch Claude, OpenAI oder Azure OpenAI, Antworten wie im Echtbetrieb mit dem Modell des Agenten statt des lokalen (`GUARD_TEST`) – Kapitel „Privacy Guard“. `false` = wie ohne ihn |
@@ -523,6 +524,7 @@ wirken mit dem nächsten `setup.sh`:
 | `bifrost.caddy` | `BIFROST_UI_DOMAIN`, `BIFROST_UI_ALLOWED_IPS` | – |
 | `kira.d/docs.caddy` | `DOCS_ENABLED` | entfernt |
 | `admin.caddy` | `ADMIN_ENABLED`, `ADMIN_DOMAIN`, `ADMIN_ALLOWED_IPS` | entfernt |
+| `site.caddy` | `SITE_ENABLED`, `SITE_DOMAIN` | entfernt |
 
 Eine von Hand bearbeitete Datei bleibt erhalten: `setup.sh` erkennt sie (Hash der zuletzt geschriebenen Fassung in
 `config/caddy-state/`), legt seine Fassung als `<name>.new` daneben und warnt. Übernehmen: `mv <name>.new <name>`, danach

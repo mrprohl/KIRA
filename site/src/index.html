@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KIRAhub – KI-Assistenz auf dem eigenen Server</title>
+<meta name="description" content="KIRAhub ist ein quelloffenes Paket für eine KI-Assistenz auf dem eigenen Server: Chat, Agenten je Gruppe, Budgets, Suche in eigenen Dokumenten und ein Privacy Guard mit lokalen Modellen.">
+<link rel="alternate" hreflang="en" href="/en/">
+<link rel="icon" href="/assets/icon.svg">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Zum Inhalt</a>
+<header class="wrap top">
+<a href="/"><img class="mark" src="/assets/logo.svg" alt="KIRAhub" width="141" height="40"></a>
+<nav aria-label="KIRAhub">
+<a class="hide-small" href="#parts">Bausteine</a>
+<a class="hide-small" href="#privacy">Datenschutz</a>
+<a class="hide-small" href="#run">Betrieb</a>
+<a href="/en/" lang="en" hreflang="en">English</a>
+<a class="button" href="{{CHAT_URL}}" rel="noopener">Anmelden</a>
+</nav>
+</header>
+<main id="main">
+<div class="wrap hero">
+<div>
+<h1>KI-Assistenz für die ganze Organisation – auf dem eigenen Server.</h1>
+<p class="lead">KIRAhub bündelt Chat, Agenten, Kostenkontrolle und Datenschutzprüfung in einem Paket, das Sie selbst betreiben. Sie entscheiden, wer welche Agenten nutzt, was es kosten darf und welche Anfragen das Haus verlassen.</p>
+<p class="actions"><a class="button" href="{{CHAT_URL}}" rel="noopener">Anmelden</a> <a class="button quiet" href="{{REPO_URL}}" rel="noopener">Quellcode auf GitHub</a></p>
+</div>
+<svg class="flow" viewBox="0 0 520 404" role="img" aria-labelledby="flow-t flow-d">
+<title id="flow-t">Weg einer Frage durch KIRAhub</title><desc id="flow-d">Die Frage geht vom Browser zum eigenen Server. Dort prüft der Privacy Guard: Personenbezogenes beantwortet ein lokales Modell, Schädliches wird abgelehnt, alles andere geht an ein Cloud-Modell.</desc>
+<rect class="server" x="14" y="84" width="492" height="240" rx="14"/>
+<text class="small" x="30" y="106">Eigener Server</text>
+<path class="path" d="M260 54V118"/><path class="path" d="M260 162V190"/>
+<path class="path local" d="M214 234C214 250 121 244 121 260"/>
+<path class="path stop" d="M306 234C306 250 399 244 399 260"/>
+<path class="path cloud" d="M260 234V346"/>
+<rect class="box" x="160" y="10" width="200" height="44" rx="8"/><text x="260" y="37" text-anchor="middle">Nutzer im Browser</text>
+<rect class="box" x="160" y="118" width="200" height="44" rx="8"/><text x="260" y="145" text-anchor="middle">Chat und Agenten</text>
+<rect class="box" x="160" y="190" width="200" height="44" rx="8"/><text x="260" y="217" text-anchor="middle">Privacy Guard prüft</text>
+<rect class="box" x="30" y="260" width="182" height="52" rx="8"/><circle class="dot local" cx="48" cy="279" r="5"/><text x="62" y="284">Lokales Modell</text><text class="small" x="48" y="302">personenbezogen, geheim</text>
+<rect class="box" x="308" y="260" width="182" height="52" rx="8"/><circle class="dot stop" cx="326" cy="279" r="5"/><text x="340" y="284">Abgelehnt</text><text class="small" x="326" y="302">schädliche Anfragen</text>
+<rect class="box" x="169" y="346" width="182" height="52" rx="8"/><circle class="dot cloud" cx="187" cy="365" r="5"/><text x="201" y="370">Cloud-Modell</text><text class="small" x="187" y="388">alles andere</text>
+</svg>
+</div>
+
+<section id="parts"><div class="wrap">
+<h2>Was im Paket steckt</h2>
+<p class="intro">Ein Installationsskript richtet alle Bausteine ein. Was Sie nicht brauchen, bleibt ausgeschaltet.</p>
+<dl class="parts">
+<div><dt>Chat mit festen Agenten</dt><dd>Eine Chat-Oberfläche auf Basis von LibreChat. Jede Gruppe sieht die Agenten, die Sie ihr zuweisen – mit eigenen Anweisungen und eigenem Modell.</dd></div>
+<div><dt>Ein Zugang zu mehreren Anbietern</dt><dd>Das Gateway Bifrost verbindet Anthropic, OpenAI und Azure OpenAI. Fällt ein Modell aus, antwortet ein Ersatzmodell.</dd></div>
+<div><dt>Budgets und Kostenübersicht</dt><dd>Obergrenzen je Zeitfenster für den Chat und für jeden angebundenen Dienst. Ist ein Budget aufgebraucht, lehnt das Gateway weitere Anfragen ab.</dd></div>
+<div><dt>Websuche</dt><dd>Suche und Abruf von Webseiten über SearXNG und Firecrawl, die auf dem eigenen Server laufen.</dd></div>
+<div><dt>Suche in eigenen Quellen <span class="tag">optional</span></dt><dd>Die Suchmaschine Onyx erschließt zum Beispiel SharePoint. Agenten können zusätzlich je einen eigenen Ordner auf einem NAS durchsuchen.</dd></div>
+<div><dt>Dateien erzeugen <span class="tag">optional</span></dt><dd>Ein Code-Interpreter führt Python in einer abgeschotteten Sandbox aus und erstellt damit zum Beispiel Excel-, Word- und PDF-Dateien.</dd></div>
+<div><dt>Privacy Guard <span class="tag">optional</span></dt><dd>Eigene Modelle prüfen jede Anfrage, bevor sie den Server verlässt. Die Strenge stellen Sie in zehn Stufen ein.</dd></div>
+<div><dt>Admin-Oberfläche <span class="tag">optional</span></dt><dd>Systemzustand, Kosten, Nutzung, Agenten, Modelle und Einstellungen an einer Stelle – mit Protokoll über jede Änderung.</dd></div>
+</dl>
+</div></section>
+
+<section id="privacy"><div class="wrap">
+<h2>Sie legen fest, was das Haus verlässt</h2>
+<p class="intro">Mit dem Privacy Guard durchläuft jede Anfrage eine Prüfung auf dem eigenen Server. Danach gibt es drei Wege:</p>
+<div class="split">
+<ul class="plain route">
+<li><strong>Cloud-Modell</strong>Unkritische Anfragen gehen an das Modell des Agenten bei Anthropic, OpenAI oder Azure.</li>
+<li><strong>Lokales Modell</strong>Anfragen mit personenbezogenen oder geheimen Daten beantwortet ein Modell auf eigenen GPU-Servern.</li>
+<li><strong>Abgelehnt</strong>Schädliche Anfragen werden nicht beantwortet.</li>
+</ul>
+<div>
+<h3>Was sonst zum Schutz gehört</h3>
+<ul class="plain">
+<li><strong>Anmeldung nur über Keycloak</strong>Kein eigenes Passwort in KIRAhub, keine offene Registrierung. Wer was sieht, bestimmen Gruppen in Keycloak.</li>
+<li><strong>Getrennte Netze</strong>Jeder Dienst sitzt in einem eigenen Netz. Dienste mit Internetzugang erreichen das interne Netz nicht.</li>
+<li><strong>Chats nur mit Begründung einsehbar</strong>Die Admin-Oberfläche zeigt Chats pseudonymisiert. Klartext gibt es erst nach einer Freischaltung mit Begründung, die protokolliert wird.</li>
+<li><strong>Löschfristen</strong>Chats und Protokolle werden nach einer Frist gelöscht, die Sie einstellen.</li>
+</ul>
+</div>
+</div>
+<p class="note">Ohne Privacy Guard gehen alle Anfragen an das Cloud-Modell des Agenten. Der Privacy Guard braucht eigene GPU-Server; ob und wie Sie personenbezogene Daten verarbeiten dürfen, klären Sie mit Ihrem Datenschutzbeauftragten.</p>
+</div></section>
+
+<section id="run"><div class="wrap">
+<h2>In drei Schritten zum eigenen Betrieb</h2>
+<p class="intro">KIRAhub läuft auf einem Linux-Server mit Docker. Die Anleitung führt mit Prüfpunkten durch die Installation.</p>
+<ol class="steps">
+<li><h3>Vorbereiten</h3><p>Einen Server mit Ubuntu, Domains, einen Keycloak-Realm und mindestens einen Anbieter-Schlüssel bereitstellen.</p></li>
+<li><h3>Einrichten</h3><p>Das Installationsskript fragt alle Einstellungen ab – auf der Konsole oder als Assistent im Browser.</p></li>
+<li><h3>Betreiben</h3><p>Selbsttest, Sicherungen, Überwachung und Updates sind Teil des Pakets.</p></li>
+</ol>
+</div></section>
+
+<section id="open"><div class="wrap closing">
+<h2>Quelloffen und nachvollziehbar</h2>
+<p class="intro">Der Code von KIRAhub steht unter der MIT-Lizenz auf GitHub. Die eingebundenen Komponenten wie LibreChat, Bifrost, SearXNG oder Onyx behalten ihre eigenen Lizenzen; die Übersicht liegt dem Paket bei.</p>
+<p class="actions"><a class="button quiet" href="{{REPO_URL}}" rel="noopener">Zum Repository</a></p>
+</div></section>
+</main>
+<footer><div class="wrap">
+<span>KIRAhub</span>
+<!--if:IMPRINT_URL--><a href="{{IMPRINT_URL}}" rel="noopener">Impressum</a><!--end-->
+<!--if:PRIVACY_URL--><a href="{{PRIVACY_URL}}" rel="noopener">Datenschutz</a><!--end-->
+<a href="{{REPO_URL}}" rel="noopener">GitHub</a>
+</div></footer>
+</body>
+</html>

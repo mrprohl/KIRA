@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KIRAhub – AI assistance on your own server</title>
+<meta name="description" content="KIRAhub is an open-source package for AI assistance on your own server: chat, agents per group, budgets, search in your own documents and a privacy guard with local models.">
+<link rel="alternate" hreflang="de" href="/">
+<link rel="icon" href="/assets/icon.svg">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+<a href="/en/"><img class="mark" src="/assets/logo.svg" alt="KIRAhub" width="141" height="40"></a>
+<nav aria-label="KIRAhub">
+<a class="hide-small" href="#parts">Components</a>
+<a class="hide-small" href="#privacy">Privacy</a>
+<a class="hide-small" href="#run">Operation</a>
+<a href="/" lang="de" hreflang="de">Deutsch</a>
+<a class="button" href="{{CHAT_URL}}" rel="noopener">Log in</a>
+</nav>
+</header>
+<main id="main">
+<div class="wrap hero">
+<div>
+<h1>AI assistance for the whole organisation – on your own server.</h1>
+<p class="lead">KIRAhub combines chat, agents, cost control and a privacy check in one package that you run yourself. You decide who uses which agents, what it may cost and which requests leave the house.</p>
+<p class="actions"><a class="button" href="{{CHAT_URL}}" rel="noopener">Log in</a> <a class="button quiet" href="{{REPO_URL}}" rel="noopener">Source code on GitHub</a></p>
+</div>
+<svg class="flow" viewBox="0 0 520 404" role="img" aria-labelledby="flow-t flow-d">
+<title id="flow-t">The way of a question through KIRAhub</title><desc id="flow-d">The question goes from the browser to your own server. There the privacy guard checks it: personal content is answered by a local model, harmful content is refused, everything else goes to a cloud model.</desc>
+<rect class="server" x="14" y="84" width="492" height="240" rx="14"/>
+<text class="small" x="30" y="106">Your own server</text>
+<path class="path" d="M260 54V118"/><path class="path" d="M260 162V190"/>
+<path class="path local" d="M214 234C214 250 121 244 121 260"/>
+<path class="path stop" d="M306 234C306 250 399 244 399 260"/>
+<path class="path cloud" d="M260 234V346"/>
+<rect class="box" x="160" y="10" width="200" height="44" rx="8"/><text x="260" y="37" text-anchor="middle">User in the browser</text>
+<rect class="box" x="160" y="118" width="200" height="44" rx="8"/><text x="260" y="145" text-anchor="middle">Chat and agents</text>
+<rect class="box" x="160" y="190" width="200" height="44" rx="8"/><text x="260" y="217" text-anchor="middle">Privacy guard checks</text>
+<rect class="box" x="30" y="260" width="182" height="52" rx="8"/><circle class="dot local" cx="48" cy="279" r="5"/><text x="62" y="284">Local model</text><text class="small" x="48" y="302">personal, secret</text>
+<rect class="box" x="308" y="260" width="182" height="52" rx="8"/><circle class="dot stop" cx="326" cy="279" r="5"/><text x="340" y="284">Refused</text><text class="small" x="326" y="302">harmful requests</text>
+<rect class="box" x="169" y="346" width="182" height="52" rx="8"/><circle class="dot cloud" cx="187" cy="365" r="5"/><text x="201" y="370">Cloud model</text><text class="small" x="187" y="388">everything else</text>
+</svg>
+</div>
+
+<section id="parts"><div class="wrap">
+<h2>What is in the package</h2>
+<p class="intro">One installation script sets up all components. What you do not need stays switched off.</p>
+<dl class="parts">
+<div><dt>Chat with fixed agents</dt><dd>A chat interface based on LibreChat. Each group sees the agents you assign to it – with their own instructions and their own model.</dd></div>
+<div><dt>One access to several providers</dt><dd>The gateway Bifrost connects Anthropic, OpenAI and Azure OpenAI. If a model fails, a replacement model answers.</dd></div>
+<div><dt>Budgets and cost overview</dt><dd>Upper limits per time window for the chat and for every connected service. Once a budget is used up, the gateway refuses further requests.</dd></div>
+<div><dt>Web search</dt><dd>Searching and fetching web pages with SearXNG and Firecrawl, running on your own server.</dd></div>
+<div><dt>Search in your own sources <span class="tag">optional</span></dt><dd>The search engine Onyx opens up SharePoint, for example. Agents can additionally search a folder of their own on a NAS.</dd></div>
+<div><dt>Creating files <span class="tag">optional</span></dt><dd>A code interpreter runs Python in a sealed-off sandbox and creates Excel, Word and PDF files with it, for example.</dd></div>
+<div><dt>Privacy guard <span class="tag">optional</span></dt><dd>Models of your own check every request before it leaves the server. You set the strictness in ten levels.</dd></div>
+<div><dt>Admin interface <span class="tag">optional</span></dt><dd>System state, costs, usage, agents, models and settings in one place – with a log of every change.</dd></div>
+</dl>
+</div></section>
+
+<section id="privacy"><div class="wrap">
+<h2>You decide what leaves the house</h2>
+<p class="intro">With the privacy guard every request passes a check on your own server. After that there are three ways:</p>
+<div class="split">
+<ul class="plain route">
+<li><strong>Cloud model</strong>Uncritical requests go to the agent&#x27;s model at Anthropic, OpenAI or Azure.</li>
+<li><strong>Local model</strong>Requests with personal or secret data are answered by a model on GPU servers of your own.</li>
+<li><strong>Refused</strong>Harmful requests are not answered.</li>
+</ul>
+<div>
+<h3>What else belongs to the protection</h3>
+<ul class="plain">
+<li><strong>Login via Keycloak only</strong>No password of its own in KIRAhub, no open registration. Groups in Keycloak decide who sees what.</li>
+<li><strong>Separate networks</strong>Every service sits in a network of its own. Services with internet access do not reach the internal network.</li>
+<li><strong>Chats only readable with a reason</strong>The admin interface shows chats pseudonymised. Plain text is only available after an unlock with a reason, which is logged.</li>
+<li><strong>Deletion periods</strong>Chats and logs are deleted after a period that you set.</li>
+</ul>
+</div>
+</div>
+<p class="note">Without the privacy guard all requests go to the agent&#x27;s cloud model. The privacy guard needs GPU servers of your own; whether and how you may process personal data is a question for your data protection officer.</p>
+</div></section>
+
+<section id="run"><div class="wrap">
+<h2>Three steps to running it yourself</h2>
+<p class="intro">KIRAhub runs on a Linux server with Docker. The guide leads through the installation with checkpoints.</p>
+<ol class="steps">
+<li><h3>Prepare</h3><p>Provide a server with Ubuntu, domains, a Keycloak realm and at least one provider key.</p></li>
+<li><h3>Set up</h3><p>The installation script asks for all settings – on the console or as an assistant in the browser.</p></li>
+<li><h3>Operate</h3><p>Self-test, backups, monitoring and updates are part of the package.</p></li>
+</ol>
+</div></section>
+
+<section id="open"><div class="wrap closing">
+<h2>Open source and comprehensible</h2>
+<p class="intro">The code of KIRAhub is on GitHub under the MIT licence. The included components such as LibreChat, Bifrost, SearXNG or Onyx keep their own licences; the overview comes with the package.</p>
+<p class="actions"><a class="button quiet" href="{{REPO_URL}}" rel="noopener">To the repository</a></p>
+</div></section>
+</main>
+<footer><div class="wrap">
+<span>KIRAhub</span>
+<!--if:IMPRINT_URL--><a href="{{IMPRINT_URL}}" rel="noopener">Imprint</a><!--end-->
+<!--if:PRIVACY_URL--><a href="{{PRIVACY_URL}}" rel="noopener">Privacy policy</a><!--end-->
+<a href="{{REPO_URL}}" rel="noopener">GitHub</a>
+</div></footer>
+</body>
+</html>

@@ -47,6 +47,10 @@ answers_voll = [
     ("Domain for the admin interface", ["admin", "admin.example.de"]),
     ("Allowed IPs for the admin interface", "192.168.50.0/24 203.0.113.10"),
     ("client secret of the client kira-admin", "admin-secret-1"),
+    ("Product page on an own domain", "yes"),
+    ("Domain for the product page", ["www", "example.de"]),
+    ("Product page: link to the imprint", ["http://example.de/impressum", "https://example.de/impressum"]),
+    ("Product page: link to the privacy policy", ""),
     ("Enable image generation", "yes"),
     ("Image model in Bifrost", "openai/gpt-image-2"),
     ("Enable speech input and speech output", "yes"),
@@ -122,6 +126,7 @@ answers_klein = [
     ("Internal IP of the Keycloak server", ""),
     ("Set up Onyx (intranet search", "no"),
     ("Admin interface on an own domain", "no"),
+    ("Product page on an own domain", "no"),
     ("Enable image generation", "no"),
     ("Enable speech input and speech output", "no"),
     ("Code interpreter: KIRA runs Python", "no"),
@@ -166,6 +171,7 @@ answers_wieder = [
 # update of an existing installation: only the new questions
 answers_update = [
     ("Admin interface on an own domain", "no"),
+    ("Product page on an own domain", "no"),
     ("Code interpreter: KIRA runs Python", "no"),
     ("Privacy guard: check every request", "no"),
     ("Restrict agents per Keycloak group", "yes"),

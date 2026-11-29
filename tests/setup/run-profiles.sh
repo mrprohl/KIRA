@@ -5,7 +5,7 @@
 #   sudo KIRA_TEST_OVERWRITE_OPT=yes tests/setup/run-profiles.sh [profile …]
 #
 # DELETES AND REPLACES /opt/caddy, /opt/bifrost, /opt/kira, /opt/websearch, /opt/onyx, /opt/codeinterpreter,
-# /opt/docs and /opt/admin, removes the KIRA Docker networks and writes /etc/cron.d/kira – only for a throw-away machine or CI.
+# /opt/docs, /opt/admin and /opt/site, removes the KIRA Docker networks and writes /etc/cron.d/kira – only for a throw-away machine or CI.
 # Needs: root, Docker, python3 with pexpect; optional node + `npm ci` in tests/librechat (checks every generated
 # librechat.yaml against LibreChat's schema). Logs: tests/out/setup-<profile>.log (not in git).
 #
@@ -15,7 +15,7 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$ROOT/tests/out
-STACKS=(caddy bifrost kira websearch onyx codeinterpreter docs admin)
+STACKS=(caddy bifrost kira websearch onyx codeinterpreter docs admin site)
 PROFILES=("$@")
 [ ${#PROFILES[@]} -gt 0 ] || PROFILES=(voll +wieder klein guardtest english guardnoslack guardkey guardnoclaude noopenai
                                        noclaude proxycerts azimage guardvision)
@@ -100,6 +100,12 @@ assert not any("SECRET" in k or "PASSWORD" in k or "KEY" in k for k in st["setup
 ev = [json.loads(line) for line in open("/opt/admin/data/guard-events.jsonl")]
 assert [(e["decision"], e["categories"], e["ms"]) for e in ev] == [("local", ["iban", "email"], 312), ("refuse", ["Violent"], 200)], ev
 PYCHECK
+  fi
+  # product page: built with the link to KIRA, and Caddy got its site
+  if [ $rc -eq 0 ] && grep -q '^SITE_ENABLED="\?true' /opt/kira/env/setup.env; then
+    { grep -q "href=\"https://$(sed -n 's/^KIRA_DOMAIN="\?\([^"]*\)"\?$/\1/p' /opt/kira/env/setup.env)\"" /opt/site/public/index.html \
+      && [ -f /opt/site/public/en/index.html ] && grep -q "default-src 'none'" /opt/caddy/config/sites/site.caddy; } >> "$log" 2>&1 \
+      || result="FAILED (product page not built or site.caddy missing)"
   fi
   [ "$result" = ok ] || failed=1
   printf '%-14s %s\n' "$name" "$result"

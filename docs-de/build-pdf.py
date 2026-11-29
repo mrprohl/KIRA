@@ -38,6 +38,7 @@ CHAPTERS = [
     ("codeinterpreter/README.md", "ch-code"),
     ("docs/README.md", "ch-docs"),
     ("admin/README.md", "ch-admin"),
+    ("site/README.md", "ch-site"),
     ("kira/agents/README.md", "ch-agents"),
     ("kira/UPDATING.md", "ch-updating"),
 ]

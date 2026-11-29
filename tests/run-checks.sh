@@ -3,7 +3,7 @@
 # run-checks.sh – the checks that need neither root nor Docker (the CI runs the same, tests/README.md)
 #
 #   tests/run-checks.sh            all checks below
-#   tests/run-checks.sh <check> …  only these: secrets shell python js docs admin guard compose
+#   tests/run-checks.sh <check> …  only these: secrets shell python js docs admin site guard compose
 #
 # shell   bash -n and shellcheck (severity warning) for every *.sh
 # python  every *.py compiles
@@ -11,6 +11,7 @@
 # docs    tests of the document services (needs the packages of docs/app/requirements.txt and poppler-utils)
 # admin   tests of the admin interface and of the host side that applies its changes (optional: mongomock; the
 #         Bifrost queries only with ADMIN_TEST_PG_DSN)
+# site    the product page (built by kira/scripts/site-build.py) and kira/scripts/login-check.py against stand-ins
 # guard   Go tests of the privacy guard (needs Go)
 # secrets tests/secret-scan.py
 # compose the vLLM compose file with every env template (the stacks on the KIRA server: setup/run-profiles.sh)
@@ -20,7 +21,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 2
 CHECKS=("$@")
-[ ${#CHECKS[@]} -gt 0 ] || CHECKS=(secrets shell python js docs admin guard compose)
+[ ${#CHECKS[@]} -gt 0 ] || CHECKS=(secrets shell python js docs admin site guard compose)
 failed=0
 
 need() {  # need <command> – false (and a note) if missing
@@ -63,6 +64,10 @@ for c in "${CHECKS[@]}"; do
       python3 tests/admin/test_apply.py > "$log.apply" 2>&1 || { cat "$log.apply"; failed=1; }
       rm -f "$log.apply"
       if [ "${KIRA_CHECKS_STRICT:-}" = 1 ] && grep -q "skipped" "$log"; then echo "  a test was skipped (mongomock, ADMIN_TEST_PG_DSN)" >&2; failed=1; fi
+      rm -f "$log" ;;
+    site)
+      log=$(mktemp)
+      if python3 -W ignore tests/site/test_site.py > "$log" 2>&1; then tail -3 "$log"; else cat "$log"; failed=1; fi
       rm -f "$log" ;;
     guard) if need go; then tests/guard/run.sh || failed=1; fi ;;
     compose)

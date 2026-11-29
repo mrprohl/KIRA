@@ -90,7 +90,7 @@ docker compose version || curl -fsSL https://get.docker.com | sh   # Docker Engi
 ls -l /dev/kvm                                          # only for the code interpreter: must exist
 cd /root && unzip -o kira-stack.zip -d /opt             # extract directly on the server, not on Windows
 umask 077; scp root@<KEYCLOAK-IP>:/opt/keycloak/env/kira-client-kira.env /opt/kira/env/keycloak-client.env
-ls /opt                                                 # caddy bifrost kira websearch onyx codeinterpreter docs admin vllm
+ls /opt                                                 # caddy bifrost kira websearch onyx codeinterpreter docs admin site vllm
 ```
 
 **Checkpoint:** `ls -l /opt/kira/setup.sh` shows `-rwxr-xr-x`.
@@ -346,4 +346,6 @@ bash /opt/kira/scripts/self-test.sh                        # section "Documents"
 
 ## Step 9 – Wrap-up
 
+- [ ] Check the login from the outside: `python3 -I /opt/kira/scripts/login-check.py` – no `FAIL`; then the points
+      Keycloak has to be checked for by hand ([SECURITY.md](SECURITY.md), section "Login check").
 - [ ] Short note to the test users: address `https://kira.example.com`, login with the usual account.

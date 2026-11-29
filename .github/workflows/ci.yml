@@ -62,6 +62,8 @@ jobs:
           curl -fsS http://127.0.0.1:8080/costs | grep -q "KIRAhub Admin"
           curl -fsS http://127.0.0.1:8080/chats | grep -q "Person-"
           docker logs admin-ci
+      - name: Product page and login check
+        run: tests/run-checks.sh site
       - name: Privacy guard (Go)
         run: tests/run-checks.sh guard
       - name: vLLM compose file
