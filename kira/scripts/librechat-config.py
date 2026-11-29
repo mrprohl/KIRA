@@ -261,7 +261,8 @@ def is_yes(value, name, where):
         return True
     if v in ("nein", "n", "no", "false", "0", ""):
         return False
-    fail(f"{where}: {name}={value!r} – allowed are true/false.")
+    # the value itself is not repeated (CodeQL counts switches such as CONFIDENTIAL as sensitive data)
+    fail(f"{where}: {name} – allowed are true/false.")
 
 
 # ---------------------------------------------------------------- YAML output
