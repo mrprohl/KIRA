@@ -103,6 +103,11 @@ else
   done
   if [ -z "$stale" ]; then ok "Branding (logo, favicon) active"
   else bad "Branding not active:$stale"; hint "docker restart librechat (after replacing files in /opt/kira/branding)"; fi
+  # own style sheet (UI_HIDE_EXTRAS): linked into the page at start, same content as config/kira.css
+  if docker exec librechat grep -c 'assets/kira.css' /app/client/dist/index.html >/dev/null 2>&1 \
+     && [ "$(sha256sum < "$KIRA_DIR/config/kira.css" 2>/dev/null)" = "$(docker exec librechat cat /app/client/dist/assets/kira.css 2>/dev/null | sha256sum)" ]; then
+    ok "Own style sheet active (UI_HIDE_EXTRAS=$(env_get "$KIRA_DIR/env/setup.env" UI_HIDE_EXTRAS))"
+  else bad "Own style sheet not active"; hint "cd /opt/kira && docker compose up -d librechat (compose.yml with the start command), docker restart librechat"; fi
   ISSUER=$(env_get "$LC_ENV" OPENID_ISSUER)
   check_http "LibreChat -> Keycloak ($ISSUER)" '^200 ' \
     "KEYCLOAK_INTERNAL_IP in env/setup.env, LAN block exception (config/egress.env), firewall of the Keycloak server (443 from this host)" \

@@ -169,6 +169,7 @@ restarts the affected services.
 | `MESSAGE_LIMIT` | at most this many messages per user and minute (empty = 20, `0` = no limit); above it users get a notice, no ban |
 | `TERMS_ENABLED` | accept the terms of use at first login; text in `config/terms-of-use.md` (created from the template the first time – only the contact line needs to be filled in). First line `# …` = heading. Placeholders are filled from `setup.env` on every run: `{{CHAT_RETENTION}}`, `{{TEMP_CHAT_RETENTION}}`, `{{LOG_RETENTION}}`, `{{USER_IN_LOGS}}`, `{{LOG_CONTENT}}`, `{{MESSAGE_LIMIT}}` – so the text always matches the settings. Users who decline are logged out |
 | `PRIVACY_URL`, `HELP_URL` | link to the privacy policy (bottom of the start page) and help page in the user menu; empty = no link |
+| `UI_HIDE_EXTRAS` | hides expert elements for everyone: the side panel "MCP servers" (only a list of the document search servers – the permission behind it is needed, so it cannot be switched off) and the "Fork" button under answers. Done with an own style sheet (section "Branding") |
 | `CHAT_RETENTION` | delete all chats including files automatically, `1d` to `365d` **from the start of the chat** (empty = never). Applies to chats created or continued after switching it on |
 | `TEMP_CHAT_RETENTION` | delete temporary chats after `1h` to `365d` (empty = 24h) |
 | `CONTEXT_USAGE` | "context window" panel (token usage and the "compress context" button) for all users; default off |
@@ -498,6 +499,14 @@ The tab title comes from `APP_TITLE=KIRA` (setup.sh). To change the logo: replac
 after a restart). `scripts/self-test.sh` checks that the container serves the files from `branding/`.
 Browsers keep favicons for a long time: after a change reload hard (Ctrl+F5) or delete the site data; an installed
 KIRA app may have to be installed again.
+
+**Own style sheet:** LibreChat has no setting for own CSS either. `setup.sh` writes `config/kira.css` (with
+`UI_HIDE_EXTRAS=true` it hides the "MCP servers" panel and the "Fork" button, otherwise it is empty); `compose.yml`
+mounts it as `/assets/kira.css` and the start command of the container links it into the page of the image in use –
+so it also works after an image update without `setup.sh`. The selectors follow LibreChat's markup
+(`[data-testid="nav-panel-mcp-builder"]`, the button with the `lucide-git-fork` icon); after a LibreChat update check
+that both are still hidden – if not, nothing breaks, they are simply visible again. `self-test.sh` checks that the style
+sheet is active.
 
 ## Troubleshooting
 

@@ -122,6 +122,7 @@ Answers for this server:
 | messages per user and minute | empty = `20` |
 | terms of use at first login | as decided in step 1 – **before step 5** fill in the contact line in `/opt/kira/config/terms-of-use.md` and run `setup.sh` again |
 | links to privacy policy / help page | intranet addresses from step 1, otherwise empty |
+| hide expert elements (MCP servers, fork) | `yes` |
 | delete chats after / temporary chats | period from step 1 (e.g. `90d`) / empty = `24h` |
 | "context window" panel | `no` |
 | summarise long chats from | empty = `100000` tokens |
