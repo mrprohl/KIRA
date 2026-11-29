@@ -2084,6 +2084,13 @@ if [ "$START" = true ]; then
   if [ "$HASH_LC_BEFORE" != "$HASH_LC_AFTER" ] && running librechat; then
     info "librechat.yaml or branding changed – restarting LibreChat."; docker restart librechat >/dev/null
   fi
+  # config/docs-agents.json is mounted as a single file: a rewritten file (new inode) stays invisible to running
+  # containers until they restart – compare what they see with the file on the host
+  for c in docs-sync docs-search docs-download; do
+    if running "$c" && ! docker exec "$c" cat /config/docs-agents.json 2>/dev/null | cmp -s - "$KIRA/config/docs-agents.json"; then
+      info "docs-agents.json changed – restarting $c."; docker restart "$c" >/dev/null
+    fi
+  done
   if [ "$HASH_CADDY_BEFORE" != "$HASH_CADDY_AFTER" ] && running caddy; then
     info "Caddy configuration changed – reloading."
     docker exec caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null || warn "caddy reload failed – docker logs caddy"
@@ -2117,6 +2124,8 @@ else
   [ "$HASH_LC_BEFORE" != "$HASH_LC_AFTER" ] && running librechat && info "Note: librechat.yaml or branding changed – docker restart librechat"
   [ "$HASH_BIFROST_BEFORE" != "$HASH_BIFROST_AFTER" ] && running bifrost && info "Note: bifrost.json changed – docker restart bifrost"
   [ "$HASH_CADDY_BEFORE" != "$HASH_CADDY_AFTER" ] && running caddy && info "Note: Caddy changed – docker exec caddy caddy reload --config /etc/caddy/Caddyfile"
+  running docs-download && ! docker exec docs-download cat /config/docs-agents.json 2>/dev/null | cmp -s - "$KIRA/config/docs-agents.json" \
+    && info "Note: docs-agents.json changed – docker restart docs-sync docs-search docs-download"
   groups_pending && info "Note: agents per group not applied yet – after starting: bash $KIRA/scripts/agent-groups.sh"
 fi
 

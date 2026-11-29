@@ -595,10 +595,16 @@ def check_allowed(model, where):
 
 
 def write_json(path, data):
+    text = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+    try:
+        with open(path, encoding="utf-8") as fh:
+            if fh.read() == text:
+                return            # unchanged: keep the file (single-file bind mounts keep seeing it)
+    except OSError:
+        pass
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=1)
-        fh.write("\n")
+        fh.write(text)
     os.chmod(tmp, 0o644)
     os.replace(tmp, path)
 

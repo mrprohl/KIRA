@@ -148,6 +148,12 @@ for a, s in sorted(st.get("agents", {}).items()):
     else
       printf '  [info] no sync pass finished yet – docker logs -f docs-sync\n'
     fi
+    stale=""
+    for c in docs-sync docs-search docs-download; do
+      docker exec "$c" cat /config/docs-agents.json 2>/dev/null | cmp -s - "$KIRA_DIR/config/docs-agents.json" || stale="$stale $c"
+    done
+    if [ -z "$stale" ]; then ok "document services see the current agents and groups (docs-agents.json)"
+    else bad "old agents/groups in:$stale (file replaced after their start)"; hint "docker restart$stale"; fi
     if [ "$(setup_get DOCS_VISION)" = "true" ] && [ "$(setup_get DOCS_VISION_MODE)" = "local" ]; then
       url=$(setup_get DOCS_VISION_URL); url=${url%/}
       res=$(docker exec bifrost sh -c 'wget -q -T 10 -O - --header "Authorization: Bearer $VLLM_API_KEY" "$0/v1/models"' "$url" 2>&1)
