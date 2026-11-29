@@ -11,12 +11,12 @@
      "key": "KIRA_DOMAIN",
      "type": "domain",
      "label": {
-      "de": "Domain von KIRA",
-      "en": "Domain of KIRA"
+      "de": "Domain des Chats (KIRA)",
+      "en": "Domain of the chat (KIRA)"
      },
      "help": {
-      "de": "Unter dieser Adresse öffnen die Nutzer KIRA. Nur der Hostname, ohne https://, z. B. kira.example.com. Der DNS-Eintrag muss auf diesen Server oder den vorgeschalteten Proxy zeigen.",
-      "en": "The address users open KIRA at. Host name only, without https://, e.g. kira.example.com. The DNS record must point to this server or to the upstream proxy."
+      "de": "Unter dieser Adresse öffnen die Nutzer den Chat und melden sich an. Nur der Hostname, ohne https://. Ohne Produktseite z. B. kira.example.com. Mit Produktseite bekommt der Chat eine Subdomain, z. B. chat.example.com – die Hauptdomain example.com tragen Sie später im Abschnitt „Produktseite“ ein. Der DNS-Eintrag muss auf diesen Server oder den vorgeschalteten Proxy zeigen.",
+      "en": "The address users open the chat at and log in. Host name only, without https://. Without a product page e.g. kira.example.com. With a product page the chat gets a subdomain, e.g. chat.example.com – you enter the main domain example.com later in the section \"Product page\". The DNS record must point to this server or to the upstream proxy."
      },
      "required": true
     },
@@ -1217,8 +1217,8 @@
       "en": "Domain of the product page"
      },
      "help": {
-      "de": "Adresse der Produktseite, z. B. example.com. Sie muss sich von der Domain von KIRA unterscheiden – KIRA läuft dann z. B. auf chat.example.com.",
-      "en": "Address of the product page, e.g. example.com. It must differ from the domain of KIRA – KIRA then runs e.g. on chat.example.com."
+      "de": "Adresse der Produktseite, in der Regel die Hauptdomain, z. B. example.com. Sie muss sich von der Domain des Chats unterscheiden (Abschnitt „Grundlagen“, z. B. chat.example.com); „Anmelden“ auf der Seite führt dorthin.",
+      "en": "Address of the product page, usually the main domain, e.g. example.com. It must differ from the domain of the chat (section \"Basics\", e.g. chat.example.com); \"Log in\" on the page leads there."
      }
     },
     {
