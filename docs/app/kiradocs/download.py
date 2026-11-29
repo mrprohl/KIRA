@@ -66,20 +66,30 @@ def pruner():
         time.sleep(86400)
 
 
+def inside(root, *parts):
+    """Real path of root/parts, None if it leaves root (.., absolute parts, symbolic links)."""
+    root = os.path.realpath(root)
+    path = os.path.realpath(os.path.join(root, *parts))
+    return path if path.startswith(root + os.sep) else None
+
+
 def lookup(agent, did):
     """document id → path in the copy (index written by docs-sync), None if unknown."""
+    if not (NAME_RE.fullmatch(agent) and DOC_ID_RE.fullmatch(did)):
+        return None
+    index = inside(MIRROR, f"{agent}.index.json")
+    if not index:
+        return None
     try:
-        with open(os.path.join(MIRROR, f"{agent}.index.json"), encoding="utf-8") as fh:
+        with open(index, encoding="utf-8") as fh:
             rel = json.load(fh).get(did)
     except (OSError, ValueError):
         return None
-    if not rel:
+    if not isinstance(rel, str) or not rel or "/_vorlagen/" in f"/{rel.lower()}":
         return None
-    base = os.path.normpath(os.path.join(MIRROR, agent))
-    path = os.path.normpath(os.path.join(base, rel))
-    if not path.startswith(base + os.sep) or "/_vorlagen/" in f"/{rel.lower()}":
-        return None
-    return path if os.path.isfile(path) else None
+    base = inside(MIRROR, agent)
+    path = base and inside(base, rel)
+    return path if path and os.path.isfile(path) else None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -122,7 +132,9 @@ class Handler(BaseHTTPRequestHandler):
         name = os.path.basename(path)
         ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
         inline = ctype in INLINE
-        disp = f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name)}"
+        # file name percent-encoded (RFC 5987) – no CR/LF or quotes can reach the header
+        disp = f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(name, safe='')}"
+        disp = disp.replace("\r", "").replace("\n", "")
         size = os.path.getsize(path)
         self.send_response(200)
         self.send_header("Content-Type", ctype if inline else "application/octet-stream")

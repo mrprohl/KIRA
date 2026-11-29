@@ -136,7 +136,7 @@ def read_env(path, required=True):
             if not line or line.startswith("#"):
                 continue
             if "=" not in line:
-                fail(f"{path}, line {no}: expected KEY=VALUE, found: {line[:60]}")
+                fail(f"{path}, line {no}: expected KEY=VALUE (the line is not shown – it may contain a secret).")
             key, value = line.split("=", 1)
             key, value = key.strip(), value.strip()
             if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
