@@ -1082,6 +1082,7 @@ GUARD_BLOCK_CATEGORIES=$(setup_get GUARD_BLOCK_CATEGORIES) GUARD_LOG_CATEGORIES=
 GUARD_PRIVACY_LEVEL=$(setup_get GUARD_PRIVACY_LEVEL) GUARD_SAFETY_LEVEL=$(setup_get GUARD_SAFETY_LEVEL) GUARD_PRIVACY_MIN=$(setup_get GUARD_PRIVACY_MIN) \
 GUARD_PRIVACY_STRONG=$(setup_get GUARD_PRIVACY_STRONG) \
 GUARD_LANGUAGE=$(setup_get GUARD_LANGUAGE) KIRA_LANG=$KIRA_LANG GUARD_MESSAGES_FILE=$KIRA/env/guard-messages.json \
+AGENTS_DIR=$KIRA/agents \
 GUARD_MESSAGES_DEFAULT=$BIFROST/plugins/privacy-guard/kiraguard/guard/messages/de.json \
 SEND_HEADERS=$(setup_get SEND_USER_HEADERS) LOG_CONTENT=$(setup_get LOG_CHAT_CONTENT) LOG_DAYS=${log_days:-90} \
 ANTHROPIC_MODELS=$(model_get ANTHROPIC_MODELS) OPENAI_MODELS=$(model_get OPENAI_MODELS) ONYX_MODELS=$(model_get ONYX_MODELS) \
@@ -1214,6 +1215,18 @@ if E["GUARD_ON"] == "true" and os.path.isfile(E["GUARD_MESSAGES_FILE"]):
             sys.exit(f"ERROR: {E['GUARD_MESSAGES_FILE']}: \"{k}\" must be " +
                      ("an object" if isinstance(known[k], dict) else "a non-empty text") + ".")
     guard_common["messages"] = own
+# the instructions of the fixed agents (agents/NN-name.md and .en.md, written by the administrator) are not checked
+# where they appear in the system prompt: names in them are there on purpose. What users write is checked as before.
+if E["GUARD_ON"] == "true" and os.path.isdir(E["AGENTS_DIR"]):
+    prompts = []
+    for name in sorted(os.listdir(E["AGENTS_DIR"])):
+        if name.endswith(".md") and re.match(r"^[0-9]+-", name):
+            with open(os.path.join(E["AGENTS_DIR"], name), encoding="utf-8") as fh:
+                text = fh.read().replace("\r\n", "\n").replace("\t", "    ").strip()
+            if text and text not in prompts:
+                prompts.append(text)
+    if prompts:
+        guard_common["trusted_prompts"] = prompts
 # Test mode (GUARD_TEST): checks and answers by cloud models via Bifrost itself; own key vk-guard with budget, Azure
 # OpenAI as provider if a model is azure/<deployment>. Switched off: key, budgets and the Azure provider are removed.
 gov["virtual_keys"] = [v for v in gov.get("virtual_keys", []) if v.get("id") != "vk-guard"]

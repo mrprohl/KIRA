@@ -658,6 +658,45 @@ func TestTestModeKeyRules(t *testing.T) {
 	}
 }
 
+// The instructions of a fixed agent (written by the administrator) may contain names on purpose: they are not checked
+// where they stand in the system prompt – the rest of the system prompt and everything the user writes still is.
+func TestAgentInstructionsAreNotChecked(t *testing.T) {
+	f := newFake(t)
+	prompt := "Du bist Professor Eule.\n\n\tDu hilfst Frau Müller (9 Jahre) bei den Hausaufgaben\r\nund bleibst geduldig."
+	g, logs := newGuard(t, f, ModeEnforce, map[string]any{"trusted_prompts": []string{prompt, "kurz Müller"}})
+	sys := func(text string) map[string]any { return msg("system", text) }
+	clean := msg("user", "Was ist ein Tupel?")
+	// as LibreChat sends it: other line breaks, something added in front and behind
+	sent := "Heute ist Montag.\nDu bist Professor Eule.\nDu hilfst Frau Müller (9 Jahre) bei den Hausaufgaben und bleibst geduldig.\n\nNutze Markdown."
+	if res := handle(g, "/v1/chat/completions", chatBody(false, sys(sent), clean)); res.Response != nil || res.Body != nil || res.Notice != nil {
+		t.Fatalf("the agent's own instructions were treated as a finding: %+v", res)
+	}
+	if !strings.Contains(strings.Join(*logs, "\n"), "decision=external") {
+		t.Fatalf("log: %v", *logs)
+	}
+	// only the instructions themselves: the same name elsewhere in the system prompt, or from the user, is a finding
+	for name, msgs := range map[string][]map[string]any{
+		"added to the system prompt": {sys(sent + " Anhang: Brief von Frau Müller."), clean},
+		"from the user":              {sys(sent), msg("user", "Schreib einen Brief an Frau Müller.")},
+		"instructions changed":       {sys(strings.Replace(sent, "9 Jahre", "10 Jahre", 1)), clean},
+		"too short to be trusted":    {sys("kurz Müller"), clean},
+	} {
+		if res := handle(g, "/v1/chat/completions", chatBody(false, msgs...)); res.Body == nil || decode(t, res.Body)["model"] != "vllm/kira-answer" {
+			t.Fatalf("%s: not answered locally: %+v", name, res)
+		}
+	}
+	// the responses format has the instructions in a field of their own
+	raw, _ := json.Marshal(map[string]any{"model": "openai/gpt-6.1-sol", "instructions": sent, "input": "Was ist ein Tupel?"})
+	if res := handle(g, "/v1/responses", raw); res.Response != nil || res.Body != nil || res.Notice != nil {
+		t.Fatalf("responses: %+v", res)
+	}
+	// without the setting everything is checked as before
+	g0, _ := newGuard(t, f, ModeEnforce)
+	if res := handle(g0, "/v1/chat/completions", chatBody(false, sys(sent), clean)); res.Body == nil {
+		t.Fatal("without trusted_prompts the system prompt must be checked")
+	}
+}
+
 // An agent that answers with a local model anyway (CONFIDENTIAL=true): nothing leaves the KIRA environment, so no
 // notice claims a cloud provider or a redirect; refusals and the removed web search stay.
 func TestAgentWithLocalModel(t *testing.T) {

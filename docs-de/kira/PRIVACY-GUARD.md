@@ -178,6 +178,13 @@ ebenfalls als schwaches Datenschutz-Indiz.
    System-Prompt, alle Nachrichten, Werkzeugaufrufe und Werkzeugergebnisse, Bilder. Bereits geprüfte Teile erkennt es an
    ihrem Hash (Speicher-Cache, 24 h, nie auf der Festplatte) – nur neue Teile werden geprüft; lange Texte in Stücken von
    8.000 Zeichen.
+   **Nicht geprüft: die Anweisungen der festen Agenten** (`agents/NN-name.md`, von der Administration geschrieben).
+   Namen oder Altersangaben darin stehen dort mit Absicht und würden sonst jeden Chat dieses Agenten zum Befund machen.
+   `setup.sh` gibt diese Texte an das Plugin (`trusted_prompts` in `bifrost.json`); es nimmt genau sie aus dem
+   Systemprompt heraus und prüft den Rest – Ergänzungen von LibreChat, angehängte Dateien, die Anweisungen eigener
+   Agenten (Builder) und alles, was der Nutzer schreibt. Geänderte Anweisungen gelten, sobald `setup.sh` gelaufen ist.
+   Was in den Anweisungen eines Agenten steht, geht also ungeprüft an sein Modell: nichts hineinschreiben, was diesen
+   Anbieter nicht erreichen darf.
 3. **Musterprüfung** (ohne Modell): IBAN (Prüfsumme), Kartennummern (Luhn), E-Mail-Adressen (außer Beispiel-Domains),
    Telefonnummern, private Schlüssel, API-Schlüssel/Tokens, `Passwort: …`. Jeder Treffer ist ein Indiz (siehe
    „Datenschutz-Treffer“ unten).

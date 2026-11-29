@@ -112,6 +112,18 @@ func (g *Guard) Handle(ctx context.Context, req Request) Result {
 				}
 				localAgent = g.cfg.isLocalModel(body.str("model"))
 				pieces, lastIsUser = extract(endpoint, body)
+				// the instructions the administrator gave a fixed agent are not a finding
+				kept := pieces[:0]
+				for _, p := range pieces {
+					if p.Role == "system" || p.Role == "developer" {
+						p.Text = g.cfg.withoutTrusted(p.Text)
+						if p.Text == "" && len(p.Images) == 0 && p.Files == 0 {
+							continue
+						}
+					}
+					kept = append(kept, p)
+				}
+				pieces = kept
 			}
 		}
 	}

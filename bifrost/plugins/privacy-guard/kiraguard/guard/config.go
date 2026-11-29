@@ -7,6 +7,7 @@ package guard
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -57,7 +58,10 @@ type Config struct {
 	BifrostKeyEnv  string          `json:"bifrost_key_env"` // environment variable with the virtual key of the checks (default VK_GUARD)
 	Language       string          `json:"language"`        // language of the texts users see: de (default) or en (messages/<language>.json)
 	MessagesJSON   json.RawMessage `json:"messages"`        // own texts replacing single entries of that file (optional)
-	TestMode       bool            `json:"test_mode"`       // test mode: checks by external models, answers like live operation – only where live operation answers locally the agent model answers (same notice)
+	// instructions of the fixed agents, written by the administrator (agents/NN-name.md): not checked where they appear
+	// in the system prompt of a request – names in them are there on purpose. Everything else in the request is.
+	TrustedPrompts []string `json:"trusted_prompts"`
+	TestMode       bool     `json:"test_mode"` // test mode: checks by external models, answers like live operation – only where live operation answers locally the agent model answers (same notice)
 
 	apiKey      string
 	bifrostKey  string
@@ -66,6 +70,7 @@ type Config struct {
 	block, log  map[string]bool
 	strong      map[string]bool
 	removeTools map[string]bool
+	trusted     []string // TrustedPrompts with single spaces, longest first
 	msg         *Messages
 }
 
@@ -174,6 +179,13 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 		c.RemoveTools = []string{"web_search", "image_gen_oai", "image_edit_oai", "dalle", "flux", "stable-diffusion", "image_generation"}
 	}
 	c.removeTools = lowerSet(c.RemoveTools)
+	for _, p := range c.TrustedPrompts {
+		// very short texts are left out: they could match by chance and say nothing about an agent
+		if s := oneSpace(p); len(s) >= trustedMinChars {
+			c.trusted = append(c.trusted, s)
+		}
+	}
+	sort.SliceStable(c.trusted, func(i, j int) bool { return len(c.trusted[i]) > len(c.trusted[j]) })
 	msg, err := LoadMessages(c.Language, c.MessagesJSON)
 	if err != nil {
 		return nil, err
@@ -213,6 +225,30 @@ func (c *Config) safetyAction(verdict, cat string) int {
 		return ActCount
 	}
 	return a
+}
+
+const trustedMinChars = 40
+
+// oneSpace: every run of white space as one space (LibreChat and the files on the server need not agree on line
+// breaks and indentation).
+func oneSpace(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// withoutTrusted returns the system prompt without the instructions of the fixed agents (trusted_prompts); what is
+// left – additions by LibreChat, text of attached files, instructions of an own agent – is checked as before.
+func (c *Config) withoutTrusted(text string) string {
+	if len(c.trusted) == 0 || text == "" {
+		return text
+	}
+	s, changed := oneSpace(text), false
+	for _, p := range c.trusted {
+		if strings.Contains(s, p) {
+			s, changed = strings.ReplaceAll(s, p, " "), true
+		}
+	}
+	if !changed {
+		return text
+	}
+	return strings.TrimSpace(s)
 }
 
 // isLocalModel: a model of the provider that serves the local answer model (answer_model "vllm/kira-answer" → every

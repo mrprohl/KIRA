@@ -169,6 +169,12 @@ indicator as well.
 2. The plugin (`HTTPTransportPreHook`, before Bifrost's own plugins) takes everything that would leave the house:
    system prompt, all messages, tool calls and tool results, images. Parts already checked are known by their hash
    (memory cache, 24 h, never stored on disk) – only new parts are checked; long texts in parts of 8,000 characters.
+   **Not checked: the instructions of the fixed agents** (`agents/NN-name.md`, written by the administrator). Names or
+   ages in them are there on purpose and would otherwise make every chat of that agent a finding. `setup.sh` hands
+   these texts to the plugin (`trusted_prompts` in `bifrost.json`); it takes exactly them out of the system prompt and
+   checks the rest – additions by LibreChat, attached files, the instructions of own agents (builders), and everything
+   the user writes. Changed instructions count once `setup.sh` has run. So what an agent's instructions contain goes
+   to its model unchecked: put nothing there that must not reach that provider.
 3. **Pattern check** (no model): IBAN (checksum), card numbers (Luhn), e-mail addresses (except example domains), phone
    numbers, private keys, API keys/tokens, `Passwort: …`. Each hit is an indicator (see "privacy hit" below).
 4. **Privacy checker** (every part, also images) and **safety checker** (only what the user asks: user messages, image
