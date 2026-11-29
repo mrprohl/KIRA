@@ -1611,10 +1611,14 @@ has_builders() {
 }
 KS=$KIRA/env/keycloak-sync.env
 if has_builders && [ -z "$(env_get "$KS" KC_SYNC_CLIENT_SECRET)" ]; then
-  info "Own agents are defined in agents/groups.env – reading the group members needs a Keycloak service account"
-  info "(confidential client with \"Service accounts roles\", roles view-users and query-groups – README, section \"Own agents\")."
-  ask_optional KC_SYNC_ID "Client ID of the service account (empty = kira-sync)"
-  ask_optional KC_SYNC_SECRET "Its client secret (empty = enter later in env/keycloak-sync.env)" secret
+  info "Own agents (BUILDER_GROUP in agents/groups.env): every 5 minutes KIRA reads from Keycloak who is in the builder"
+  info "and model groups. For that it needs its own client in Keycloak – once, in the KIRA realm (README, section \"Own agents\"):"
+  info "  1. Clients → Create client: client ID e.g. kira-sync, Client authentication ON, only \"Service accounts roles\""
+  info "  2. tab Service accounts roles → Assign role → realm-management: view-users and query-groups"
+  info "  3. Keycloak 26.8.2 or newer: tab Client scopes → Add client scope → kc-admin-api → Default"
+  info "  4. tab Credentials: copy the client secret"
+  ask_optional KC_SYNC_ID "Keycloak: client ID of this client (empty = kira-sync)"
+  ask_optional KC_SYNC_SECRET "Keycloak: client secret of this client, tab Credentials (empty = later in env/keycloak-sync.env)" secret
   printf '# Keycloak service account for scripts/builder-sync.py (realm-management: view-users, query-groups)\nKC_SYNC_CLIENT_ID=%s\nKC_SYNC_CLIENT_SECRET=%s\n' \
     "${KC_SYNC_ID:-kira-sync}" "$KC_SYNC_SECRET" > "$KS"
   chmod 600 "$KS"
@@ -1711,7 +1715,7 @@ if is_true DOCS_ENABLED; then
   CLIENT_SECRET=$(env_get "$LOGIN_ENV" OAUTH2_PROXY_CLIENT_SECRET)
   if [ -z "$CLIENT_SECRET" ]; then
     info "Keycloak client $(setup_get DOCS_CLIENT_ID) for the downloads (docs/README.md, section Keycloak) – tab Credentials."
-    ask CLIENT_SECRET "Client secret of $(setup_get DOCS_CLIENT_ID)" secret
+    ask CLIENT_SECRET "Keycloak: client secret of the client $(setup_get DOCS_CLIENT_ID) (downloads of the documents), tab Credentials" secret
   fi
   COOKIE_SECRET=$(env_get "$LOGIN_ENV" OAUTH2_PROXY_COOKIE_SECRET); COOKIE_SECRET=${COOKIE_SECRET:-$(random_hex 16)}
   exclude="_archiv"; [ -n "$(setup_get DOCS_EXCLUDE)" ] && exclude="$exclude,$(setup_get DOCS_EXCLUDE)"
