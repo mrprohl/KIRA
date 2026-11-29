@@ -32,14 +32,24 @@ else
   echo "Container problems: $msg" >&2
 fi
 
-# --- 2. Budget warnings (only with Slack; Slack messages in German) ---
+# --- 2. Budget warnings (only with Slack; Slack messages in the language of KIRA) ---
 [ -n "${SLACK_WEBHOOK_URL:-}" ] || exit 0
 # Bifrost writes usage to the database with a delay – a warning may lag a few minutes behind.
 if ! budgets=$(psql_bifrost "SELECT id, max_limit, current_usage, last_reset, reset_duration FROM governance_budgets ORDER BY id" 2>/dev/null); then
   echo "Budgets not readable (database unreachable?)." >&2
   exit 0
 fi
-window_label() {   # German label for the Slack message: 5h -> "5 Stunden", 1w -> "Woche", 1M -> "Monat" …
+window_label() {   # label for the Slack message: 5h -> "5 Stunden" / "5 hours", 1w -> "Woche" / "week" …
+  if [ "$KIRA_LANG" = en ]; then
+    case "$1" in
+      1h) echo "hour" ;;   *h) echo "${1%h} hours" ;;
+      1d) echo "day" ;;    *d) echo "${1%d} days" ;;
+      1w) echo "week" ;;   *w) echo "${1%w} weeks" ;;
+      1M) echo "month" ;;  *M) echo "${1%M} months" ;;
+      *)  echo "$1" ;;
+    esac
+    return
+  fi
   case "$1" in
     1h) echo "Stunde" ;;  *h) echo "${1%h} Stunden" ;;
     1d) echo "Tag" ;;     *d) echo "${1%d} Tage" ;;
@@ -62,7 +72,13 @@ while IFS='|' read -r id max usage last_reset duration; do
     [ -e "$marker" ] && continue
     usage_fmt=$(printf '%.2f' "$usage"); max_fmt=$(printf '%.2f' "$max")
     if [ "$thr" -ge 100 ]; then
-      slack ":no_entry: *KIRA – Budget aufgebraucht ($window):* \`$id\` hat $usage_fmt von $max_fmt USD verbraucht ($pct %). Anfragen mit diesem Key werden abgelehnt (HTTP 402), bis das Zeitfenster neu beginnt. Erhöhen: \`max_limit\` in /opt/bifrost/config/bifrost.json, dann docker restart bifrost."
+      if [ "$KIRA_LANG" = en ]; then
+        slack ":no_entry: *KIRA – budget used up ($window):* \`$id\` has used $usage_fmt of $max_fmt USD ($pct %). Requests with this key are refused (HTTP 402) until the time window starts again. To raise it: \`max_limit\` in /opt/bifrost/config/bifrost.json, then docker restart bifrost."
+      else
+        slack ":no_entry: *KIRA – Budget aufgebraucht ($window):* \`$id\` hat $usage_fmt von $max_fmt USD verbraucht ($pct %). Anfragen mit diesem Key werden abgelehnt (HTTP 402), bis das Zeitfenster neu beginnt. Erhöhen: \`max_limit\` in /opt/bifrost/config/bifrost.json, dann docker restart bifrost."
+      fi
+    elif [ "$KIRA_LANG" = en ]; then
+      slack ":warning: *KIRA – budget warning ($window):* \`$id\` has used $pct % ($usage_fmt of $max_fmt USD)."
     else
       slack ":warning: *KIRA – Budget-Warnung ($window):* \`$id\` hat $pct % verbraucht ($usage_fmt von $max_fmt USD)."
     fi

@@ -85,7 +85,7 @@ There is no OCR on the KIRA server: without an image model (`DOCS_VISION=false`)
 ## Templates (skill per agent)
 
 - `docs-sync` turns `<agent>/_vorlagen` into the skill `vorlagen-<agent>` in `/opt/docs/skills/live`: the files
-  (`.docx`, `.xlsx`, `.pptx`, logos as `.png`/`.jpg`/`.svg`, max. 10 MB each) plus instructions in German. File names are
+  (`.docx`, `.xlsx`, `.pptx`, logos as `.png`/`.jpg`/`.svg`, max. 10 MB each) plus instructions in the language of KIRA (`KIRA_LANGUAGE`). File names are
   shortened to letters, digits, `.`, `_`, `-` (umlauts → ae/oe/ue); the original name is noted in the skill.
 - Placeholders such as `{{ empfaenger }}`, `{{ datum }}`, `{{ betreff }}`, `{{ anrede }}`, `{{ text }}`, `{{ gruss }}`
   are found and listed; the model fills them with `docxtpl`. Without placeholders it writes below the letterhead.

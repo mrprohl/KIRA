@@ -17,15 +17,15 @@ set -euo pipefail
 ts=$(date +%F_%H%M)
 target="$BACKUP_DIR/$ts"
 
-fail() {   # reason in German – it goes into the Slack message
+fail() {   # reason in the language of KIRA – it goes into the Slack message
   local msg="Backup $ts failed: $1"
   echo "$msg" >&2
   rm -rf "$target"            # do not leave an incomplete backup behind
   kuma_push "${KUMA_PUSH_BACKUP:-}" down "$msg"
-  slack ":x: *KIRA – Backup $ts fehlgeschlagen:* $1 (Details: journalctl -t kira-backup)"   # Slack in German
+  slack ":x: *KIRA – Backup $ts $(tr_ fehlgeschlagen failed):* $1 (Details: journalctl -t kira-backup)"
   exit 1
 }
-trap 'fail "Fehler in Zeile $LINENO"' ERR
+trap 'fail "$(tr_ "Fehler in Zeile" "error in line") $LINENO"' ERR
 
 umask 077
 mkdir -p "$target"

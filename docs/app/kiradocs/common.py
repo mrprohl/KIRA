@@ -9,6 +9,13 @@ import urllib.request
 AGENTS_FILE = os.environ.get("KIRA_DOCS_AGENTS", "/config/docs-agents.json")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 DOC_ID_RE = re.compile(r"^kira-[a-z0-9-]+-[0-9a-f]{24}$")
+# KIRA_LANGUAGE (from env/setup.env via setup.sh): language of the texts users and the models see
+LANG = os.environ.get("KIRA_LANGUAGE", "de") if os.environ.get("KIRA_LANGUAGE") in ("de", "en") else "de"
+
+
+def tr(de, en):
+    """The text in the language of KIRA."""
+    return en if LANG == "en" else de
 
 
 def setup_logging(name):

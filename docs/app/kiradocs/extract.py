@@ -11,6 +11,8 @@ import os
 import subprocess
 import tempfile
 
+from .common import tr
+
 MIN_TEXT = 40          # characters below which a page counts as "no text" (→ image model)
 MAX_PAGES = 300        # pages per PDF that are read at all
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
@@ -24,11 +26,15 @@ GUARD_NOTICES = ("🔒", "⛔", "⚠️ Lokal beantwortet", "Diese Anfrage kann 
 # notice of mode inform: the image model answered anyway – the notice (first paragraph) is removed, the text kept
 GUARD_INFO = ("ℹ️",)
 
-VISION_PROMPT = (
+VISION_PROMPT = tr(
     "Übertrage den Text auf diesem Bild vollständig und wörtlich, auch Handschrift, in der ursprünglichen "
     "Reihenfolge. Tabellen als einfache Zeilen mit | zwischen den Spalten. Nicht lesbare Stellen markierst du mit "
     "[unleserlich]. Enthält das Bild keinen Text (Foto, Skizze), beschreibe in zwei bis drei Sätzen, was zu sehen "
-    "ist. Gib nur den Inhalt aus, keine Einleitung."
+    "ist. Gib nur den Inhalt aus, keine Einleitung.",
+    "Transcribe the text in this image completely and verbatim, including handwriting, in the original order. "
+    "Tables as simple lines with | between the columns. Mark illegible parts with [illegible]. If the image contains "
+    "no text (photo, sketch), describe in two to three sentences what it shows. Output only the content, no "
+    "introduction."
 )
 
 

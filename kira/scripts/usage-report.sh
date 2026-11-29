@@ -9,18 +9,19 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-# report text in German (also sent to Slack)
+# report text in the language of KIRA (also sent to Slack)
 if [ "${1:-}" = "current" ]; then
-  from="date_trunc('month', now())"; to="now()"; label="laufender Monat ($(date +%m/%Y))"
+  from="date_trunc('month', now())"; to="now()"; label="$(tr_ "laufender Monat" "current month") ($(date +%m/%Y))"
 else
   from="date_trunc('month', now()) - interval '1 month'"; to="date_trunc('month', now())"
-  label="Vormonat ($(date -d "$(date +%Y-%m-01) -1 day" +%m/%Y))"
+  label="$(tr_ Vormonat "previous month") ($(date -d "$(date +%Y-%m-01) -1 day" +%m/%Y))"
 fi
+nokey=$(tr_ "ohne Key" "no key")
 
 report=$(psql_bifrost "
   SELECT COALESCE(
            NULLIF(CASE WHEN l.metadata IS NOT NULL AND l.metadata <> '' THEN l.metadata::jsonb ->> 'x-librechat-user-email' END, ''),
-           '[' || COALESCE(vk.name, l.virtual_key_id, 'ohne Key') || ']') AS who,
+           '[' || COALESCE(vk.name, l.virtual_key_id, '$nokey') || ']') AS who,
          count(*) AS requests,
          to_char(COALESCE(sum(l.cost), 0), 'FM999990.00') AS usd
     FROM logs l
@@ -30,15 +31,16 @@ report=$(psql_bifrost "
    ORDER BY sum(l.cost) DESC NULLS LAST")
 
 if [ -z "$report" ]; then
-  text="Keine Anfragen im Zeitraum."
+  text=$(tr_ "Keine Anfragen im Zeitraum." "No requests in this period.")
 else
-  text=$(printf '%s\n' "$report" | awk -F'|' '{ printf "%-40s %8s Anfr. %10s USD\n", $1, $2, $3; s += $3 } END { printf "%-40s %8s       %10.2f USD\n", "Summe", "", s }')
+  text=$(printf '%s\n' "$report" | awk -F'|' -v req="$(tr_ Anfr. req.)" -v sum="$(tr_ Summe Total)" \
+    '{ printf "%-40s %8s %s %10s USD\n", $1, $2, req, $3; s += $3 } END { printf "%-40s %8s       %10.2f USD\n", sum, "", s }')
 fi
 
-echo "KIRA – Kosten $label"
+echo "KIRA – $(tr_ Kosten Costs) $label"
 echo "$text"
 if [ -n "${SLACK_WEBHOOK_URL:-}" ]; then
-  slack ":bar_chart: *KIRA – Kosten $label*
+  slack ":bar_chart: *KIRA – $(tr_ Kosten Costs) $label*
 \`\`\`
 $text
 \`\`\`"

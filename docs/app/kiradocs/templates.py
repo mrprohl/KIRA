@@ -17,6 +17,8 @@ import shutil
 import unicodedata
 import zipfile
 
+from .common import tr
+
 TEMPLATE_EXT = {".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".svg"}
 MAX_FILE_BYTES = 10 * 1024 * 1024        # LibreChat skill file limit
 MAX_HINT_CHARS = 4000
@@ -110,45 +112,72 @@ def build(agent, label, src, dest, log):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(path, target)
         os.chmod(target, 0o644)
-        entry = f"- `vorlagen/{safe}`" + (f" (Original: {rel})" if safe != rel else "")
+        entry = f"- `vorlagen/{safe}`" + (f" ({tr('Original', 'original')}: {rel})" if safe != rel else "")
         if ext in {".docx", ".xlsx", ".pptx"}:
             ph = placeholders(path)
-            entry += (f" – Platzhalter: {', '.join('`{{ ' + p + ' }}`' for p in ph)}" if ph
-                      else " – ohne Platzhalter")
+            entry += (f" – {tr('Platzhalter', 'placeholders')}: {', '.join('`{{ ' + p + ' }}`' for p in ph)}" if ph
+                      else tr(" – ohne Platzhalter", " – no placeholders"))
         else:
-            entry += " – Bild (z. B. Logo)"
+            entry += tr(" – Bild (z. B. Logo)", " – image (e.g. logo)")
         hint = _read_hint(hints[stem]) if stem in hints else ""
         if hint:
             entry += "\n" + "\n".join("  " + ln if ln else "" for ln in hint.split("\n"))
         lines.append(entry)
 
     title = label or agent
-    description = (f"Vorlagen des Agenten {title} (Briefe und Dokumente im Hausstil als Word, Excel oder PowerPoint). "
-                   "Nutzen, wenn der Nutzer einen Brief, ein Schreiben oder ein Dokument nach Vorlage möchte.")[:1000]
+    if tr("de", "en") == "en":
+        description = (f"Templates of the agent {title} (letters and documents in the house style as Word, Excel or "
+                       "PowerPoint). Use when the user wants a letter or a document from a template.")[:1000]
+        steps = [
+            f"# Templates – {title}",
+            "",
+            f"The files are in the code execution under `/mnt/data/skills/{name}/vorlagen/`.",
+            "",
+            "## Procedure",
+            "1. Choose the right template from the list below; if none fits, ask or work without a template.",
+            "2. Word template with placeholders: fill it with `docxtpl` (`DocxTemplate(path).render({...})`); if the "
+            "package is missing, replace the placeholders with `python-docx` in paragraphs, tables, headers and footers.",
+            "3. Template without placeholders: open it with `python-docx` (or `openpyxl`, `python-pptx`), keep the "
+            "letterhead, header and footer unchanged and write the content below.",
+            "4. Save the result with a meaningful file name in `/mnt/data` (e.g. `Letter_Miller_2026-11-27.docx`), "
+            "with the date format the user is used to.",
+            "5. Point out that it is a draft that must be checked before it is sent.",
+            "",
+            "## Templates",
+        ]
+        general_head = "## General notes"
+    else:
+        description = (f"Vorlagen des Agenten {title} (Briefe und Dokumente im Hausstil als Word, Excel oder "
+                       "PowerPoint). Nutzen, wenn der Nutzer einen Brief, ein Schreiben oder ein Dokument nach Vorlage "
+                       "möchte.")[:1000]
+        steps = [
+            f"# Vorlagen – {title}",
+            "",
+            f"Die Dateien liegen in der Code-Ausführung unter `/mnt/data/skills/{name}/vorlagen/`.",
+            "",
+            "## Vorgehen",
+            "1. Wähle die passende Vorlage aus der Liste unten; passt keine, frage nach oder arbeite ohne Vorlage.",
+            "2. Word-Vorlage mit Platzhaltern: fülle sie mit `docxtpl` (`DocxTemplate(pfad).render({...})`); fehlt das "
+            "Paket, ersetze die Platzhalter mit `python-docx` in den Absätzen, Tabellen, Kopf- und Fußzeilen.",
+            "3. Vorlage ohne Platzhalter: Öffne sie mit `python-docx` (bzw. `openpyxl`, `python-pptx`), lass Briefkopf, "
+            "Kopf- und Fußzeile unverändert und schreibe den Inhalt darunter.",
+            "4. Speichere das Ergebnis mit einem sprechenden deutschen Dateinamen in `/mnt/data` (z. B. "
+            "`Brief_Mueller_2026-11-27.docx`), deutsches Datumsformat (TT.MM.JJJJ).",
+            "5. Weise darauf hin, dass es ein Entwurf ist, der vor dem Versand geprüft werden muss.",
+            "",
+            "## Vorlagen",
+        ]
+        general_head = "## Allgemeine Hinweise"
     body = [
         "---",
         f"name: {name}",
         "description: " + json_str(description),
         "---",
-        f"# Vorlagen – {title}",
-        "",
-        f"Die Dateien liegen in der Code-Ausführung unter `/mnt/data/skills/{name}/vorlagen/`.",
-        "",
-        "## Vorgehen",
-        "1. Wähle die passende Vorlage aus der Liste unten; passt keine, frage nach oder arbeite ohne Vorlage.",
-        "2. Word-Vorlage mit Platzhaltern: fülle sie mit `docxtpl` (`DocxTemplate(pfad).render({...})`); fehlt das "
-        "Paket, ersetze die Platzhalter mit `python-docx` in den Absätzen, Tabellen, Kopf- und Fußzeilen.",
-        "3. Vorlage ohne Platzhalter: Öffne sie mit `python-docx` (bzw. `openpyxl`, `python-pptx`), lass Briefkopf, "
-        "Kopf- und Fußzeile unverändert und schreibe den Inhalt darunter.",
-        "4. Speichere das Ergebnis mit einem sprechenden deutschen Dateinamen in `/mnt/data` (z. B. "
-        "`Brief_Mueller_2026-11-27.docx`), deutsches Datumsformat (TT.MM.JJJJ).",
-        "5. Weise darauf hin, dass es ein Entwurf ist, der vor dem Versand geprüft werden muss.",
-        "",
-        "## Vorlagen",
+        *steps,
         *lines,
     ]
     if general:
-        body += ["", "## Allgemeine Hinweise", *general]
+        body += ["", general_head, *general]
     text = "\n".join(body) + "\n"
     if len(text) > MAX_BODY_CHARS:
         text = text[:MAX_BODY_CHARS] + "\n…\n"

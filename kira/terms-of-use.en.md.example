@@ -1,0 +1,34 @@
+# Terms of use for KIRA
+
+KIRA is a privately operated AI assistant. It helps with answering questions, writing, summarising, research, learning and planning. Only invited people have access. By clicking "Accept" you confirm that you have read these rules and will follow them.
+
+**1. Always check the results**
+KIRA works with AI models that can make mistakes: facts, figures, dates, sources or legal references can be wrong or out of date, even if they sound convincing. Check important results before you use or pass them on. You are responsible for what you do with them.
+
+**2. No professional advice**
+Answers about law, taxes, finances or health are non-binding pointers and do not replace a lawyer, tax adviser, doctor or pharmacy. In an emergency, call 112.
+
+**3. Handle data with care**
+Do not enter passwords, PINs, TANs or other credentials. Enter personal data of other people (e.g. names, addresses, health or bank data) only if it is really needed for your question and the people concerned would agree. Only upload files you are allowed to share.
+
+**4. Fair use**
+Do not use KIRA for anything unlawful, to deceive, harass or expose others, or to build profiles of individual people. The usage policies of the AI providers (Anthropic, OpenAI) also apply. {{MESSAGE_LIMIT}}
+
+**5. Children**
+Children use KIRA only with their parents' consent. KIRA does not replace a teacher or supervision.
+
+**6. What is stored**
+- Your login name, e-mail address, chats, uploaded files and settings are stored – on our own server, not with third parties.
+- Chats are {{CHAT_RETENTION}}. Temporary chats are deleted after {{TEMP_CHAT_RETENTION}}. You can delete single chats yourself at any time.
+- For costs and troubleshooting, the AI gateway logs every request (time, model, cost) {{USER_IN_LOGS}} and keeps these logs for {{LOG_RETENTION}}. {{LOG_CONTENT}}
+
+**7. Where your requests go**
+So that KIRA can answer, your messages and the content needed for them (e.g. uploaded files, search results) are sent to the AI providers Anthropic and OpenAI, which are based in the USA. For web searches, search terms go to search engines and web pages are fetched. According to the providers, API requests are not used to train their models.
+
+**8. Own agents**
+If you may build your own agents, they are private and visible only to you. You are responsible for their instructions and content.
+
+**9. Availability and changes**
+KIRA is a private service without any guarantee of availability; features, models and limits can change. If these terms change, you will be asked to accept the new version at your next login. On request, your access and your chats will be deleted.
+
+Questions and requests to: [enter name and e-mail address]

@@ -21,34 +21,69 @@ CONFIG_VERSION = "1.3.19"          # matches LibreChat v0.8.9
 ENDPOINT = "Bifrost"               # name of the custom endpoint (invisible to users)
 # Claude models get prompt caching (top-level cache_control). Bifrost passes it on unchanged to OpenAI, which
 # would reject the request – so models of other providers run on their own endpoints without it.
+# also part of endpoint names that agents store ("Bifrost Lokal") – not translated, a rename would break own agents
 PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "vllm": "Lokal", "azure": "Azure"}
 # CONFIDENTIAL=true: answers and titles from the local answer model of the privacy guard (vLLM, kira/PRIVACY-GUARD.md)
 LOCAL_MODEL = "vllm/kira-answer"
 BIFROST_JSON = os.environ.get("BIFROST_JSON", "/opt/bifrost/config/bifrost.json")
 TITLE_MODEL = "anthropic/claude-haiku-5-5"
 TITLE_ALIAS = "kira/title"                          # with the privacy guard (title_alias in bifrost.json)
-# added to the instruction of agents with CODE=true (German, the agents answer in German)
-CODE_PROMPT = ("Code-Ausführung und Dokumente: Für Berechnungen, Auswertungen hochgeladener Dateien und Diagramme "
-               "nutze die Code-Ausführung (Python, ohne Internet). Möchte der Nutzer ein Dokument, erstelle die Datei "
-               "mit Python und speichere sie in /mnt/data – sie erscheint dann im Chat mit Vorschau und Download: "
-               "Word mit python-docx (.docx), Excel mit openpyxl (.xlsx, mit Formeln und Formatierung), PowerPoint "
-               "mit python-pptx (.pptx), PDF mit reportlab, CSV mit pandas. Wähle einen sprechenden deutschen "
-               "Dateinamen (z. B. Protokoll_2026-11-27.docx), deutsche Datums- und Zahlenformate und eine saubere "
-               "Gestaltung (Überschriften, Tabellen mit Kopfzeile). Hat der Nutzer eine Vorlage hochgeladen, nutze "
-               "sie als Grundlage (Word z. B. mit docxtpl). Fasse danach kurz zusammen, was die Datei enthält.")
-# added to the instruction of agents with DOCS=true (documents from their NAS folder, stack docs)
-DOCS_PROMPT = ("Dokumente: Zu diesem Agenten gehören interne Dokumente (Werkzeug „dokumente_suchen“). Durchsuche sie bei "
-               "Fragen zu internen Unterlagen, Regeln, Abläufen und Zuständigkeiten, bevor du antwortest. Stütze die "
-               "Antwort auf die Fundstellen, gib jede genutzte Quelle als Markdown-Link mit ihrem Titel (und der Seite, "
-               "falls angegeben) an und sage offen, wenn nichts Passendes gefunden wurde. Bei Fundstellen mit dem "
-               "Hinweis „Automatisch übertragen“ weise auf mögliche Lesefehler hin.")
-# added to the instruction of agents with TEMPLATES=true (skill vorlagen-<name> from <name>/_vorlagen, stack docs)
-TEMPLATES_PROMPT = ("Vorlagen: Für Briefe und Dokumente im Hausstil gibt es die Skill „vorlagen-{name}“. Lade sie, "
-                    "wenn der Nutzer ein Schreiben oder Dokument als Datei möchte, und erstelle die Datei damit in der "
-                    "Code-Ausführung.")
+# KIRA_LANGUAGE (env/setup.env): language of the texts users see and of the instructions added to the agents
+LANG = "de"
+TEXTS = {
+    "de": {
+        # added to the instruction of agents with CODE=true
+        "code": ("Code-Ausführung und Dokumente: Für Berechnungen, Auswertungen hochgeladener Dateien und Diagramme "
+                 "nutze die Code-Ausführung (Python, ohne Internet). Möchte der Nutzer ein Dokument, erstelle die Datei "
+                 "mit Python und speichere sie in /mnt/data – sie erscheint dann im Chat mit Vorschau und Download: "
+                 "Word mit python-docx (.docx), Excel mit openpyxl (.xlsx, mit Formeln und Formatierung), PowerPoint "
+                 "mit python-pptx (.pptx), PDF mit reportlab, CSV mit pandas. Wähle einen sprechenden deutschen "
+                 "Dateinamen (z. B. Protokoll_2026-11-27.docx), deutsche Datums- und Zahlenformate und eine saubere "
+                 "Gestaltung (Überschriften, Tabellen mit Kopfzeile). Hat der Nutzer eine Vorlage hochgeladen, nutze "
+                 "sie als Grundlage (Word z. B. mit docxtpl). Fasse danach kurz zusammen, was die Datei enthält."),
+        # added to the instruction of agents with DOCS=true (documents from their NAS folder, stack docs)
+        "docs": ("Dokumente: Zu diesem Agenten gehören interne Dokumente (Werkzeug „dokumente_suchen“). Durchsuche sie bei "
+                 "Fragen zu internen Unterlagen, Regeln, Abläufen und Zuständigkeiten, bevor du antwortest. Stütze die "
+                 "Antwort auf die Fundstellen, gib jede genutzte Quelle als Markdown-Link mit ihrem Titel (und der Seite, "
+                 "falls angegeben) an und sage offen, wenn nichts Passendes gefunden wurde. Bei Fundstellen mit dem "
+                 "Hinweis „Automatisch übertragen“ weise auf mögliche Lesefehler hin."),
+        # added to the instruction of agents with TEMPLATES=true (skill vorlagen-<name> from <name>/_vorlagen)
+        "templates": ("Vorlagen: Für Briefe und Dokumente im Hausstil gibt es die Skill „vorlagen-{name}“. Lade sie, "
+                      "wenn der Nutzer ein Schreiben oder Dokument als Datei möchte, und erstelle die Datei damit in der "
+                      "Code-Ausführung."),
+        "welcome": "Willkommen bei KIRA – wie kann ich helfen?",
+        "terms_title": "Nutzungsbedingungen für KIRA",
+    },
+    "en": {
+        "code": ("Code execution and documents: for calculations, analyses of uploaded files and charts, use the code "
+                 "execution (Python, no internet). If the user wants a document, create the file with Python and save it "
+                 "in /mnt/data – it then appears in the chat with preview and download: Word with python-docx (.docx), "
+                 "Excel with openpyxl (.xlsx, with formulas and formatting), PowerPoint with python-pptx (.pptx), PDF "
+                 "with reportlab, CSV with pandas. Choose a meaningful file name (e.g. Minutes_2026-11-27.docx), the "
+                 "date and number formats the user is used to and a clean layout (headings, tables with a header row). "
+                 "If the user uploaded a template, use it as the basis (Word e.g. with docxtpl). Afterwards, briefly "
+                 "summarise what the file contains."),
+        "docs": ("Documents: this agent has internal documents (tool \"dokumente_suchen\"). Search them for questions "
+                 "about internal documents, rules, processes and responsibilities before you answer. Base the answer on "
+                 "the hits, give every source used as a Markdown link with its title (and the page, if given) and say "
+                 "openly if nothing suitable was found. For hits marked \"Transcribed automatically\", point out "
+                 "possible reading errors."),
+        "templates": ("Templates: for letters and documents in the house style there is the skill \"vorlagen-{name}\". "
+                      "Load it when the user wants a letter or document as a file, and create the file with it in the "
+                      "code execution."),
+        "welcome": "Welcome to KIRA – how can I help?",
+        "terms_title": "Terms of use for KIRA",
+    },
+}
+
+
+def T(key):
+    return TEXTS[LANG][key]
+
+
 DOCS_SEARCH_URL = "http://docs-search:8095/mcp"
 # image agent (stored agent): own endpoint, so that builders (own agents) can use it without getting "Bifrost"
-IMAGE_ENDPOINT = "Bild-Agent"
+IMAGE_ENDPOINT = "Bild-Agent"                     # stored in agents – not translated
 IMAGE_AGENT_MODEL = "anthropic/claude-haiku-5-5"   # only writes the image description
 # agent builder for builders: only "Temperatur" and "Denkaufwand" (reasoning_effort) stay adjustable – all
 # other model parameters are hidden (and not sent). LibreChat names: maxTokens/topP/… are mapped to the interface
@@ -152,6 +187,14 @@ def german_duration(h):
     return "einer Stunde" if h == 1 else f"{h} Stunden"
 
 
+def english_duration(h):
+    """Hours in English: 24 → "one day", 2160 → "90 days", 12 → "12 hours"."""
+    if h % 24 == 0:
+        d = h // 24
+        return "one day" if d == 1 else f"{d} days"
+    return "one hour" if h == 1 else f"{h} hours"
+
+
 def fill_terms(lines, s, chat_retention, temp_retention):
     """Placeholders in config/terms-of-use.md, filled from setup.env – the text always matches the configuration."""
     where = "config/terms-of-use.md"
@@ -160,20 +203,34 @@ def fill_terms(lines, s, chat_retention, temp_retention):
         fail(f"env/setup.env: BIFROST_LOG_RETENTION={s.get('BIFROST_LOG_RETENTION')!r} – whole days only, e.g. 90d.")
     log_days = log_h // 24
     limit = number(s.get("MESSAGE_LIMIT"), "MESSAGE_LIMIT", "env/setup.env", 0, 1000, 20)
-    values = {
-        "CHAT_RETENTION": f"nach {german_duration(chat_retention)} automatisch gelöscht (gerechnet ab Beginn des Chats)"
-        if chat_retention else "nicht automatisch gelöscht",
-        "TEMP_CHAT_RETENTION": german_duration(temp_retention),
-        "LOG_RETENTION": "einen Tag" if log_days == 1 else f"{log_days} Tage",
-        "USER_IN_LOGS": "mit deinem Namen und deiner E-Mail-Adresse"
-        if is_yes(s.get("SEND_USER_HEADERS"), "SEND_USER_HEADERS", "env/setup.env")
-        else "ohne deinen Namen oder deine E-Mail-Adresse",
-        "LOG_CONTENT": "Dabei werden auch deine Fragen und KIRAs Antworten mitprotokolliert."
-        if is_yes(s.get("LOG_CHAT_CONTENT"), "LOG_CHAT_CONTENT", "env/setup.env")
-        else "Die Inhalte deiner Fragen und der Antworten stehen nicht in diesen Protokollen.",
-        "MESSAGE_LIMIT": f"Pro Minute kannst du höchstens {limit} Nachrichten senden, damit der Dienst für alle läuft."
-        if limit else "",
-    }
+    user_in_logs = is_yes(s.get("SEND_USER_HEADERS"), "SEND_USER_HEADERS", "env/setup.env")
+    log_content = is_yes(s.get("LOG_CHAT_CONTENT"), "LOG_CHAT_CONTENT", "env/setup.env")
+    if LANG == "en":
+        values = {
+            "CHAT_RETENTION": f"deleted automatically after {english_duration(chat_retention)} (counted from the start "
+                              "of the chat)" if chat_retention else "not deleted automatically",
+            "TEMP_CHAT_RETENTION": english_duration(temp_retention),
+            "LOG_RETENTION": english_duration(log_h),
+            "USER_IN_LOGS": "with your name and e-mail address" if user_in_logs
+            else "without your name or e-mail address",
+            "LOG_CONTENT": "Your questions and KIRA's answers are logged as well." if log_content
+            else "The content of your questions and of the answers is not in these logs.",
+            "MESSAGE_LIMIT": f"You can send at most {limit} messages per minute, so that the service works for everyone."
+            if limit else "",
+        }
+    else:
+        values = {
+            "CHAT_RETENTION": f"nach {german_duration(chat_retention)} automatisch gelöscht (gerechnet ab Beginn des Chats)"
+            if chat_retention else "nicht automatisch gelöscht",
+            "TEMP_CHAT_RETENTION": german_duration(temp_retention),
+            "LOG_RETENTION": "einen Tag" if log_days == 1 else f"{log_days} Tage",
+            "USER_IN_LOGS": "mit deinem Namen und deiner E-Mail-Adresse" if user_in_logs
+            else "ohne deinen Namen oder deine E-Mail-Adresse",
+            "LOG_CONTENT": "Dabei werden auch deine Fragen und KIRAs Antworten mitprotokolliert." if log_content
+            else "Die Inhalte deiner Fragen und der Antworten stehen nicht in diesen Protokollen.",
+            "MESSAGE_LIMIT": f"Pro Minute kannst du höchstens {limit} Nachrichten senden, damit der Dienst für alle läuft."
+            if limit else "",
+        }
     out = []
     for line in lines:
         for key, val in values.items():
@@ -294,7 +351,12 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
             fail(f"{where}: NAME={name!r} is a duplicate.")
         names.add(name)
         title = a.get("TITLE") or fail(f"{where}: TITLE is missing.")
+        if LANG != "de":                   # other language: TITLE_EN / DESCRIPTION_EN / NN-name.en.md if present
+            title = a.get("TITLE_" + LANG.upper()) or title
+            a["DESCRIPTION"] = a.get("DESCRIPTION_" + LANG.upper()) or a.get("DESCRIPTION", "")
         prompt_path = path[:-4] + ".md"
+        if LANG != "de" and os.path.exists(path[:-4] + "." + LANG + ".md"):
+            prompt_path = path[:-4] + "." + LANG + ".md"
         prompt = ""
         if os.path.exists(prompt_path):
             with open(prompt_path, encoding="utf-8") as fh:
@@ -307,7 +369,7 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         # code interpreter (also documents): only if switched on in setup.sh, otherwise silently without
         with_code = is_yes(a.get("CODE", "false"), "CODE", where) and setup.get("_code_ready", False)
         if with_code:
-            prompt = (prompt + "\n\n" if prompt else "") + CODE_PROMPT
+            prompt = (prompt + "\n\n" if prompt else "") + T("code")
 
         spec = {"name": name, "label": title}
         if a.get("DESCRIPTION"):
@@ -370,9 +432,9 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
             notes.append(f"{where}: TEMPLATES=true without effect – needs code execution (CODE=true, "
                          "CODE_INTERPRETER=true)")
         if uses_docs:
-            prompt = (prompt + "\n\n" if prompt else "") + DOCS_PROMPT
+            prompt = (prompt + "\n\n" if prompt else "") + T("docs")
         if uses_templates:
-            prompt = (prompt + "\n\n" if prompt else "") + TEMPLATES_PROMPT.format(name=name)
+            prompt = (prompt + "\n\n" if prompt else "") + T("templates").format(name=name)
         if uses_docs and confidential:
             notes.append(f"{where}: CONFIDENTIAL with DOCS – the Onyx search uses the LLM configured in Onyx; set it "
                          "to the local model there (docs/README.md)")
@@ -615,6 +677,10 @@ def main():
     lc = read_env(os.path.join(KIRA_DIR, "env", "librechat.env"))
     REPLACE.update(dict(x.split("=", 1) for x in s.get("MODEL_REPLACEMENTS", "").split() if "=" in x))
     where = "env/setup.env"
+    global LANG
+    LANG = s.get("KIRA_LANGUAGE", "").strip() or "de"
+    if LANG not in TEXTS:
+        fail(f"{where}: KIRA_LANGUAGE={LANG!r} – de or en.")
     setup = {
         "ONYX_ENABLED": is_yes(s.get("ONYX_ENABLED"), "ONYX_ENABLED", where),
         "CODE_INTERPRETER": is_yes(s.get("CODE_INTERPRETER", "false"), "CODE_INTERPRETER", where),
@@ -735,7 +801,7 @@ def main():
         "includedTools": ["image_gen_oai"] if setup["IMAGE_GENERATION"] else ["kira-no-tools"],
         "cache": True,
         "interface": {
-            "customWelcome": "Willkommen bei KIRA – wie kann ich helfen?",
+            "customWelcome": T("welcome"),
             # agents (model specs) only, no raw models – in agent builder mode everything is visible temporarily
             "modelSelect": builder,
             "parameters": False,
@@ -822,7 +888,7 @@ def main():
             lines = [ln.rstrip().replace("\t", "    ") for ln in fh.read().replace("\r", "").split("\n")]
         while lines and not lines[-1]:
             lines.pop()
-        title = "Nutzungsbedingungen für KIRA"   # shown to users (German)
+        title = T("terms_title")
         if lines and lines[0].startswith("# "):
             title = lines.pop(0)[2:].strip() or title
             while lines and not lines[0]:

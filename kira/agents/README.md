@@ -9,6 +9,7 @@ The number at the beginning sets the order in the selection. New agent: copy a p
 | `NAME` | technical name, only `a-z`, `0-9`, `-` (unique) |
 | `TITLE` | display name in KIRA |
 | `DESCRIPTION` | subtitle in the selection |
+| `TITLE_EN`, `DESCRIPTION_EN` | optional, used instead with `KIRA_LANGUAGE=en` (the instruction then comes from `NN-name.en.md`, if present) |
 | `MODEL` | Bifrost model ID with provider, e.g. `anthropic/claude-sonnet-5-5`, `openai/gpt-6.1-sol` – must be allowed for the key `vk-librechat` in `/opt/bifrost/config/bifrost.json` (`setup.sh` checks it). Claude models run with prompt caching on the endpoint "Bifrost", other providers on "Bifrost OpenAI" etc. without it |
 | `ICON` | optional, image file in `agents/` (`.webp`, `.png`, `.jpg`, `.svg`, max. 256 KB) shown as the agent's icon – the supplied icons are white symbols on a rounded square with a colour gradient, in the style of the KIRA logo (`<nn-name>.svg`); `40-images.png` is the same icon as avatar for the image agent |
 | `TEMPERATURE` | optional, 0 to 1 for Claude, 0 to 2 for OpenAI (low = factual, high = creative); Opus ignores it |
@@ -27,4 +28,6 @@ The number at the beginning sets the order in the selection. New agent: copy a p
 Which group sees which agents: `groups.env` (only with `AGENT_GROUPS=true`, README).
 
 Put values containing spaces in quotes. The text of the `.md` file is used unchanged as the instruction.
-Titles, descriptions and instructions stay in German – they are what the users see.
+Titles, descriptions and instructions are German – they are what the users see. With `KIRA_LANGUAGE=en`, `TITLE_EN`,
+`DESCRIPTION_EN` and `NN-name.en.md` replace them where present (supplied for the standard agents); an agent without
+them stays German.

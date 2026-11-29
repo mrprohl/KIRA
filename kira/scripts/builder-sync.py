@@ -177,8 +177,13 @@ def librechat_healthy():
     return res.returncode == 0 and res.stdout.strip() in ("true/healthy", "true/")
 
 
+def tr(de, en):
+    """Text in the language of KIRA (KIRA_LANGUAGE in env/setup.env)."""
+    return en if read_env(os.path.join(KIRA_DIR, "env", "setup.env")).get("KIRA_LANGUAGE") == "en" else de
+
+
 def slack(text):
-    """Message to Slack (German, like the other KIRA messages); the webhook URL goes via stdin (-K -)."""
+    """Message to Slack (language of KIRA, like the other KIRA messages); the webhook URL goes via stdin (-K -)."""
     url = read_env(os.path.join(KIRA_DIR, "env", "monitoring.env")).get("SLACK_WEBHOOK_URL", "")
     if not url:
         return
@@ -289,7 +294,8 @@ def main():
     result = run_js({"priority": priority, "users": users})
     state.update({"fingerprint": fingerprint, "pending": result.get("pending", []), "checked": time.time()})
     if state.pop("error", None):
-        slack(":white_check_mark: KIRA: Abgleich der Builder-Gruppen (eigene Agenten) läuft wieder.")
+        slack(tr(":white_check_mark: KIRA: Abgleich der Builder-Gruppen (eigene Agenten) läuft wieder.",
+                 ":white_check_mark: KIRA: synchronisation of the builder groups (own agents) works again."))
     save_state(state)
     changed = result.get("applied", 0) + result.get("removed", 0)
     if changed or not QUIET:
@@ -308,7 +314,10 @@ if __name__ == "__main__":
         st = load_json(STATE, {})
         if not DRY and st.get("error") != msg:
             if not st.get("error"):
-                slack(f":warning: KIRA: Abgleich der Builder-Gruppen (eigene Agenten) fehlgeschlagen – {msg} (Details: journalctl -t kira-builders)")
+                slack(tr(f":warning: KIRA: Abgleich der Builder-Gruppen (eigene Agenten) fehlgeschlagen – {msg} "
+                         "(Details: journalctl -t kira-builders)",
+                         f":warning: KIRA: synchronisation of the builder groups (own agents) failed – {msg} "
+                         "(details: journalctl -t kira-builders)"))
             st["error"] = msg
             try:
                 save_state(st)

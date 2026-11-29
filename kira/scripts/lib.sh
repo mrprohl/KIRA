@@ -8,6 +8,12 @@ KIRA_DIR=/opt/kira
 
 ONYX_ENABLED=$(sed -n 's/^ONYX_ENABLED=//p' "$KIRA_DIR/env/setup.env" | tail -1 | tr -d '"')
 DOCS_ENABLED=$(sed -n 's/^DOCS_ENABLED=//p' "$KIRA_DIR/env/setup.env" | tail -1 | tr -d '"')
+# KIRA_LANGUAGE: language of the reports and Slack messages (de or en)
+KIRA_LANG=$(sed -n 's/^KIRA_LANGUAGE=//p' "$KIRA_DIR/env/setup.env" | tail -1 | tr -d '"')
+[ "$KIRA_LANG" = en ] || KIRA_LANG=de
+export KIRA_LANG
+# tr_ <German> <English> – the text in the language of KIRA
+tr_() { if [ "$KIRA_LANG" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
 # expected containers (container_name in the compose.yml files)
 CONTAINERS=(caddy bifrost bifrost-db

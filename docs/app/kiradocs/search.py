@@ -14,7 +14,7 @@ import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .common import env, load_agents, role_may_use, setup_logging
+from .common import env, load_agents, role_may_use, setup_logging, tr
 from .onyx import Onyx, OnyxError
 
 log = setup_logging("docs-search")
@@ -25,12 +25,18 @@ MAX_RESULTS = 8
 MAX_CHARS = 2500
 TOOL = {
     "name": "dokumente_suchen",
-    "description": ("Durchsucht die Dokumente dieses Agenten (Ordner auf dem Dateiserver). Nutze das Werkzeug bei "
-                    "Fragen zu internen Unterlagen. Gib in der Antwort zu jeder genutzten Fundstelle den Titel als "
-                    "Markdown-Link auf das Feld 'link' an. Texte mit dem Hinweis 'Automatisch übertragen' können "
-                    "Lesefehler enthalten – weise darauf hin."),
+    "description": tr("Durchsucht die Dokumente dieses Agenten (Ordner auf dem Dateiserver). Nutze das Werkzeug bei "
+                      "Fragen zu internen Unterlagen. Gib in der Antwort zu jeder genutzten Fundstelle den Titel als "
+                      "Markdown-Link auf das Feld 'link' an. Texte mit dem Hinweis 'Automatisch übertragen' können "
+                      "Lesefehler enthalten – weise darauf hin.",
+                      "Searches this agent's documents (folder on the file server). Use the tool for questions about "
+                      "internal documents. In the answer, give the title of every hit used as a Markdown link to the "
+                      "field 'link'. Texts marked 'Transcribed automatically' can contain reading errors – point that "
+                      "out."),
+    # the parameter name "frage" stays in every language (agents and tool calls use it)
     "inputSchema": {"type": "object", "properties": {
-        "frage": {"type": "string", "description": "Suchanfrage in eigenen Worten, möglichst konkret"}},
+        "frage": {"type": "string", "description": tr("Suchanfrage in eigenen Worten, möglichst konkret",
+                                                      "Search query in your own words, as specific as possible")}},
         "required": ["frage"]},
 }
 _cfg = {"t": 0.0, "data": None}
@@ -60,24 +66,26 @@ def search(headers, args):
     user = headers.get("X-Kira-User") or "?"
     if (headers.get("X-Agent-Id") or "").strip():
         log.warning("refused: own agent %s (user %s, %s)", headers.get("X-Agent-Id"), user, agent)
-        return tool_text("Die Dokumentensuche steht nur den KIRA-Agenten zur Verfügung.", True)
+        return tool_text(tr("Die Dokumentensuche steht nur den KIRA-Agenten zur Verfügung.",
+                            "The document search is only available to the KIRA agents."), True)
     if not role_may_use(config(), agent, role):
         log.warning("refused: role %r may not use %s (user %s)", role, agent, user)
-        return tool_text("Für diese Dokumente fehlt die Berechtigung.", True)
+        return tool_text(tr("Für diese Dokumente fehlt die Berechtigung.", "You are not allowed to use these documents."), True)
     query = (args.get("frage") or "").strip()[:2000]
     if not query:
-        return tool_text("Bitte eine Suchanfrage angeben.", True)
+        return tool_text(tr("Bitte eine Suchanfrage angeben.", "Please give a search query."), True)
     try:
         results = ONYX.search(query, f"kira-{agent}")
     except OnyxError as err:
         log.error("search %s: %s", agent, err)
-        return tool_text("Die Dokumentensuche ist gerade nicht erreichbar.", True)
-    out = [{"titel": r.get("title"), "link": r.get("link"), "stand": r.get("updated_at"),
-            "inhalt": (r.get("content") or "")[:MAX_CHARS]} for r in results[:MAX_RESULTS]]
+        return tool_text(tr("Die Dokumentensuche ist gerade nicht erreichbar.", "The document search is currently unavailable."), True)
+    keys = tr(("titel", "stand", "inhalt", "ergebnisse"), ("title", "updated", "content", "results"))
+    out = [{keys[0]: r.get("title"), "link": r.get("link"), keys[1]: r.get("updated_at"),
+            keys[2]: (r.get("content") or "")[:MAX_CHARS]} for r in results[:MAX_RESULTS]]
     log.info("search %s by %s: %d results", agent, user, len(out))
     if not out:
-        return tool_text("Keine passenden Dokumente gefunden.")
-    return tool_text(json.dumps({"ergebnisse": out}, ensure_ascii=False))
+        return tool_text(tr("Keine passenden Dokumente gefunden.", "No matching documents found."))
+    return tool_text(json.dumps({keys[3]: out}, ensure_ascii=False))
 
 
 def handle(msg, headers):

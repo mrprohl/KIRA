@@ -16,7 +16,9 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote
 
-from .common import DOC_ID_RE, NAME_RE, env, groups_may_use, load_agents, setup_logging
+from .common import DOC_ID_RE, NAME_RE, env, groups_may_use, load_agents, setup_logging, tr
+
+NOT_FOUND = tr("Nicht gefunden.", "Not found.")
 
 log = setup_logging("docs-download")
 MIRROR = env("MIRROR_DIR", "/data/mirror")
@@ -103,20 +105,20 @@ class Handler(BaseHTTPRequestHandler):
         m = PATH_RE.match(unquote(self.path.split("?")[0].split("#")[0]))
         user = (self.headers.get("X-Auth-Request-Email") or "").strip()
         if not user:
-            return self._plain(401, "Nicht angemeldet.")
+            return self._plain(401, tr("Nicht angemeldet.", "Not logged in."))
         if not m:
-            return self._plain(404, "Nicht gefunden.")
+            return self._plain(404, NOT_FOUND)
         agent, did = m.group(1), m.group(2)
         if not (NAME_RE.match(agent) and DOC_ID_RE.match(did)):
-            return self._plain(404, "Nicht gefunden.")
+            return self._plain(404, NOT_FOUND)
         groups = (self.headers.get("X-Auth-Request-Groups") or "").split(",")
         if not groups_may_use(load_agents(), agent, groups):
             audit(user, agent, did, None, "verweigert")
-            return self._plain(404, "Nicht gefunden.")
+            return self._plain(404, NOT_FOUND)
         path = lookup(agent, did)
         if not path:
             audit(user, agent, did, None, "unbekannt")
-            return self._plain(404, "Nicht gefunden.")
+            return self._plain(404, NOT_FOUND)
         name = os.path.basename(path)
         ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
         inline = ctype in INLINE

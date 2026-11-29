@@ -159,7 +159,7 @@ with a hit to the local model – without notice.
 | `GUARD_TEST_OWN_KEY` | own provider API key only for the two checks (section "Test mode") | asked (test mode) |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `inform` (severe safety findings are refused as in `enforce`; everything else goes unchanged to the agent model, the user gets a notice about the finding) · `enforce` (refuse or answer locally) | `observe` |
-| `GUARD_LANGUAGE` | language of the notices and refusals users see: `de` or `en` (section "Texts") | `de` (asked) |
+| `GUARD_LANGUAGE` | language of the notices and refusals users see, only if it should differ from `KIRA_LANGUAGE` (section "Texts") | `KIRA_LANGUAGE` |
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
@@ -193,7 +193,7 @@ error message, there without bold.
 
 The notices and refusals users see come from text files in the plugin, one per language:
 [`de.json`](../bifrost/plugins/privacy-guard/kiraguard/guard/messages/de.json) and
-[`en.json`](../bifrost/plugins/privacy-guard/kiraguard/guard/messages/en.json). `GUARD_LANGUAGE` chooses the file.
+[`en.json`](../bifrost/plugins/privacy-guard/kiraguard/guard/messages/en.json). `KIRA_LANGUAGE` chooses the file (or `GUARD_LANGUAGE`, if set).
 
 Own wording without touching the plugin: create `/opt/kira/env/guard-messages.json` with only the texts to replace
 (same keys as the file of the chosen language) and run `setup.sh` again – it checks the JSON and passes it to the plugin

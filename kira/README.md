@@ -158,6 +158,7 @@ restarts the affected services.
 
 | Switch | Effect |
 |---|---|
+| `KIRA_LANGUAGE` | `de` (default) or `en` – one language for everything KIRA itself writes: welcome text, footer, preset interface language, terms template, agent titles/descriptions/instructions (`TITLE_EN`, `DESCRIPTION_EN`, `NN-name.en.md`, otherwise the German ones), the instructions added to the agents (code, documents, templates), the privacy guard's notices, the document search and transcription, and the reports and Slack messages. LibreChat's own interface follows each user's language setting. Already created files (`config/terms-of-use.md`, own texts) are not replaced |
 | `ONYX_ENABLED` | Onyx and agent "Intranet" on/off |
 | `ONYX_ALLOWED_IPS` | IPs that may open the Onyx web interface (admins); only used when `onyx.caddy` is generated |
 | `SEND_USER_HEADERS` | LibreChat sends the user's e-mail, name and ID to Bifrost → costs per user in the Bifrost logs and the monthly report. **Only with the users' knowledge.** |
@@ -191,7 +192,8 @@ restarts the affected services.
 
 The agents live in `/opt/kira/agents/` – per agent one `.env` (settings) and one `.md` (instruction).
 Field description in `agents/README.md`. Users only see these agents, no raw models, no parameters.
-Titles, descriptions and instructions are German, as the users see them.
+Titles, descriptions and instructions are German; with `KIRA_LANGUAGE=en` the English variants are used (`TITLE_EN`,
+`DESCRIPTION_EN`, `NN-name.en.md`) where they exist.
 
 | Agent (`NAME`) | Title (as shipped) | Model | Web search | Files | Intranet | Images | Code | Documents |
 |---|---|---|---|---|---|---|---|---|
@@ -335,7 +337,7 @@ How it works:
   soon as at least one `builder.…` line exists): all models and all parameters (only the Responses API and OpenAI's own
   web search stay off – Bifrost does not serve them). Extra parameters only take effect when the admin chats with the
   agent; for everyone else LibreChat drops them again (their profile only allows Temperatur and Denkaufwand).
-- Errors of the sync go to Slack once (German) and again when it works again.
+- Errors of the sync go to Slack once (language of KIRA) and again when it works again.
 
 Once in Keycloak (realm `kira`):
 1. Create the groups (top level): `kira-builder` and the model groups `kira-model-default`, `kira-model-plus`,
@@ -455,7 +457,7 @@ one, edit or delete it there and run `setup.sh` again. Embeddings, images and sp
 | Models, budgets, keys | `/opt/bifrost/config/bifrost.json` (authoritative, changes in the web interface are lost on restart), then `docker restart bifrost` |
 | Add an external service | add `VK_EXT_<NAME>=sk-bf-…` to `/opt/bifrost/env/bifrost.env` (`openssl rand -hex 24`), create a virtual key `vk-<name>` with budget in `bifrost.json` like the existing ones, `docker restart bifrost`; the service uses the LLM API with this key |
 | Change the terms of use | edit `config/terms-of-use.md`, `bash /opt/kira/setup.sh`, then `scripts/terms-reset.sh` – all users have to accept again (LibreChat does not remember a version) |
-| Costs per user/key | `/opt/kira/scripts/usage-report.sh current` (monthly to Slack automatically; Slack messages are in German) |
+| Costs per user/key | `/opt/kira/scripts/usage-report.sh current` (monthly to Slack automatically; Slack messages in the language of KIRA) |
 | Monitoring | cron every 5 min: container health → Uptime Kuma push "KIRA Container", budget warnings → Slack |
 | Own agents (builder and model groups) | cron every 5 min `scripts/builder-sync.py` (only with `builder.…` in `agents/groups.env`); check `python3 /opt/kira/scripts/builder-sync.py --dry-run`, log `journalctl -t kira-builders` |
 | Backup | daily at 02:30 to `/var/backups/kira/<date>/` (Bifrost DB, MongoDB, RAG, Onyx DB, uploads, state of the document sync and download log, `/opt` stacks incl. secrets), 14 days; push "KIRA Backup" |
@@ -595,9 +597,9 @@ Recommended outside the package (not checkable from here):
 - **Prompt caching (Claude):** LibreChat sends `cache_control` with every request; Anthropic caches the history for
   5 minutes, repeated parts then cost about a tenth. Check: from the second question in the same chat the
   "context window" panel shows "cache read" > 0, and cached tokens appear in the Bifrost web interface.
-- **Interface language German:** LibreChat itself follows the browser language; Caddy (`sites/kira.caddy`, added by
-  `setup.sh`) therefore sets the cookie `lang=de-DE` as long as the browser has none – users can still switch under
-  Settings → General → Language. The Bifrost web interface also follows the browser language (German included); if it
+- **Interface language:** LibreChat itself follows the browser language; Caddy (`sites/kira.caddy`, added by
+  `setup.sh`) therefore sets the cookie `lang=de-DE` (`KIRA_LANGUAGE=en`: `en-US`) as long as the browser has none –
+  users can still switch under Settings → General → Language. The Bifrost web interface also follows the browser language (German included); if it
   shows English, choose "Deutsch" once on the login page or via the command palette (stored in the browser).
 - **Code execution** only with `CODE_INTERPRETER=true` (section "Code interpreter"); without it the Code agent writes
   code but does not run it.

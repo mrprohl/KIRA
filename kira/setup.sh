@@ -268,6 +268,8 @@ touch "$SETUP_ENV"; chmod 600 "$SETUP_ENV"
 # ---------------------------------------------------------------- 1. Switches and basic settings
 section "Basic settings (stored in env/setup.env)"
 ensure_text KIRA_DOMAIN "Domain for KIRA (e.g. kira.example.com)" "$DOMAIN_RE" "Host name only, without https://."
+ensure_optional KIRA_LANGUAGE "Language of KIRA – texts for users (welcome, terms, agents, notices), instructions to the models and admin messages: de or en (empty = de)" '^(de|en)$' "de or en."
+KIRA_LANG=$(setup_get KIRA_LANGUAGE); KIRA_LANG=${KIRA_LANG:-de}
 ensure_optional UPSTREAM_PROXY_IP "IP of an upstream reverse proxy that forwards 80/443 to this host (empty = none)" "$IPV4_RE"
 if [ -n "$(setup_get UPSTREAM_PROXY_IP)" ]; then
   ensure_yesno UPSTREAM_PROXY_CERTS "Does the upstream proxy get the certificates (Let's Encrypt there; Caddy here then uses an internal certificate and needs no port 80 from the internet)?"
@@ -351,8 +353,7 @@ if is_true PRIVACY_GUARD; then
   info "Modes: observe = only count, users notice nothing · inform = severe findings refused, otherwise the agent model answers"
   info "and users get a notice about the finding · enforce = refuse or answer locally$(is_true GUARD_TEST && printf ' (test mode: the agent model instead of the local one)')."
   ensure_optional GUARD_MODE "Mode: observe, inform or enforce (empty = observe – start with this)" '^(observe|inform|enforce)$' "observe, inform or enforce."
-  ensure_optional GUARD_LANGUAGE "Language of the notices and refusals the users see: de or en (empty = de)" '^(de|en)$' "de or en."
-  info "Own texts (optional): $KIRA/env/guard-messages.json replaces single texts – PRIVACY-GUARD.md, section \"Texts\"."
+  info "Notices and refusals in the language of KIRA ($KIRA_LANG); own texts (optional): $KIRA/env/guard-messages.json – PRIVACY-GUARD.md, section \"Texts\"."
   ensure_yesno GUARD_SLACK "Privacy guard: weekly counts of the privacy and safety checks (no content) to Slack?"
 fi
 
@@ -815,7 +816,7 @@ GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
 GUARD_EMBEDDING_URL=$(setup_get GUARD_EMBEDDING_URL) GUARD_TIMEOUT=$(setup_get GUARD_TIMEOUT) \
 GUARD_BLOCK_CATEGORIES=$(setup_get GUARD_BLOCK_CATEGORIES) GUARD_LOG_CATEGORIES=$(setup_get GUARD_LOG_CATEGORIES) \
-GUARD_LANGUAGE=$(setup_get GUARD_LANGUAGE) GUARD_MESSAGES_FILE=$KIRA/env/guard-messages.json \
+GUARD_LANGUAGE=$(setup_get GUARD_LANGUAGE) KIRA_LANG=$KIRA_LANG GUARD_MESSAGES_FILE=$KIRA/env/guard-messages.json \
 GUARD_MESSAGES_DEFAULT=$BIFROST/plugins/privacy-guard/kiraguard/guard/messages/de.json \
 SEND_HEADERS=$(setup_get SEND_USER_HEADERS) LOG_CONTENT=$(setup_get LOG_CHAT_CONTENT) LOG_DAYS=${log_days:-90} \
 EXTRA_MODELS=$EXTRA_MODELS ORIGINS=$ORIGINS python3 -I - "$BIFROST_JSON" <<'PY'
@@ -907,7 +908,7 @@ guard_common = {
     # only counted, the agent model answers (default none: every finding below the blocked ones is answered locally)
     "log_categories": split(E["GUARD_LOG_CATEGORIES"], ""),
     # texts users see: language de/en (plugin file messages/<language>.json), own texts from env/guard-messages.json
-    "language": E["GUARD_LANGUAGE"] or "de"}
+    "language": E["GUARD_LANGUAGE"] or E["KIRA_LANG"]}
 if E["GUARD_ON"] == "true" and os.path.isfile(E["GUARD_MESSAGES_FILE"]):
     try:
         own = json.load(open(E["GUARD_MESSAGES_FILE"], encoding="utf-8"))
@@ -1149,7 +1150,7 @@ DOMAIN_SERVER=https://$DOMAIN
 NO_INDEX=true
 APP_TITLE=KIRA
 HELP_AND_FAQ_URL=/
-CUSTOM_FOOTER="KIRA · Antworten können Fehler enthalten – bitte prüfen."
+CUSTOM_FOOTER="(setup)"
 MONGO_URI=mongodb://librechat:$MONGO_PW@mongodb:27017/LibreChat?authSource=admin
 CREDS_KEY=$(random_hex 32)
 CREDS_IV=$(random_hex 16)
@@ -1240,10 +1241,18 @@ if [ "$LC_EXISTED" = true ] && [ -n "$EMB_BEFORE" ] && [ "$EMB_BEFORE" != "$(env
 fi
 # Help link in the user menu ("/" hides the entry)
 help_url=$(setup_get HELP_URL); env_set "$LC_ENV" HELP_AND_FAQ_URL "${help_url:-/}"
+# footer in the language of KIRA – an own text in librechat.env is kept
+FOOTER_DE="KIRA · Antworten können Fehler enthalten – bitte prüfen."
+FOOTER_EN="KIRA · Answers can contain mistakes – please check them."
+footer=$(env_get "$LC_ENV" CUSTOM_FOOTER)
+if [ -z "$footer" ] || [ "$footer" = "(setup)" ] || [ "$footer" = "$FOOTER_DE" ] || [ "$footer" = "$FOOTER_EN" ]; then
+  if [ "$KIRA_LANG" = en ]; then env_set "$LC_ENV" CUSTOM_FOOTER "$FOOTER_EN"; else env_set "$LC_ENV" CUSTOM_FOOTER "$FOOTER_DE"; fi
+fi
 # Create the terms of use text once from the template (freely editable afterwards)
 (umask 022; mkdir -p "$KIRA/config")
 if is_true TERMS_ENABLED && [ ! -f "$KIRA/config/terms-of-use.md" ]; then
-  install -m 644 "$KIRA/terms-of-use.md.example" "$KIRA/config/terms-of-use.md"
+  terms_tpl=$KIRA/terms-of-use.md.example; [ "$KIRA_LANG" = de ] || terms_tpl=$KIRA/terms-of-use.$KIRA_LANG.md.example
+  install -m 644 "$terms_tpl" "$KIRA/config/terms-of-use.md"
   warn "Terms of use: template copied to $KIRA/config/terms-of-use.md – fill in the contact line (last line); deletion periods are filled in from setup.env."
 fi
 if is_true IMAGE_GENERATION; then env_set "$LC_ENV" IMAGE_GEN_OAI_MODEL "$(image_id)"; fi
@@ -1510,6 +1519,7 @@ BIFROST_URL=http://bifrost:8080/v1
 DOCS_VK=$VK_DOCS
 VISION_MODEL=$(setup_get DOCS_VISION_MODEL)
 VISION_LOCAL_MODEL=$(setup_get DOCS_VISION_LOCAL_MODEL)
+KIRA_LANGUAGE=$KIRA_LANG
 INTERVAL=900
 MAX_FILE_MB=100
 EOF
@@ -1520,12 +1530,14 @@ DOCS_SEARCH_KEY=$(env_get "$LC_ENV" DOCS_SEARCH_KEY)
 ONYX_URL=http://onyx-api:8080
 # empty in setup = LibreChat's ONYX_API_KEY
 ONYX_SEARCH_KEY=${ONYX_SEARCH:-$ONYX_LC}
+KIRA_LANGUAGE=$KIRA_LANG
 EOF
   log_days=$(days_of "$(setup_get DOCS_DOWNLOAD_LOG_DAYS)" 1 3650 || echo 90)
   cat > "$DOCS/env/docs-download.env" <<EOF
 # docs-download – generated by /opt/kira/setup.sh on every run
 DOWNLOAD_LOG=$(is_true DOCS_DOWNLOAD_LOG && echo true || echo false)
 DOWNLOAD_LOG_DAYS=${log_days:-90}
+KIRA_LANGUAGE=$KIRA_LANG
 EOF
   # login service (oauth2-proxy) – Keycloak client kira-docs; with agents per group the "groups" claim, otherwise
   # the client roles of the KIRA client ("roles": user/admin) decide who may download
@@ -1633,7 +1645,16 @@ SEC_HEADERS='	header {
 		-Server
 	}'
 
-if [ -f "$SITES/kira.caddy" ]; then info "sites/kira.caddy exists – unchanged."; else
+UI_LANG=de-DE; [ "$KIRA_LANG" = en ] && UI_LANG=en-US
+if [ -f "$SITES/kira.caddy" ]; then
+  # only the interface language follows KIRA_LANGUAGE, everything else in the file stays as it is
+  if grep -q '+Set-Cookie "lang=' "$SITES/kira.caddy" && ! grep -q "lang=$UI_LANG;" "$SITES/kira.caddy"; then
+    sed -i "s/+Set-Cookie \"lang=[A-Za-z-]*;/+Set-Cookie \"lang=$UI_LANG;/" "$SITES/kira.caddy"
+    info "sites/kira.caddy: interface language $UI_LANG."
+  else
+    info "sites/kira.caddy exists – unchanged."
+  fi
+else
   cat > "$SITES/kira.caddy" <<EOF
 # KIRA (LibreChat) – generated by setup.sh, freely editable afterwards. Reload: docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 http://$DOMAIN {
@@ -1656,10 +1677,10 @@ https://$DOMAIN {
 	request_body {
 		max_size 50MB
 	}
-	# interface language German (LibreChat otherwise follows the browser language): the cookie "lang" is only set
-	# while the browser has none – users can still switch the language in the settings
+	# interface language = KIRA_LANGUAGE (LibreChat otherwise follows the browser language): the cookie "lang" is
+	# only set while the browser has none – users can still switch the language in the settings
 	@nolang not header_regexp Cookie (^|;\s*)lang=
-	header @nolang +Set-Cookie "lang=de-DE; Path=/; Max-Age=31536000; SameSite=Lax; Secure"
+	header @nolang +Set-Cookie "lang=$UI_LANG; Path=/; Max-Age=31536000; SameSite=Lax; Secure"
 	# additional routes of optional components (setup.sh): sites/kira.d/*.caddy
 	import /etc/caddy/sites/kira.d/*.caddy
 	reverse_proxy librechat:3080

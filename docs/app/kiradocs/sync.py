@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 
 from . import extract, templates
-from .common import env, http_json, load_agents, setup_logging
+from .common import env, http_json, load_agents, setup_logging, tr
 from .onyx import Onyx, OnyxError
 
 log = setup_logging("docs-sync")
@@ -158,17 +158,21 @@ def make_document(agent, rel, pages, url):
         if not text:
             continue
         if p["method"] == "vision":
-            text = "[Automatisch übertragen – Lesefehler möglich]\n" + text
+            text = tr("[Automatisch übertragen – Lesefehler möglich]", "[Transcribed automatically – reading errors possible]") + "\n" + text
         link = f"{url}#page={p['page']}" if p.get("page") else url
         for i in range(0, len(text), SECTION_CHARS):
             sections.append({"type": "text", "text": text[i:i + SECTION_CHARS], "link": link,
-                             **({"heading": f"Seite {p['page']}"} if p.get("page") else {})})
+                             **({"heading": tr("Seite ", "Page ") + str(p["page"])} if p.get("page") else {})})
     if not sections:
-        reason = ("nicht übertragen – Datenschutz" if "skipped-privacy" in methods else
-                  "Inhalt nicht auslesbar (z. B. Handschrift oder Foto ohne Bildübertragung)")
-        sections = [{"type": "text", "link": url, "text": f"Datei {name} im Ordner {os.path.dirname(rel) or '/'}: {reason}."}]
+        reason = (tr("nicht übertragen – Datenschutz", "not transcribed – privacy") if "skipped-privacy" in methods else
+                  tr("Inhalt nicht auslesbar (z. B. Handschrift oder Foto ohne Bildübertragung)",
+                     "content not readable (e.g. handwriting or photo without image transcription)"))
+        folder = os.path.dirname(rel) or "/"
+        sections = [{"type": "text", "link": url,
+                     "text": tr(f"Datei {name} im Ordner {folder}: {reason}.", f"File {name} in folder {folder}: {reason}.")}]
     meta = {"agent": agent, "pfad": rel,
-            "erfassung": "automatisch übertragen" if auto else ("Volltext" if "text" in methods else "nur Dateiname")}
+            "erfassung": tr("automatisch übertragen", "transcribed automatically") if auto
+            else (tr("Volltext", "full text") if "text" in methods else tr("nur Dateiname", "file name only"))}
     return {"id": doc_id(agent, rel), "semantic_identifier": name, "title": name, "source": "ingestion_api",
             "sections": sections, "metadata": meta, "doc_updated_at": datetime.now(timezone.utc).isoformat()}
 

@@ -108,6 +108,7 @@ Answers for this server:
 | Question | Answer |
 |---|---|
 | Domain for KIRA | `kira.example.com` |
+| Language of KIRA | `de` (or `en`: texts, agents, notices and reports in English) |
 | upstream reverse proxy | `<PROXY-IP>` |
 | upstream proxy gets the certificates | `yes` if the proxy (e.g. nginx with certbot) has the Let's Encrypt certificates – Caddy then uses an internal one; `no` = Caddy gets its own via HTTP-01 (the proxy forwards `/.well-known/acme-challenge/` on port 80) |
 | E-mail address for Let's Encrypt | only without certificates from the proxy: a mailbox that is read, e.g. `kira@example.com` (expiry warnings) |
@@ -115,7 +116,7 @@ Answers for this server:
 | Onyx / images / speech | as decided in step 1; image model `openai/gpt-image-2` (OpenAI) or `azure/gpt-image-2` (Azure OpenAI, after `azure/` the deployment name); speech output e.g. `gpt-4o-mini-tts`, leave the default voice empty (= `fable`) |
 | Code interpreter? | as decided in step 1; parallel runs empty = `4` |
 | Document search per agent? | as decided in step 1 (only offered with Onyx); NAS address, share, domain, account and password, more excluded folders (empty), image model `yes` (scans, photos, handwriting – without it such pages stay empty), then `cloud` with its budget or `local` with the vLLM address of `kira-vision`, download log `yes` / empty = 90 days, client secret of `kira-docs`; **Onyx admin and search API key empty** (they come in step 8d) |
-| Privacy guard? | as decided in step 1; with `yes`: test mode `no` and the four vLLM addresses from step 1b, mode `observe`, language of the notices `de` or `en`, Slack counts `yes`; vLLM API key empty = generate. **Without GPU servers yet:** test mode `yes` (answers like live operation, the agent model instead of the local one; mode `enforce` to see refusals and notices), the two check models (empty = defaults; `azure/<deployment>` asks for endpoint and key), budget per day/month; asked after the API keys: own API key only for the checks (`yes` = separate costs at the provider, asks for the key) – details in `PRIVACY-GUARD.md`, section "Test mode" |
+| Privacy guard? | as decided in step 1; with `yes`: test mode `no` and the four vLLM addresses from step 1b, mode `observe`, Slack counts `yes`; vLLM API key empty = generate. **Without GPU servers yet:** test mode `yes` (answers like live operation, the agent model instead of the local one; mode `enforce` to see refusals and notices), the two check models (empty = defaults; `azure/<deployment>` asks for endpoint and key), budget per day/month; asked after the API keys: own API key only for the checks (`yes` = separate costs at the provider, asks for the key) – details in `PRIVACY-GUARD.md`, section "Test mode" |
 | Restrict agents per Keycloak group? | `yes` if the groups are set up in Keycloak – mapper `groups`, default group `kira-users-default` under *Realm settings* → *User registration* → *Default groups* (README, section "Agents per Keycloak group"), otherwise `no` |
 | How long does a login stay active? | empty = `30d` (possible `8h` to `365d`) |
 | messages per user and minute | empty = `20` |
