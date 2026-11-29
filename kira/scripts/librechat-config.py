@@ -705,8 +705,10 @@ def check_allowed(model, where):
         except (OSError, ValueError):
             pass            # no bifrost.json (yet): no check
     if _ALLOWED and REPLACE.get(model, model) not in _ALLOWED:
-        fail(f"{where}: model {model!r} is not allowed for the Bifrost key vk-librechat – allowed: "
-             f"{', '.join(sorted(_ALLOWED))}")
+        # the list of allowed models is not printed: it is read from the virtual keys in bifrost.json (next to the
+        # key values) – see models.env (ANTHROPIC_MODELS, OPENAI_MODELS) or the Bifrost interface
+        fail(f"{where}: model {model!r} is not allowed for the Bifrost key vk-librechat – the allowed models: "
+             "ANTHROPIC_MODELS/OPENAI_MODELS in models.env (then setup.sh) or the Bifrost interface, Virtual Keys.")
 
 
 def write_json(path, data):
