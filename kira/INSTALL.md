@@ -110,7 +110,11 @@ bash /opt/kira/setup.sh --web          # on the server; prints a one-time code
 ssh -L 8765:127.0.0.1:8765 <user>@<server>   # on your computer, then open http://localhost:8765
 ```
 
-The page is only reachable on the server itself (127.0.0.1), so keys and secrets travel through the SSH tunnel, never
+Without a tunnel, in a network you trust: `bash /opt/kira/setup.sh --web-lan`, then `http://<address of the server>:8765`
+(the address, not a name). The page is then reachable from every network the server is in, **without encryption** –
+whoever can listen in on the way reads the keys and secrets you type.
+
+With `--web` the page is only reachable on the server itself (127.0.0.1), so keys and secrets travel through the SSH tunnel, never
 unencrypted over the network. Fill in the steps (greyed fields only apply once their switch is on), check the
 summary, start: the page shows the output of `setup.sh` and, if it stops, the reason – correct the value and start
 again. Not asked in the browser: external services with their own virtual key (add them later with `setup.sh` on the

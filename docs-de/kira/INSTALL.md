@@ -106,7 +106,11 @@ bash /opt/kira/setup.sh --web          # auf dem Server; gibt einen Einmal-Code 
 ssh -L 8765:127.0.0.1:8765 <benutzer>@<server>   # auf dem eigenen Rechner, dann http://localhost:8765 öffnen
 ```
 
-Die Seite ist nur auf dem Server selbst erreichbar (127.0.0.1) – Schlüssel und Geheimnisse laufen also durch den
+Ohne Tunnel, in einem Netz, dem man vertraut: `bash /opt/kira/setup.sh --web-lan`, dann
+`http://<Adresse des Servers>:8765` (die Adresse, kein Name). Die Seite ist dann aus jedem Netz erreichbar, in dem der
+Server steht, **ohne Verschlüsselung** – wer unterwegs mitlesen kann, liest die eingetippten Schlüssel und Geheimnisse.
+
+Mit `--web` ist die Seite nur auf dem Server selbst erreichbar (127.0.0.1) – Schlüssel und Geheimnisse laufen also durch den
 SSH-Tunnel, nie unverschlüsselt über das Netz. Die Schritte ausfüllen (ausgegraute Felder gelten erst, wenn ihr
 Schalter an ist), die Zusammenfassung prüfen, starten: Die Seite zeigt die Ausgabe von `setup.sh` und, falls es
 abbricht, den Grund – Wert korrigieren und erneut starten. Im Browser nicht gefragt: externe Dienste mit eigenem

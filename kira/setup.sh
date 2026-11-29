@@ -28,7 +28,9 @@ for arg in "$@"; do
     --update) UPDATE=true ;;
     --apply) APPLY=true ;;
     --web) exec python3 -I "$(dirname "$0")/scripts/install-wizard.py" ;;
-    -h|--help) echo "Usage: bash /opt/kira/setup.sh [--update] [--apply] [--web]   (--update: pull newer images for the tags in env/versions.env; --apply: no questions, start the stacks; --web: first installation in the browser)"; exit 0 ;;
+    # like --web, but reachable in the network without an SSH tunnel – unencrypted, only in a network you trust
+    --web-lan) KIRA_WIZARD_BIND=0.0.0.0 exec python3 -I "$(dirname "$0")/scripts/install-wizard.py" ;;
+    -h|--help) echo "Usage: bash /opt/kira/setup.sh [--update] [--apply] [--web|--web-lan]   (--update: pull newer images for the tags in env/versions.env; --apply: no questions, start the stacks; --web: first installation in the browser via an SSH tunnel; --web-lan: the same, reachable in the network without encryption)"; exit 0 ;;
     *) echo "Error: unknown option $arg (bash /opt/kira/setup.sh --help)" >&2; exit 2 ;;
   esac
 done

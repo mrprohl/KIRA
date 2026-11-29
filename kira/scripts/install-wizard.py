@@ -17,6 +17,7 @@
 # ============================================================================
 import hmac
 import html
+import ipaddress
 import os
 import re
 import secrets
@@ -35,6 +36,9 @@ from kiraadmin import settings as S  # noqa: E402
 STATIC = os.path.join(KIRA, "..", "admin", "app", "kiraadmin", "static")
 SETUP_ENV = os.path.join(KIRA, "env", "setup.env")
 PORT = int(os.environ.get("KIRA_WIZARD_PORT", "8765"))
+# setup.sh --web-lan: listen on every address of this server instead of 127.0.0.1 only (unencrypted in the own network)
+BIND = os.environ.get("KIRA_WIZARD_BIND", "127.0.0.1")
+LAN = BIND != "127.0.0.1"
 IDLE = 3600
 SCHEMA = S.load()
 KEYCLOAK = {"id": "keycloak", "title": {"de": "Keycloak", "en": "Keycloak"}, "fields": []}
@@ -309,7 +313,15 @@ class Handler(BaseHTTPRequestHandler):
     def host_ok(self):
         """Only requests addressed to this machine itself (protects against a web page calling 127.0.0.1 by name)."""
         host = (self.headers.get("Host") or "").split(":")[0]
-        return host in ("localhost", "127.0.0.1")
+        if host in ("localhost", "127.0.0.1"):
+            return True
+        if not LAN:
+            return False
+        try:                                   # in the network: by address only, never by a name (DNS rebinding)
+            ipaddress.ip_address(host)
+            return True
+        except ValueError:
+            return False
 
     def login_page(self, error=""):
         note = f'<p class="note note-critical">{e(error)}</p>' if error else ""
@@ -387,8 +399,25 @@ def main():
         sys.exit(f"KIRA is already set up ({SETUP_ENV} exists) – change it in the admin interface or with bash {KIRA}/setup.sh.")
     if os.geteuid() != 0 and os.environ.get("KIRA_WIZARD_FORCE") != "1":
         sys.exit("Run as root (sudo).")
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    server = ThreadingHTTPServer((BIND, PORT), Handler)
     server.daemon_threads = True
+    if LAN:
+        print(f"""
+KIRAhub – installation in the browser (reachable in the network)
+
+  1. In the browser:     http://<address of this server>:{PORT}     (the address, not a name)
+  2. One-time code:      {ST.code}
+
+WARNING: the page is reachable from every network this server is in, WITHOUT encryption – the API keys and secrets
+you type can be read by anyone who can listen in on the way. Only in a network you trust; otherwise: setup.sh --web
+(SSH tunnel). End with Ctrl+C; it also ends after the installation or 60 minutes without a request.
+""", flush=True)
+    else:
+        print_local()
+    serve(server)
+
+
+def print_local():
     print(f"""
 KIRAhub – installation in the browser
 
@@ -400,6 +429,8 @@ The page is only reachable on this server itself (127.0.0.1) – keys and secret
 network. End with Ctrl+C; it also ends after the installation or 60 minutes without a request.
 """, flush=True)
 
+
+def serve(server):
     def watchdog():
         finished = None
         while True:
