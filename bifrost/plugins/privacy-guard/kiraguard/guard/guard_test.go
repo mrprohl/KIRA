@@ -733,9 +733,8 @@ func TestBifrostAnswerShapes(t *testing.T) {
 	shape = "cut"
 	mu.Unlock()
 	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Noch eine Frage?")))
-	// check failed in test mode → not sent to the cloud model
-	if res.Response == nil || !strings.Contains(strings.Join(logs, "\n"), "cut off (max_tokens)") {
-		t.Fatalf("cut-off answer not reported or request sent: %+v %v", res, logs)
+	if res.Notice == nil || !strings.Contains(strings.Join(logs, "\n"), "cut off (max_tokens)") {
+		t.Fatalf("cut-off answer not reported: %+v %v", res.Notice, logs)
 	}
 	for _, m := range seenMax {
 		if m < bifrostMinTokens {
@@ -756,6 +755,9 @@ func TestNoticeWording(t *testing.T) {
 	}
 	f := Verdict{Decision: DecisionLocal, Categories: []string{"check-failed"}}
 	if got := noticeText(f); !strings.Contains(got, "Sicherheitsprüfung war gerade nicht möglich. Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet") {
+		t.Fatal(got)
+	}
+	if got := informText(f); got != "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet.\n\n" {
 		t.Fatal(got)
 	}
 	l := Verdict{Decision: DecisionLocal, Sensitive: []string{"Politically Sensitive Topics"}}
@@ -815,49 +817,5 @@ func TestLanguagesAndOwnTexts(t *testing.T) {
 	cfg, err := ParseConfig(raw, func(k string) string { return map[string]string{"VK_LIBRECHAT": "k"}[k] })
 	if err != nil || cfg.msg.And != "and" {
 		t.Fatalf("language not used: %v", err)
-	}
-}
-
-func TestCheckFailedNeverCloud(t *testing.T) {
-	// inform, live operation: checker down → local model (not the agent's cloud model), local notice
-	f := newFake(t)
-	f.down.Store(true)
-	g, _ := newGuard(t, f, ModeInform)
-	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Hallo")))
-	if res.Body == nil || decode(t, res.Body)["model"] != "vllm/kira-answer" || res.Notice == nil ||
-		!strings.HasPrefix(res.Notice.Text, "🔒 **Lokal beantwortet:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich") {
-		t.Fatalf("inform with checker down must answer locally: %+v", res)
-	}
-	img, _ := json.Marshal(map[string]any{"model": "openai/gpt-image-2", "prompt": "Ein Hund"})
-	if res = handle(g, "/v1/images/generations", img); res.Response == nil {
-		t.Fatal("inform: image with checker down not refused")
-	}
-	// test mode (no local model), enforce and inform: checks fail → not sent at all
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "down", http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(srv.Close)
-	for _, mode := range []string{ModeEnforce, ModeInform} {
-		raw, _ := json.Marshal(map[string]any{
-			"mode": mode, "test_mode": true, "privacy_backend": "bifrost", "privacy_model": "anthropic/claude-haiku-5-5",
-			"safety_backend": "bifrost", "safety_model": "anthropic/claude-haiku-5-5", "bifrost_url": srv.URL,
-			"timeout_seconds": 2, "title_alias": "kira/title", "title_model": "anthropic/claude-haiku-5-5",
-		})
-		env := map[string]string{"VK_LIBRECHAT": vk, "VK_GUARD": "sk-bf-guard"}
-		cfg, err := ParseConfig(raw, func(k string) string { return env[k] })
-		if err != nil {
-			t.Fatal(err)
-		}
-		tg := New(cfg, nil)
-		tg.Logf = func(string, ...any) {}
-		res := handle(tg, "/v1/chat/completions", chatBody(false, msg("user", "Hallo")))
-		if res.Response == nil || res.Body != nil ||
-			!strings.Contains(string(res.Response.Body), "⛔ **Nicht gesendet:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich") {
-			t.Fatalf("%s test mode, checks down: must not be sent: %+v", mode, res)
-		}
-		title, _ := json.Marshal(map[string]any{"model": "kira/title", "messages": []any{msg("user", "Titel für: Hallo")}})
-		if res = handle(tg, "/v1/chat/completions", title); res.Response == nil || !strings.Contains(string(res.Response.Body), "Neuer Chat") {
-			t.Fatalf("%s test mode, checks down: title %+v", mode, res)
-		}
 	}
 }

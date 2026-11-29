@@ -328,27 +328,11 @@ func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser
 		if severe(v) {
 			return Result{Response: refusal(endpoint, body, g.cfg.msg.refusalText(endpoint, v))}
 		}
-		if checkFailed(v) {
-			// check not possible: never to the cloud – handled like enforce below (local model, test mode: refused)
-			return g.actEnforce(endpoint, body, v, isTitle, lastIsUser)
-		}
 		if v.Decision == DecisionExternal || isTitle || (body != nil && !lastIsUser) ||
 			endpoint == EndpointImage || endpoint == EndpointSpeech {
 			return Result{}
 		}
 		return Result{Notice: &Notice{Text: g.cfg.msg.informText(v), keepErrors: true}}
-	}
-	return g.actEnforce(endpoint, body, v, isTitle, lastIsUser)
-}
-
-// actEnforce: refuse, answer locally or let pass (mode enforce; in mode inform when the check was not possible).
-func (g *Guard) actEnforce(endpoint string, body parsed, v Verdict, isTitle, lastIsUser bool) Result {
-	if g.cfg.TestMode && v.Decision == DecisionLocal && checkFailed(v) {
-		// test mode has no local model: an unchecked request must not go to the cloud model either – not sent
-		if isTitle {
-			return Result{Response: refusal(endpoint, body, g.cfg.msg.TitleUnchecked)}
-		}
-		return Result{Response: refusal(endpoint, body, g.cfg.msg.refusalText(endpoint, v))}
 	}
 	if g.cfg.TestMode && v.Decision == DecisionLocal {
 		// test mode: answers exactly like live operation – refusals, notices and the removed tools are the same; only

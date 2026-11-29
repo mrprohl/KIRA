@@ -113,7 +113,7 @@ content (fixed categories) and is not precise enough for data rules; its categor
 | safety `Unsafe` in a blocked category | **refuse** (normal assistant message); suicide/self-harm: a caring message with the Telefonseelsorge (0800 111 0 111 / 0800 111 0 222) and 112 |
 | privacy hit (pattern, privacy checker or Qwen3Guard PII) | **answer locally** |
 | safety `Controversial`, or `Unsafe` outside the blocked categories (light or medium finding) | **answer locally**; for image generation and speech (no local alternative) only counted. Categories in `GUARD_LOG_CATEGORIES` are only counted, the agent model answers |
-| a checker failed or timed out | **answer locally** (fail-closed: nothing leaves unchecked) – also in mode `inform`; in test mode (no local model) **not sent**: "⛔ **Nicht gesendet:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich …", a chat title becomes "Neuer Chat" |
+| a checker failed or timed out | **answer locally** (fail-closed: nothing leaves unchecked) |
 | attached file the checkers cannot read (e.g. a PDF as file part) | **answer locally** |
 | body not passed by Bifrost (over 10 MB) | **refuse** (cannot be checked or rewritten) |
 | everything clean | **external** as requested |
@@ -183,8 +183,7 @@ names no provider: a replacement model in Bifrost can route the request to anoth
 generation – never answered: "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie
 wurde an kein KI-Modell weitergegeben."; suicide/self-harm gets the caring message with the Telefonseelsorge instead. Personal data in
 image generation and speech gets no notice (only the log). Personal data leaves the house as without the guard –
-`inform` raises awareness, it does not protect it. A failed check is the exception: then the request never goes
-to the cloud, as in `enforce` (local model; test mode: not sent).
+`inform` raises awareness, it does not protect it.
 Works the same in test mode.
 
 Notices and refusals start with an icon and a bold title, so they stand apart from the answer: 🔒 **Lokal

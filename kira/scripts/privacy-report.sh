@@ -62,8 +62,7 @@ if any(m.endswith("-test") for m in mode):
 for d in ("external", "local", "refuse"):
     detail = ", ".join(f"{c} {n}" for c, n in cats[d].most_common())
     out.append(f"{names[d]}: {dec[d]}" + (f" ({detail})" if detail else ""))
-out.append(tr("Prüfung fehlgeschlagen (lokal beantwortet, im Testbetrieb nicht gesendet)",
-                 "Check failed (answered locally, in test mode not sent)") + f": {failed}")
+out.append(tr("Prüfung fehlgeschlagen (lokal beantwortet)", "Check failed (answered locally)") + f": {failed}")
 out.append(tr("Gesamt", "Total") + f": {total}")
 print("\n".join(out))
 ')

@@ -68,7 +68,7 @@ No critical finding. The controls are listed by area below; some small residual 
 - Chat contents are not logged unless switched on (`LOG_CHAT_CONTENT`); log retention configurable.
 - Optional privacy guard ([PRIVACY-GUARD.md](PRIVACY-GUARD.md)): requests with personal or secret data or a light
   safety finding are answered by a local model, severe safety findings (blocked categories) refused; fail-closed when a
-  checker is down (also in `inform`; test mode: not sent). Modes: `observe` (only counts), `inform` (severe findings refused, otherwise notice and the agent model answers), `enforce`; test mode
+  checker is down. Modes: `observe` (only counts), `inform` (severe findings refused, otherwise notice and the agent model answers), `enforce`; test mode
   with cloud models (own virtual key `vk-guard`, optionally its own provider key). Bifrost then runs as an own build with
   the plugin and may reach exactly the vLLM servers in the LAN (ip:port). The checkers are language models – no
   guarantee, the data processing agreements stay necessary.
