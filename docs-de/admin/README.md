@@ -169,7 +169,8 @@ Client scopes → `kira-admin-dedicated` → Add mapper → By configuration:
 Der Admin-Nutzer muss Mitglied der Gruppe der Admin-Oberfläche sein (`ADMIN_UI_GROUP`, z. B. `kirahub-admins`). Diese
 Gruppe ist getrennt von den Admins von KIRA (`kira-admins`): Die Mitgliedschaft in der einen gibt in der anderen nichts. Die E-Mail-Adresse muss bestätigt sein (`"email_verified": true`); andere weist der Anmeldedienst ab.
 Wer aus der Gruppe entfernt wird, behält den Zugang höchstens 30 Minuten (Erneuerung der Sitzung); sofort:
-`https://<Admin-Domain>/oauth2/sign_out` oder `admin-login` neu starten.
+„Abmelden“ oben rechts (beendet auch die Sitzung bei Keycloak – und damit die Anmeldung an KIRA in diesem Browser) oder
+`admin-login` neu starten.
 
 Die Oberfläche erscheint in der Sprache von KIRA (`KIRA_LANGUAGE`); jeder Admin kann oben rechts zwischen Deutsch und
 Englisch umschalten. Die Wahl bleibt im Browser (Cookie `kira_lang`) und ändert für andere nichts.

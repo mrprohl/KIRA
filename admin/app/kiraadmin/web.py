@@ -47,6 +47,9 @@ class App:
         self.pseudo = Pseudonyms(secret)
         self.admin_groups, self.auditor_groups = set(admin_groups), set(auditor_groups)
         self.demo_user = demo_user
+        # "Log out": the sign-out of the login service, which sends the browser on to Keycloak (written by setup.sh)
+        logout = env("LOGOUT_URL", "")
+        self.logout_url = logout if re.fullmatch(r"/oauth2/sign_out(\?rd=[A-Za-z0-9%._~-]{1,600})?", logout) else ""
 
     def role_of(self, groups):
         groups = {g.strip().lstrip("/") for g in groups if g and g.strip()}

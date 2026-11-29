@@ -59,6 +59,7 @@ def page(ctx, active, title, body, periods=True):
                  f'<button>{e(tr("Freischaltung beenden", "End unlock"))}</button></form>')
     notes = "".join(f'<p class="note note-{e(kind)}">{e(text)}</p>' for kind, text in ctx.notes)
     role = tr("Admin", "Admin") if ctx.role == "admin" else tr("Prüfer (nur lesen)", "Auditor (read only)")
+    logout = f' · <a href="{e(ctx.app.logout_url)}">{e(tr("Abmelden", "Log out"))}</a>' if getattr(ctx.app, "logout_url", "") else ""
     return f"""<!doctype html>
 <html lang="{e(tr('de', 'en'))}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -69,7 +70,7 @@ def page(ctx, active, title, body, periods=True):
 <a class="skip" href="#main">{e(tr("Zum Inhalt", "Skip to content"))}</a>
 <header class="top"><a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28"><span>KIRA<span class="hub">hub</span> Admin</span></a>
 <nav class="lang" aria-label="{e(tr('Sprache', 'Language'))}"><a href="/lang/de?back={e(ctx.path)}" lang="de"{CURRENT if tr('de', 'en') == 'de' else ''}>Deutsch</a><a href="/lang/en?back={e(ctx.path)}" lang="en"{CURRENT if tr('de', 'en') == 'en' else ''}>English</a></nav>
-<p class="who">{e(ctx.user)}<span>{e(role)}</span></p></header>
+<p class="who">{e(ctx.user)}<span>{e(role)}{logout}</span></p></header>
 {band}
 <div class="frame"><nav class="side" aria-label="{e(tr('Bereiche', 'Sections'))}">{''.join(nav)}</nav>
 <main id="main"><div class="head"><h1>{e(title)}</h1>{period}</div>{notes}{body}</main></div>

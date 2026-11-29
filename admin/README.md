@@ -159,7 +159,8 @@ Client scopes → `kira-admin-dedicated` → Add mapper → By configuration:
 The admin user must be a member of the group of the admin interface (`ADMIN_UI_GROUP`, e.g. `kirahub-admins`). That
 group is separate from the admins of KIRA (`kira-admins`): membership in one gives nothing in the other. The e-mail address must be verified (`"email_verified": true`); the login service refuses others.
 A user removed from the group keeps access for at most 30 minutes (session refresh); at once:
-`https://<admin domain>/oauth2/sign_out`, or restart `admin-login`.
+"Log out" at the top right (it also ends the session at Keycloak – and with it the login to KIRA in this browser), or restart
+`admin-login`.
 
 The interface is in the language of KIRA (`KIRA_LANGUAGE`); every admin can switch between German and English at the
 top right. The choice is kept in the browser (cookie `kira_lang`) and changes nothing for others.
