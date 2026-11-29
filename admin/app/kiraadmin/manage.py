@@ -387,8 +387,11 @@ def page_agents(ctx):
             title = f'<a href="/agents/edit?f={e(a["file"])}">{title}</a>'
         if env.get("ICON") in (cfg.get("icon_files") or {}):
             title = f'<img class="agent-icon" src="/agent-icon/{e(env["ICON"])}" alt="" width="28" height="28"> ' + title
-        rows.append([title + (f' <span class="muted">{e(tr("vorausgewählt", "preselected"))}</span>' if env.get("DEFAULT") == "true" else ""),
-                     f"<code>{e(name)}</code>", e(env.get("MODEL", "")), e(", ".join(on) or "–"), e(", ".join(seen) or "–"),
+        # title, name, model and each group stay on one line; the abilities take the rest of the width
+        rows.append([f'<span class="nowrap">{title}</span>'
+                     + (f'<br><span class="muted">{e(tr("vorausgewählt", "preselected"))}</span>' if env.get("DEFAULT") == "true" else ""),
+                     f'<code class="nowrap">{e(name)}</code>', f'<span class="nowrap">{e(env.get("MODEL", ""))}</span>',
+                     e(", ".join(on) or "–"), "<br>".join(f'<span class="nowrap">{e(g)}</span>' for g in seen) or "–",
                      ui.pill("off", tr("ausgeblendet", "hidden")) if hidden else ui.pill("good", tr("sichtbar", "visible"))])
     new = f'<p class="export"><a href="/agents/edit">{e(tr("Neuen Agenten anlegen", "Create a new agent"))}</a></p>' if ctx.role == "admin" else ""
     body = ui.section(tr("Agenten", "Agents"),

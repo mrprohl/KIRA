@@ -148,6 +148,7 @@ button[disabled] { opacity: 0.5; cursor: not-allowed; }
 .field .hint { max-width: 78ch; }
 .field-off { display: none; }
 .flag { margin: 0 0 8px; } .form .flag .radio { font-weight: 600; margin: 0; } .flag .hint { margin: 1px 0 0 1.6em; }
+.nowrap { white-space: nowrap; }
 .agent-icon { vertical-align: middle; border-radius: 7px; margin-right: 4px; } .agent-icon.large { border-radius: 13px; }
 .icon-choice { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 4px 0 10px; }
 .icon-choice legend { font-weight: 600; padding: 0 6px; } .icon-choice p { margin: 0; } .icon-choice label { margin-top: 6px; }
