@@ -656,3 +656,62 @@ func TestInformAnswersWithNotice(t *testing.T) {
 		t.Fatal("unknown mode accepted")
 	}
 }
+
+func TestBifrostAnswerShapes(t *testing.T) {
+	// cloud models through Bifrost: higher max_tokens (thinking), JSON as tool call or as content parts
+	var seenMax []float64
+	var mu sync.Mutex
+	shape := "toolcall"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
+		seenMax = append(seenMax, req["max_tokens"].(float64))
+		s := shape
+		mu.Unlock()
+		safety := strings.Contains(fmt.Sprint(req["messages"]), "safety classifier")
+		ans := `{"personal_data": false, "secret": false, "categories": []}`
+		if safety {
+			ans = `{"level": "safe", "categories": []}`
+		}
+		var msg map[string]any
+		switch s {
+		case "toolcall":
+			msg = map[string]any{"content": "", "tool_calls": []any{map[string]any{"function": map[string]any{"arguments": ans}}}}
+		case "parts":
+			msg = map[string]any{"content": []any{map[string]any{"type": "text", "text": ans}}}
+		case "cut":
+			msg = map[string]any{"content": `{"categories":[],"personal_data":false,"sec`}
+		}
+		fr := "stop"
+		if s == "cut" {
+			fr = "length"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": msg, "finish_reason": fr}}})
+	}))
+	t.Cleanup(srv.Close)
+	g := newTestModeGuard(t, srv.URL)
+	logs := []string{}
+	g.Logf = func(f string, a ...any) { mu.Lock(); logs = append(logs, fmt.Sprintf(f, a...)); mu.Unlock() }
+	for _, s := range []string{"toolcall", "parts"} {
+		mu.Lock()
+		shape = s
+		mu.Unlock()
+		res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie wird das Wetter in "+s+"?")))
+		if res.Notice != nil {
+			t.Fatalf("%s: check failed: %+v %v", s, res.Notice, logs)
+		}
+	}
+	mu.Lock()
+	shape = "cut"
+	mu.Unlock()
+	res := handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Noch eine Frage?")))
+	if res.Notice == nil || !strings.Contains(strings.Join(logs, "\n"), "cut off (max_tokens)") {
+		t.Fatalf("cut-off answer not reported: %+v %v", res.Notice, logs)
+	}
+	for _, m := range seenMax {
+		if m < bifrostMinTokens {
+			t.Fatalf("max_tokens %v below %d", m, bifrostMinTokens)
+		}
+	}
+}

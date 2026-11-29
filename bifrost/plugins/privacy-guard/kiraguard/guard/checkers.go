@@ -136,6 +136,11 @@ func (c *checker) chatCall(ctx context.Context, backend, baseURL string, body ma
 	if backend == BackendBifrost {
 		key = c.cfg.bifrostKey
 		delete(body, "chat_template_kwargs") // vLLM only
+		// cloud models may think before answering, and that counts against max_tokens – too small a limit ends in an
+		// empty or cut-off JSON; only the short answer is billed as output beyond the thinking
+		if n, _ := body["max_tokens"].(int); n < bifrostMinTokens {
+			body["max_tokens"] = bifrostMinTokens
+		}
 	}
 	raw, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/chat/completions", bytes.NewReader(raw))
@@ -157,15 +162,54 @@ func (c *checker) chatCall(ctx context.Context, backend, baseURL string, body ma
 	}
 	var out struct {
 		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
+				Content   any `json:"content"`
+				ToolCalls []struct {
+					Function struct {
+						Arguments string `json:"arguments"`
+					} `json:"function"`
+				} `json:"tool_calls"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil || len(out.Choices) == 0 {
 		return "", fmt.Errorf("unexpected answer from %s: %s", baseURL, truncate(string(data), 200))
 	}
-	return out.Choices[0].Message.Content, nil
+	ch := out.Choices[0]
+	text := contentText(ch.Message.Content)
+	// some gateways deliver structured output as a tool call instead of the message text
+	if strings.TrimSpace(text) == "" && len(ch.Message.ToolCalls) > 0 {
+		text = ch.Message.ToolCalls[0].Function.Arguments
+	}
+	if strings.TrimSpace(text) == "" || ch.FinishReason == "length" {
+		if ch.FinishReason == "length" && !strings.Contains(text, "}") {
+			return "", fmt.Errorf("answer cut off (max_tokens) from %s: %s", baseURL, truncate(text, 120))
+		}
+	}
+	return text, nil
+}
+
+// bifrostMinTokens: output limit for checks through Bifrost (cloud models, see chatCall).
+const bifrostMinTokens = 2048
+
+// contentText: message content as a string, or the text parts of a content list.
+func contentText(v any) string {
+	switch c := v.(type) {
+	case string:
+		return c
+	case []any:
+		var b strings.Builder
+		for _, part := range c {
+			if m, ok := part.(map[string]any); ok {
+				if t, ok := m["text"].(string); ok {
+					b.WriteString(t)
+				}
+			}
+		}
+		return b.String()
+	}
+	return ""
 }
 
 // privacy checks one piece with the privacy checker (structured JSON output).
