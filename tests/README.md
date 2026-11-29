@@ -10,7 +10,7 @@ run by hand. All values in the tests are invented (`example.com`, `192.168.50.x`
 | `run-checks.sh shell` | every `*.sh`: `bash -n` and shellcheck (severity warning) | shellcheck |
 | `run-checks.sh python` | every `*.py` compiles | Python |
 | `run-checks.sh js` | `kira/scripts/agent-groups.js` (roles and agents per group, code execution per group) and `builder-sync.js` with a mocked LibreChat database | Node.js |
-| `run-checks.sh docs` | the document services (`docs/app`): sync, search, download, templates, retiring an agent – with mocks for NAS, Onyx and Bifrost | packages of `docs/app/requirements.txt` |
+| `run-checks.sh docs` | the document services (`docs/app`): sync, search, download, templates, retiring an agent – with mocks for NAS, Onyx and Bifrost | packages of `docs/app/requirements.txt`, poppler-utils |
 | `run-checks.sh guard` | the privacy guard (`bifrost/plugins/privacy-guard`): patterns, levels, decisions, answers | Go 1.24+ |
 | `run-checks.sh compose` | the vLLM compose file (GPU servers) with every env template | Docker Compose |
 | `setup/run-profiles.sh` | `setup.sh` from start to end with 13 answer profiles (full, small, privacy guard in test mode, English, without Slack, without OpenAI, without Anthropic, Azure image model …); afterwards every generated `librechat.yaml` against LibreChat's schema and `docker compose config` of every stack switched on | root, Docker, pexpect, a throw-away machine |

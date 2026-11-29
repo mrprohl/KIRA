@@ -16,20 +16,20 @@ jobs:
     env:
       KIRA_CHECKS_STRICT: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: stable
           cache: false
       - name: Tools
         run: |
-          command -v shellcheck || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
+          sudo apt-get update -q && sudo apt-get install -y -q shellcheck poppler-utils
           pip install -q -r docs/app/requirements.txt
           (cd tests/librechat && npm ci --no-audit --no-fund)
       - name: Secrets
@@ -51,8 +51,8 @@ jobs:
     name: setup.sh with all answer profiles
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
       - name: Tools
@@ -64,7 +64,7 @@ jobs:
         run: sudo env "PATH=$PATH" KIRA_TEST_OVERWRITE_OPT=yes tests/setup/run-profiles.sh
       - name: Logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: setup-logs
           path: tests/out/
@@ -74,8 +74,8 @@ jobs:
     name: German documentation (PDF)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Tools
@@ -85,7 +85,7 @@ jobs:
           playwright install --with-deps chromium
       - name: Build
         run: python3 docs-de/build-pdf.py docs-de/KIRA-Dokumentation-de.pdf
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: KIRA-Dokumentation-de
           path: docs-de/KIRA-Dokumentation-de.pdf

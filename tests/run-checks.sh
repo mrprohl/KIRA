@@ -8,7 +8,7 @@
 # shell   bash -n and shellcheck (severity warning) for every *.sh
 # python  every *.py compiles
 # js      tests of kira/scripts/agent-groups.js and builder-sync.js (node)
-# docs    tests of the document services (needs the packages of docs/app/requirements.txt)
+# docs    tests of the document services (needs the packages of docs/app/requirements.txt and poppler-utils)
 # guard   Go tests of the privacy guard (needs Go)
 # secrets tests/secret-scan.py
 # compose the vLLM compose file with every env template (the stacks on the KIRA server: setup/run-profiles.sh)
@@ -50,7 +50,11 @@ for c in "${CHECKS[@]}"; do
       fi ;;
     docs)
       python3 tests/docs/test_retire.py || failed=1
-      python3 tests/docs/test_docs.py 2>&1 | tail -3; [ "${PIPESTATUS[0]}" -eq 0 ] || failed=1 ;;
+      if need pdftoppm; then   # poppler-utils, as in the image of the document services
+        log=$(mktemp)
+        if python3 tests/docs/test_docs.py > "$log" 2>&1; then tail -3 "$log"; else cat "$log"; failed=1; fi
+        rm -f "$log"
+      fi ;;
     guard) if need go; then tests/guard/run.sh || failed=1; fi ;;
     compose)
       if need docker; then
