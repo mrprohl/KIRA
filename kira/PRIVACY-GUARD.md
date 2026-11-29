@@ -236,7 +236,7 @@ How it works:
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (only count, checks in the background) · `inform` (notice, refuse what the strictness refuses, the agent model answers everything else) · `enforce` (answer locally, refuse) – section "Modes at a glance" | `observe` |
 | `GUARD_LANGUAGE` | language of the notices and refusals users see, only if it should differ from `KIRA_LANGUAGE` (section "Texts") | `KIRA_LANGUAGE` |
-| `GUARD_SLACK` | weekly counts to Slack | asked |
+| `GUARD_SLACK` | weekly counts to Slack (only with `SLACK=true`) | asked (with Slack) |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_SAFETY_LEVEL` | strictness of the safety check, 1 (lax) to 10 (strict) – section "Strictness of the safety check" | `5` (asked) |
 | `GUARD_BLOCK_CATEGORIES` | expert override of the safety level: `Unsafe` in these Qwen3Guard categories is refused, in no other (comma-separated, e.g. `Violent,Jailbreak`) | empty = from the level (not asked) |

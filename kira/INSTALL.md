@@ -109,6 +109,7 @@ Answers for this server:
 |---|---|
 | Domain for KIRA | `kira.example.com` |
 | Language of KIRA | `de` (or `en`: texts, agents, notices and reports in English) |
+| Messages to Slack? | `yes` if you have a Slack incoming webhook (from step 1; asked later), otherwise `no` |
 | upstream reverse proxy | `<PROXY-IP>` |
 | upstream proxy gets the certificates | `yes` if the proxy (e.g. nginx with certbot) has the Let's Encrypt certificates – Caddy then uses an internal one; `no` = Caddy gets its own via HTTP-01 (the proxy forwards `/.well-known/acme-challenge/` on port 80) |
 | E-mail address for Let's Encrypt | only without certificates from the proxy: a mailbox that is read, e.g. `kira@example.com` (expiry warnings) |
@@ -143,7 +144,8 @@ Answers for this server:
 | Name of the external service | one name per service (e.g. `automation`, `crm`), then its existing key; empty = done |
 | budgets | from step 1 |
 | Onyx: key for KIRA | leave **empty** (comes in step 7 – Onyx only exists after the first start) |
-| Monitoring with Uptime Kuma? | `yes` (or `no` – then container problems only to Slack) |
+| Monitoring with Uptime Kuma? | `yes` (or `no` – then container problems only to Slack, if switched on) |
+| Slack incoming webhook URL | only with Slack: from step 1 |
 | Uptime Kuma push URLs | from step 1, internal IP of Uptime Kuma |
 | Start the stacks now? | `yes` |
 

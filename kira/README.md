@@ -220,6 +220,7 @@ restarts the affected services.
 | `LAN_BLOCK` | LAN block for all containers with internet access |
 | `KIRA_ALLOWED_IPS` | optional, not asked: KIRA only from these IPs or networks (space-separated; empty = everyone) – also covers the downloads of the documents |
 | `KIRA_TIMEZONE` | time zone of the containers (logs, budgets per day, deletion times) – taken from the host on the first run, not asked |
+| `SLACK` | optional messages to Slack (incoming webhook, asked by `setup.sh`, stored in `env/monitoring.env`): budget warnings, failed backups, container problems without Uptime Kuma, monthly cost report, errors of the builder sync and – with `GUARD_SLACK` – the weekly counts of the privacy guard. `false`: no webhook, the messages only go to syslog |
 | `UPTIME_KUMA` | optional monitoring with Uptime Kuma: push monitors "KIRA Container" (every 5 min) and "KIRA Backup"; the push URLs are in `env/monitoring.env`. `false`: container problems go to Slack when they start, change or end, failed backups always go to Slack; without Slack only to syslog (`journalctl -t kira-monitor`, `-t kira-backup`) |
 | `UPSTREAM_PROXY_IP` | upstream reverse proxy: Caddy only trusts it for the client IP, certificates via HTTP-01 only |
 | `UPSTREAM_PROXY_CERTS` | `true` = the upstream proxy gets the certificates (Let's Encrypt there); Caddy uses an internal certificate (`local_certs`), needs no Let's Encrypt and no port 80 from the internet – the proxy connects with HTTPS; to check Caddy's certificate there, trust Caddy's root (`docker exec caddy cat /data/caddy/pki/authorities/local/root.crt`, nginx: `proxy_ssl_verify on; proxy_ssl_trusted_certificate …`) |
@@ -527,7 +528,7 @@ Embeddings, images and speech can stay without replacement
 | Models, budgets, keys | `/opt/bifrost/config/bifrost.json` (authoritative, changes in the web interface are lost on restart), then `docker restart bifrost` |
 | Add an external service | add `VK_EXT_<NAME>=sk-bf-…` to `/opt/bifrost/env/bifrost.env` (`openssl rand -hex 24`), create a virtual key `vk-<name>` with budget in `bifrost.json` like the existing ones, `docker restart bifrost`; the service uses the LLM API with this key |
 | Change the terms of use | edit `config/terms-of-use.md`, `bash /opt/kira/setup.sh`, then `scripts/terms-reset.sh` – all users have to accept again (LibreChat does not remember a version) |
-| Costs per user/key | `/opt/kira/scripts/usage-report.sh current` (monthly to Slack automatically; Slack messages in the language of KIRA) |
+| Costs per user/key | `/opt/kira/scripts/usage-report.sh current` (with `SLACK=true` monthly to Slack automatically, in the language of KIRA) |
 | Monitoring | cron every 5 min: health of all containers of the switched-on stacks, incl. the code interpreter → Uptime Kuma push "KIRA Container" (with `UPTIME_KUMA=true`, otherwise problems → Slack), budget warnings → Slack |
 | Own agents (builder and model groups) | cron every 5 min `scripts/builder-sync.py` (only with `builder.…` in `agents/groups.env`); check `python3 /opt/kira/scripts/builder-sync.py --dry-run`, log `journalctl -t kira-builders` |
 | Backup | daily at 02:30 to `/var/backups/kira/<date>/` (Bifrost DB, MongoDB, RAG, Onyx DB, uploads, state of the document sync and download log, `/opt` stacks incl. secrets), 14 days; push "KIRA Backup" (with Uptime Kuma), errors → Slack |
