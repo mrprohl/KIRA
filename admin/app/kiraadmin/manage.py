@@ -686,6 +686,21 @@ def save_groups(ctx, form):
                 raise FormError(tr(f"Modellgruppe „{line.strip()}“: Form Gruppe=anbieter/modell,anbieter/modell.",
                                    f"Model group \"{line.strip()}\": form group=provider/model,provider/model."))
             g["model_groups"][name] = items
+        # own agents need both: who may build (the group) and with which models (at least one model group)
+        if g["builder"] and not g["model_groups"]:
+            raise FormError(tr(f"Die Gruppe {g['builder']} darf eigene Agenten bauen, aber es ist keine Modellgruppe eingetragen – "
+                               "niemand bekäme ein Modell. Tragen Sie unter „Modellgruppen“ mindestens eine Zeile ein, z. B. "
+                               "kira-model-default=anthropic/claude-haiku-5-5, oder leeren Sie das Feld der Gruppe, wenn "
+                               "niemand eigene Agenten bauen soll.",
+                               f"The group {g['builder']} may build own agents, but no model group is entered – nobody would get "
+                               "a model. Enter at least one line under \"Model groups\", e.g. "
+                               "kira-model-default=anthropic/claude-haiku-5-5, or empty the field of the group if nobody is to "
+                               "build own agents."))
+        if g["model_groups"] and not g["builder"]:
+            raise FormError(tr("Modellgruppen wirken nur zusammen mit der Gruppe, die eigene Agenten bauen darf – tragen Sie sie "
+                               "ein oder leeren Sie die Modellgruppen.",
+                               "Model groups only work together with the group that may build own agents – enter it or empty "
+                               "the model groups."))
     except FormError as err:
         ctx.notes.append(("critical", str(err)))
         return page_groups(ctx, g)

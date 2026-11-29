@@ -444,6 +444,10 @@ class ManageTests(unittest.TestCase):
         self.assertIn("BUILDER_GROUP=kira-builder\nbuilder.kira-model-default=anthropic/claude-haiku-5-5,openai/gpt-6-luna\n", text)
         self.assertIn("keinen Agenten", self.post("/groups/save", dict(base, rows="1"))[2])
         self.assertIn("Modellgruppe", self.post("/groups/save", dict(base, rows="1", a0="kira", model_groups="x=kein modell"))[2])
+        # own agents: the builder group and at least one model group belong together
+        self.assertIn("keine Modellgruppe", self.post("/groups/save", dict(base, rows="1", a0="kira", model_groups=""))[2])
+        self.assertIn("nur zusammen", self.post("/groups/save", dict(base, rows="1", a0="kira", builder=""))[2])
+        self.assertIn('name="payload"', self.post("/groups/save", dict(base, rows="1", a0="kira", builder="", model_groups=""))[2])
         # the group without the check is a switch: no row needed, but not the admins' group
         page = self.post("/groups/save", dict(base, rows="1", a0="kira", exempt="kira-wo-guard"))[2]
         self.assertIn("GUARD_EXEMPT_GROUP=kira-wo-guard\n", self.confirm(page)["ops"][0]["text"])
