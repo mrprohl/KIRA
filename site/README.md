@@ -56,6 +56,7 @@ The page is the public front door, so it does as little as possible:
 - **The login is not here:** "Log in" is a plain link to `https://<KIRA_DOMAIN>`, written when the page is built – no
   redirect parameter anyone could bend. The login itself happens at Keycloak ([SECURITY.md](../kira/SECURITY.md),
   section "Login check").
-- **No tracking:** no analytics, no fonts or scripts from other servers; Caddy keeps its normal access log.
+- **No tracking:** no analytics, no fonts or scripts from other servers. Caddy writes no access log either – only
+  start messages and errors (`docker logs caddy`); requests are logged by an upstream proxy, if there is one.
 
 Check it from the outside, together with the login: `python3 -I /opt/kira/scripts/login-check.py`.

@@ -61,7 +61,8 @@ Die Seite ist die öffentliche Eingangstür, also tut sie so wenig wie möglich:
 - **Die Anmeldung liegt nicht hier:** „Anmelden“ ist ein einfacher Link auf `https://<KIRA_DOMAIN>`, der beim Bauen
   der Seite geschrieben wird – kein Weiterleitungs-Parameter, den jemand verbiegen könnte. Die Anmeldung selbst
   läuft bei Keycloak ([Sicherheit](../kira/SECURITY.md), Abschnitt „Anmeldung prüfen“).
-- **Kein Tracking:** keine Analyse, keine Schriften oder Skripte von fremden Servern; Caddy führt sein normales
-  Zugriffsprotokoll.
+- **Kein Tracking:** keine Analyse, keine Schriften oder Skripte von fremden Servern. Caddy schreibt auch kein
+  Zugriffsprotokoll – nur Startmeldungen und Fehler (`docker logs caddy`); Anfragen protokolliert ein vorgeschalteter
+  Proxy, falls es einen gibt.
 
 Von außen prüfen, zusammen mit der Anmeldung: `python3 -I /opt/kira/scripts/login-check.py`.
