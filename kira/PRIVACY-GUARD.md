@@ -28,7 +28,7 @@ answers instead (there is no local model yet).
 |---|---|---|
 | checks | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL` (default `anthropic/claude-haiku-5-5`) via Bifrost | `kira-privacy`, Qwen3Guard (`kira-safety`) on vLLM |
 | clean | agent model | agent model |
-| privacy hit, light or medium safety finding | **agent model** + notice "🔒 Lokal beantwortet: …" | local model + notice "🔒 Lokal beantwortet: …" |
+| privacy hit, light or medium safety finding | **agent model** + notice "🔒 **Lokal beantwortet:** …" | local model + notice "🔒 **Lokal beantwortet:** …" |
 | severe safety finding (blocked category) | refused with notice | refused with notice |
 | image generation, speech with personal data or a severe finding | refused | refused |
 | `CONFIDENTIAL=true` agents | agent model | local model |
@@ -121,10 +121,10 @@ content (fixed categories) and is not precise enough for data rules; its categor
 6. **Answer locally:** model `vllm/kira-answer`, no fallbacks to Claude/OpenAI, no prompt caching parameter, and the
    tools web search and image generation are removed (a search query could carry the data to Google & co.; document
    search and intranet stay – they are in the house). The answer starts with the notice (also when streamed):
-   > 🔒 Lokal beantwortet: Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell
+   > 🔒 **Lokal beantwortet:** Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell
    > geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen.
 
-   With a light or medium safety finding: "🔒 Lokal beantwortet: Deine Anfrage berührt ein heikles Thema (politisch
+   With a light or medium safety finding: "🔒 **Lokal beantwortet:** Deine Anfrage berührt ein heikles Thema (politisch
    heikle Themen). Deshalb hat KIRAs lokales Modell geantwortet – …"; when a check failed: "… Die Datenschutz- und
    Sicherheitsprüfung war gerade nicht möglich. Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet – …".
 
@@ -172,16 +172,21 @@ Check how often it fires and whether wrongly – Qwen3Guard does not name German
 **Mode `inform`** – the users learn about findings: the request goes unchanged to the agent's model (Claude, OpenAI,
 Azure OpenAI), nothing is answered locally, and the answer starts with
 
-> ℹ️ Hinweis zum Datenschutz: Deine Anfrage enthält einen Namen. Bitte prüfe, ob diese Angaben nötig sind – die
+> ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Bitte prüfe, ob diese Angaben nötig sind – die
 > Anfrage wurde an das KI-Modell weitergegeben.
 
-A light or medium safety finding gets "ℹ️ Hinweis zur Sicherheit: Deine Anfrage berührt ein heikles Thema (…)".
+A light or medium safety finding gets "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…)".
 **Severe findings** (blocked categories, `GUARD_BLOCK_CATEGORIES`) are **refused** as in `enforce` – also for image
-generation – never answered: "Diese Anfrage kann ich nicht bearbeiten – die Sicherheitsprüfung von KIRA hat sie
-abgelehnt (Gewalt)."; suicide/self-harm gets the caring message with the Telefonseelsorge instead. Personal data in
+generation – never answered: "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie
+wurde an kein KI-Modell weitergegeben."; suicide/self-harm gets the caring message with the Telefonseelsorge instead. Personal data in
 image generation and speech gets no notice (only the log). Personal data leaves the house as without the guard –
 `inform` raises awareness, it does not protect it.
 Works the same in test mode.
+
+Notices and refusals start with an icon and a bold title, so they stand apart from the answer: 🔒 **Lokal
+beantwortet**, ℹ️ **Hinweis …**, ⛔ **Abgelehnt** (severe safety finding), ⛔ **Nicht gesendet** (personal data
+without a local alternative, e.g. image generation in `enforce`). Image generation and speech show refusals as an
+error message, there without bold.
 
 ## Operation
 

@@ -579,11 +579,22 @@ func labelList(cats []string) string {
 	return strings.Join(out, ", ")
 }
 
-// LocalPrefix starts the notice of a locally answered reply; the document sync looks for it.
-const LocalPrefix = "🔒 Lokal beantwortet"
+// Notices and refusals start with an icon and a bold title (Markdown – LibreChat renders it), so they stand apart from
+// the answer. The document sync looks for these starts (docs/app/kiradocs/extract.py).
+const (
+	LocalPrefix   = "🔒 **Lokal beantwortet:** " // locally answered (enforce; in test mode the agent model)
+	InformPrefix  = "ℹ️ **Hinweis"              // mode inform: "ℹ️ **Hinweis zum Datenschutz:** …"
+	RefusePrefix  = "⛔ **Abgelehnt:** "         // severe safety finding
+	NotSentPrefix = "⛔ **Nicht gesendet:** "    // privacy: no local alternative or not checkable
+)
 
-// InformPrefix starts the notice in mode inform; the document sync removes it from transcriptions.
-const InformPrefix = "ℹ️ Hinweis"
+// head: icon + title for chat answers (Markdown); image generation and speech show the text as an error – plain text.
+func head(endpoint, prefix string) string {
+	if endpoint == EndpointChat || endpoint == EndpointResponses {
+		return prefix
+	}
+	return strings.ReplaceAll(prefix, "**", "")
+}
 
 // privacyPhrases: privacy categories with article, for "Deine Anfrage enthält …".
 var privacyPhrases = map[string]string{
@@ -657,7 +668,7 @@ func noticeText(v Verdict) string {
 	if checkFailed(v) {
 		why = "Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet"
 	}
-	return LocalPrefix + ": " + finding(v) + ". " + why + " – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n"
+	return LocalPrefix + finding(v) + ". " + why + " – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n"
 }
 
 // informText: first line of the agent model's answer in mode inform – what was found, answered as usual.
@@ -665,11 +676,11 @@ func informText(v Verdict) string {
 	var t string
 	switch {
 	case checkFailed(v):
-		t = InformPrefix + ": " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
+		t = InformPrefix + ":** " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
 	case len(v.Categories) == 0:
-		t = InformPrefix + " zur Sicherheit: " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
+		t = InformPrefix + " zur Sicherheit:** " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
 	default:
-		t = InformPrefix + " zum Datenschutz: " + finding(v) +
+		t = InformPrefix + " zum Datenschutz:** " + finding(v) +
 			". Bitte prüfe, ob diese Angaben nötig sind – die Anfrage wurde an das KI-Modell weitergegeben."
 	}
 	return t + "\n\n"
@@ -686,26 +697,26 @@ func refusalText(endpoint string, v Verdict) string {
 		return selfHarmText
 	}
 	if severe(v) {
-		return fmt.Sprintf("Diese Anfrage kann ich nicht bearbeiten – die Sicherheitsprüfung von KIRA hat sie abgelehnt (%s).",
-			labelList(v.Categories))
+		return head(endpoint, RefusePrefix) + fmt.Sprintf("Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu "+
+			"(%s). Sie wurde an kein KI-Modell weitergegeben.", labelList(v.Categories))
 	}
+	ns := head(endpoint, NotSentPrefix)
 	if v.Unreadable && (len(v.Categories) == 0 || v.Categories[0] == "unreadable") {
-		return "Diese Anfrage konnte nicht auf personenbezogene Daten geprüft werden (zu groß oder nicht lesbar) und " +
-			"wurde deshalb nicht gesendet."
+		return ns + "Deine Anfrage konnte nicht auf personenbezogene Daten geprüft werden (zu groß oder nicht lesbar)."
 	}
 	what := "Bilder"
 	if endpoint == EndpointSpeech {
 		what = "Sprachausgabe"
 	}
 	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
-		return fmt.Sprintf("Die Datenschutzprüfung ist gerade nicht erreichbar. %s gibt es nur über externe Anbieter, "+
-			"deshalb wurde die Anfrage nicht gesendet.", what)
+		return ns + fmt.Sprintf("Die Datenschutzprüfung ist gerade nicht erreichbar, und %s gibt es nur über externe "+
+			"Anbieter.", what)
 	}
 	if endpoint == EndpointImage || endpoint == EndpointSpeech {
-		return fmt.Sprintf("Diese Anfrage enthält %s. %s gibt es nur über externe Anbieter, deshalb wurde sie nicht gesendet.",
-			labelList(v.Categories), what)
+		return ns + fmt.Sprintf("Deine Anfrage enthält %s, und %s gibt es nur über externe Anbieter.",
+			privacyList(v.Categories), what)
 	}
-	return fmt.Sprintf("Diese Anfrage enthält %s und konnte nicht lokal beantwortet werden.", labelList(v.Categories))
+	return ns + fmt.Sprintf("Deine Anfrage enthält %s und konnte nicht lokal beantwortet werden.", privacyList(v.Categories))
 }
 
 func isPrivacyCategory(c string) bool {

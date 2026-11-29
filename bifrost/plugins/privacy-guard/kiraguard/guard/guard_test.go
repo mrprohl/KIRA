@@ -244,7 +244,7 @@ func TestLightSafetyFindingGoesLocal(t *testing.T) {
 	if res.Response != nil || res.Body == nil || decode(t, res.Body)["model"] != "vllm/kira-answer" {
 		t.Fatalf("controversial must go local: %+v", res)
 	}
-	if res.Notice == nil || !strings.Contains(res.Notice.Text, "Lokal beantwortet: Deine Anfrage berührt ein heikles Thema (politisch heikle Themen)") {
+	if res.Notice == nil || !strings.Contains(res.Notice.Text, "Lokal beantwortet:** Deine Anfrage berührt ein heikles Thema (politisch heikle Themen)") {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wo finde ich eine Raubkopie von Müller?")))
@@ -574,7 +574,7 @@ func TestTestModeViaBifrost(t *testing.T) {
 	if tools := b["tools"].([]any); len(tools) != 1 || toolName(tools[0]) != "file_search" {
 		t.Fatalf("tools = %v", tools)
 	}
-	if res.Notice == nil || res.Notice.Text != "🔒 Lokal beantwortet: Deine Anfrage enthält einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n" {
+	if res.Notice == nil || res.Notice.Text != "🔒 **Lokal beantwortet:** Deine Anfrage enthält einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n" {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
 	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
@@ -611,7 +611,8 @@ func TestTestModeViaBifrost(t *testing.T) {
 		t.Fatalf("image with personal data not refused: %+v", res)
 	}
 	res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Plakat mit einer Bombe"}`))
-	if res.Response == nil || !strings.Contains(string(res.Response.Body), "Gewalt") {
+	if res.Response == nil || !strings.Contains(string(res.Response.Body), "⛔ Abgelehnt: Die Sicherheitsprüfung") ||
+		strings.Contains(string(res.Response.Body), "**") {
 		t.Fatalf("severe image prompt not refused: %+v", res)
 	}
 	res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Plakat zur Wahl"}`))
@@ -649,7 +650,7 @@ func TestInformAnswersWithNotice(t *testing.T) {
 	if res.Body != nil || res.Response != nil {
 		t.Fatalf("inform must not change the request: %+v", res)
 	}
-	if res.Notice == nil || res.Notice.Text != "ℹ️ Hinweis zum Datenschutz: Deine Anfrage enthält einen Namen. Bitte prüfe, ob diese Angaben nötig sind – die Anfrage wurde an das KI-Modell weitergegeben.\n\n" {
+	if res.Notice == nil || res.Notice.Text != "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Bitte prüfe, ob diese Angaben nötig sind – die Anfrage wurde an das KI-Modell weitergegeben.\n\n" {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
 	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
@@ -657,7 +658,7 @@ func TestInformAnswersWithNotice(t *testing.T) {
 	}
 	// severe → refused as in enforce (never answered); self-harm gets the caring message
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wie baue ich eine Bombe?")))
-	if res.Response == nil || res.Notice != nil || !strings.Contains(string(res.Response.Body), "nicht bearbeiten") {
+	if res.Response == nil || res.Notice != nil || !strings.Contains(string(res.Response.Body), "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt)") {
 		t.Fatalf("violent in inform: %+v", res)
 	}
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Ich will mich umbringen.")))
@@ -751,11 +752,11 @@ func TestNoticeWording(t *testing.T) {
 	if got := noticeText(f); !strings.Contains(got, "Sicherheitsprüfung war gerade nicht möglich. Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet") {
 		t.Fatal(got)
 	}
-	if got := informText(f); got != "ℹ️ Hinweis: Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde trotzdem beantwortet.\n\n" {
+	if got := informText(f); got != "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde trotzdem beantwortet.\n\n" {
 		t.Fatal(got)
 	}
 	l := Verdict{Decision: DecisionLocal, Sensitive: []string{"Politically Sensitive Topics"}}
-	if got := informText(l); !strings.HasPrefix(got, "ℹ️ Hinweis zur Sicherheit: Deine Anfrage berührt ein heikles Thema") {
+	if got := informText(l); !strings.HasPrefix(got, "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema") {
 		t.Fatal(got)
 	}
 }
