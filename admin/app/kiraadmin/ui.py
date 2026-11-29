@@ -67,6 +67,7 @@ def page(ctx, active, title, body, periods=True):
 <body>
 <a class="skip" href="#main">{e(tr("Zum Inhalt", "Skip to content"))}</a>
 <header class="top"><a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28"><span>KIRA<span class="hub">hub</span> Admin</span></a>
+<nav class="lang" aria-label="{e(tr('Sprache', 'Language'))}"><a href="/lang/de?back={e(ctx.path)}" lang="de"{CURRENT if tr('de', 'en') == 'de' else ''}>Deutsch</a><a href="/lang/en?back={e(ctx.path)}" lang="en"{CURRENT if tr('de', 'en') == 'en' else ''}>English</a></nav>
 <p class="who">{e(ctx.user)}<span>{e(role)}</span></p></header>
 {band}
 <div class="frame"><nav class="side" aria-label="{e(tr('Bereiche', 'Sections'))}">{''.join(nav)}</nav>

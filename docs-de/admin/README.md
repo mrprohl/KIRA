@@ -170,6 +170,9 @@ Der Admin-Nutzer muss Mitglied der Admin-Gruppe (`kira-admins`) sein – oder, o
 Wer aus der Gruppe entfernt wird, behält den Zugang höchstens 30 Minuten (Erneuerung der Sitzung); sofort:
 `https://<Admin-Domain>/oauth2/sign_out` oder `admin-login` neu starten.
 
+Die Oberfläche erscheint in der Sprache von KIRA (`KIRA_LANGUAGE`); jeder Admin kann oben rechts zwischen Deutsch und
+Englisch umschalten. Die Wahl bleibt im Browser (Cookie `kira_lang`) und ändert für andere nichts.
+
 ## Betrieb und Fehlersuche
 
 | Aufgabe | So geht es |

@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from . import manage, ui
 from .audit import REASON_MIN, UNLOCK_MINUTES, AuditLog, Unlocks
-from .common import LANG, Pseudonyms, env, fmt_dt, fmt_num, fmt_usd, local, now, parse_ts, setup_logging, tr
+from .common import Pseudonyms, env, fmt_dt, fmt_num, fmt_usd, lang, local, now, parse_ts, set_lang, setup_logging, tr
 from .ui import e
 
 log = setup_logging("admin-web")
@@ -322,7 +322,7 @@ def export_link(ctx, kind):
 def csv_costs(ctx, kind):
     bf = ctx.app.bifrost
     out = io.StringIO()
-    w = csv.writer(out, delimiter=";" if LANG == "de" else ",")
+    w = csv.writer(out, delimiter=";" if lang() == "de" else ",")
     if kind == "day":
         w.writerow(["day", "requests", "errors", "cost_usd"])
         for r in bf.by_day(ctx.start, ctx.end):
@@ -711,6 +711,11 @@ class Handler(BaseHTTPRequestHandler):
                               extra=[("Content-Disposition", f'attachment; filename="{result[1]}"')])
         return self._send(200, result)
 
+    def _language(self):
+        """The language the admin chose (cookie kira_lang) for this request; without it the language of KIRA."""
+        m = re.search(r"(?:^|;\s*)kira_lang=(de|en)(?:;|$)", self.headers.get("Cookie") or "")
+        set_lang(m.group(1) if m else None)
+
     def do_GET(self):  # noqa: N802
         url = urlsplit(self.path)
         path = url.path.rstrip("/") or "/"
@@ -718,6 +723,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._plain(200, "ok")
         if path.startswith("/static/"):
             return self._static(path[len("/static/"):])
+        self._language()
+        if path in ("/lang/de", "/lang/en"):             # only a display preference: no login state, nothing is changed
+            back = parse_qs(url.query).get("back", ["/"])[0]
+            if not re.fullmatch(r"/[A-Za-z0-9/_-]*", back) or back.startswith("//"):
+                back = "/"
+            return self._send(303, "", extra=[("Location", back), ("Set-Cookie", f"kira_lang={path[-2:]}; Path=/; Max-Age=31536000; "
+                                                                                  "Secure; HttpOnly; SameSite=Lax")])
         ctx = self._context(path, parse_qs(url.query))
         if not ctx:
             return None
@@ -739,6 +751,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         url = urlsplit(self.path)
         path = url.path.rstrip("/")
+        self._language()
         ctx = self._context(path, {})
         if not ctx:
             return None

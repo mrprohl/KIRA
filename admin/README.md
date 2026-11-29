@@ -160,6 +160,9 @@ role `admin`. The e-mail address must be verified (`"email_verified": true`); th
 A user removed from the group keeps access for at most 30 minutes (session refresh); at once:
 `https://<admin domain>/oauth2/sign_out`, or restart `admin-login`.
 
+The interface is in the language of KIRA (`KIRA_LANGUAGE`); every admin can switch between German and English at the
+top right. The choice is kept in the browser (cookie `kira_lang`) and changes nothing for others.
+
 ## Operation and troubleshooting
 
 | Task | How |

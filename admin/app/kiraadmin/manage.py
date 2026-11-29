@@ -15,7 +15,7 @@ import secrets
 
 from . import settings as cfgschema
 from . import ui
-from .common import LANG, fmt_dt, now, parse_ts, tr
+from .common import fmt_dt, lang, now, parse_ts, tr
 from .ui import e
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
@@ -216,7 +216,7 @@ def confirm_page(ctx, active, title, ops, back):
                 parts.append(f'<h3><code>setup.env: {e(key)}</code></h3>' + diff_html(current.get(key, ""), value, key))
         elif op["op"] == "secret":
             changed = True
-            label = cfgschema.load()["secret_ids"][op["id"]]["label"][LANG]
+            label = cfgschema.load()["secret_ids"][op["id"]]["label"][lang()]
             parts.append(f'<h3>{e(label)} <span class="muted">{e(tr("wird neu gesetzt (Wert nicht angezeigt)", "is set anew (value not shown)"))}</span></h3>')
         elif op["op"] == "revert":
             changed = True
@@ -628,10 +628,10 @@ def page_settings(ctx, values=None, sec_id=None):
     current = dict(cfg.get("settings") or {})
     shown = dict(current, **(values or {}))
     locked = () if cfg.get("protected_editable") else [f["key"] for f in section["fields"] if f.get("protected")]
-    tabs = "".join(f'<a href="/settings?s={e(s["id"])}"{ui.CURRENT if s["id"] == section["id"] else ""}>{e(s["title"][LANG])}</a>'
+    tabs = "".join(f'<a href="/settings?s={e(s["id"])}"{ui.CURRENT if s["id"] == section["id"] else ""}>{e(s["title"][lang()])}</a>'
                    for s in schema["sections"])
     disabled = "" if ctx.role == "admin" else " disabled"
-    fields = cfgschema.render(schema, section, shown, LANG, locked=locked, given=cfg.get("secrets_set") or (),
+    fields = cfgschema.render(schema, section, shown, lang(), locked=locked, given=cfg.get("secrets_set") or (),
                              examples=dict(cfg.get("models") or {}, **(cfg.get("models_own") or {})))
     form = (f'<form class="form form-wide settings" method="post" action="/settings/save">{ctx.csrf_field()}'
             f'<input type="hidden" name="_section" value="{e(section["id"])}">{fields}'
@@ -643,7 +643,7 @@ def page_settings(ctx, values=None, sec_id=None):
                          "oder die Oberfläche, wenn dort ADMIN_EDIT_PROTECTED=true in env/setup.env steht.",
                          "Protected settings (allowed IPs, LAN block, privacy guard, logging) are changed on the server only – or "
                          "here, once ADMIN_EDIT_PROTECTED=true is set in env/setup.env there.")
-    body = f'<nav class="tabs" aria-label="{e(tr("Abschnitte", "Sections"))}">{tabs}</nav>' + ui.section(section["title"][LANG], form, hint)
+    body = f'<nav class="tabs" aria-label="{e(tr("Abschnitte", "Sections"))}">{tabs}</nav>' + ui.section(section["title"][lang()], form, hint)
     return ui.page(ctx, "settings", tr("Einstellungen", "Settings"), body, periods=False)
 
 
@@ -655,7 +655,7 @@ def save_settings(ctx, form):
         return None
     current = dict(cfg.get("settings") or {})
     locked = () if cfg.get("protected_editable") else [f["key"] for f in section["fields"] if f.get("protected")]
-    values, secrets, errors = cfgschema.read_form(schema, section, form, current, LANG, locked=locked)
+    values, secrets, errors = cfgschema.read_form(schema, section, form, current, lang(), locked=locked)
     if errors:
         for err in errors:
             ctx.notes.append(("critical", err))

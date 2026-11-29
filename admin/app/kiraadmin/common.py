@@ -5,15 +5,27 @@ import hmac
 import logging
 import os
 import re
+import threading
 import zoneinfo
 
-# KIRA_LANGUAGE (from env/setup.env via setup.sh): language of the interface
-LANG = os.environ.get("KIRA_LANGUAGE", "de") if os.environ.get("KIRA_LANGUAGE") in ("de", "en") else "de"
+# KIRA_LANGUAGE (from env/setup.env via setup.sh): language of the interface unless the admin chose another one
+# (switch at the top right, cookie kira_lang). Every request runs in its own thread – the choice is kept per thread.
+DEFAULT_LANG = os.environ.get("KIRA_LANGUAGE", "de") if os.environ.get("KIRA_LANGUAGE") in ("de", "en") else "de"
+_REQUEST = threading.local()
+
+
+def lang():
+    return getattr(_REQUEST, "lang", None) or DEFAULT_LANG
+
+
+def set_lang(value):
+    """Language of this request: 'de', 'en' or anything else for the language of KIRA."""
+    _REQUEST.lang = value if value in ("de", "en") else None
 
 
 def tr(de, en):
-    """The text in the language of KIRA."""
-    return en if LANG == "en" else de
+    """The text in the language of this request."""
+    return en if lang() == "en" else de
 
 
 def env(name, default=None, required=False):
@@ -53,7 +65,7 @@ def fmt_dt(ts, seconds=False):
     ts = local(ts)
     if ts is None:
         return "–"
-    if LANG == "en":
+    if lang() == "en":
         return ts.strftime("%Y-%m-%d %H:%M:%S" if seconds else "%Y-%m-%d %H:%M")
     return ts.strftime("%d.%m.%Y %H:%M:%S" if seconds else "%d.%m.%Y %H:%M")
 
@@ -62,7 +74,7 @@ def fmt_day(day):
     """'2026-11-29' or a date as a short day label."""
     if isinstance(day, str):
         day = datetime.date.fromisoformat(day)
-    return day.strftime("%m-%d") if LANG == "en" else day.strftime("%d.%m.")
+    return day.strftime("%m-%d") if lang() == "en" else day.strftime("%d.%m.")
 
 
 def fmt_num(value, digits=0):
@@ -70,7 +82,7 @@ def fmt_num(value, digits=0):
     if value is None:
         return "–"
     text = f"{value:,.{digits}f}"
-    if LANG == "en":
+    if lang() == "en":
         return text
     return text.replace(",", " ").replace(".", ",").replace(" ", ".")
 
