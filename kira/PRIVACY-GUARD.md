@@ -189,32 +189,55 @@ with a hit to the local model – without notice.
 
 ## Agents without the privacy check
 
-Some agents can be exempt from the guard – e.g. for a small team that works with data the guard would otherwise answer
-locally. Fixed in the agent file, not by the user:
+Some agents can run without the guard for a small circle of people – e.g. a team that works with data the guard would
+otherwise answer locally. Two things decide it, both set by the administrator, never by the user:
 
-1. `GUARD_EXEMPT=true` in `agents/NN-name.env`.
-2. In `agents/groups.env`: `GUARD_EXEMPT_GROUP=kira-users-guard-exempt` (name freely chosen) and a line
-   `kira-users-guard-exempt=<all agents of these users, incl. the exempt ones>`. Create the group in Keycloak.
-3. `bash /opt/kira/setup.sh` – on the first time it asks for the budget per 5 hours, week and month. Done in the admin
-   interface (page "Groups") instead, these agents get the same limits as KIRA; change them under "Access and budgets".
+- **the agent:** `GUARD_EXEMPT=true` in `agents/NN-name.env` – this agent *may* run unchecked;
+- **the person:** membership in the Keycloak group `GUARD_EXEMPT_GROUP` – for these people it *does*.
+
+Everyone else uses the same agent with the check. The group is a switch, not a list of agents: which agents somebody
+sees is decided by their other groups.
+
+1. `GUARD_EXEMPT=true` in `agents/NN-name.env`, and the agent in the lines of the groups that are to see it
+   (`agents/groups.env`).
+2. In `agents/groups.env`: `GUARD_EXEMPT_GROUP=kira-wo-guard` (name freely chosen). Create the group in Keycloak and
+   add the people – in addition to their normal groups.
+3. `bash /opt/kira/setup.sh` – on the first time it asks for the budget per 5 hours, week and month, and for the
+   Keycloak service account if there is none yet. Done in the admin interface (page "Groups") instead, these agents
+   get the same limits as KIRA; change them under "Access and budgets".
+
+Example: Anna is in `kira-users-default` and `kira-users-it`, Bernd in addition in `kira-wo-guard`. Both see the same
+agents. Anna's chats with the agent `security` are checked, Bernd's are not.
 
 How it works:
-- The agent runs on its own endpoint (`Bifrost Direkt …`) with an own virtual key `vk-librechat-exempt`
-  (`VK_LIBRECHAT_EXEMPT` in `/opt/bifrost/env/bifrost.env`) that is not among the keys the guard checks – its
-  chats go to the agent's model without check, notice or refusal. Same providers, models, fallbacks and replacement
-  models as `vk-librechat`, but an own budget (costs separately in the Bifrost interface).
-- Only for `GUARD_EXEMPT_GROUP`: `setup.sh` stops if another group lists such an agent, needs agents per group
-  (`AGENT_GROUPS=true`), and removes the endpoints of these agents from all other groups – so also a hand-made request
-  of another user cannot use the key. Admins (`ADMIN_GROUP`) see all agents, these as well.
+- For the members the agent runs on its own endpoint (`Bifrost Direkt …`) with an own virtual key
+  `vk-librechat-exempt` (`VK_LIBRECHAT_EXEMPT` in `/opt/bifrost/env/bifrost.env`) that is not among the keys the guard
+  checks – their chats go to the agent's model without check, notice or refusal. Same providers, models, fallbacks and
+  replacement models as `vk-librechat`, but an own budget (costs separately in the Bifrost interface). Everyone else
+  uses the agent on the normal, checked endpoint.
+- Who is a member comes from Keycloak: `scripts/builder-sync.py` reads the group every 5 minutes and gives each member
+  a profile with their agents, the exempt ones on the unchecked endpoint. A change in Keycloak takes effect up to
+  5 minutes later; a removed member loses the profile then and is checked again (without the profile the role shows
+  every agent checked). Needs the Keycloak service account
+  (`env/keycloak-sync.env`, README section "Own agents") and agents per group (`AGENT_GROUPS=true`).
+- All other groups get the unchecked endpoints removed – so also a hand-made request of another user cannot use the
+  key, and an unchecked agent in a profile of a non-member is dropped by LibreChat.
+- Admins (`ADMIN_GROUP`) see all agents, checked. Without the check only as members of `GUARD_EXEMPT_GROUP`, like
+  everybody else; the two groups must differ.
+- The group alone is no login: whoever is only in `GUARD_EXEMPT_GROUP` and in no group with agents cannot log in.
+  Until their profile is set (first login, new membership), members see the agents that all groups share –
+  `setup.sh` stops if there is none. Running code: their role may run code if any group has an agent with `CODE=true`.
+- As before, the group may also be listed with agents of its own (`kira-wo-guard=security,kira,…`): then it is a
+  normal group as well, its members need no other one, and it works without the service account.
 - Still checked: image generation, speech output (they use the normal key) and the titles of other agents. The search
   in uploaded files stays as it is (embeddings local with the guard).
-- The settings `observe` / `inform` / `enforce` do not apply to these agents. Who uses them is responsible for the
+- The settings `observe` / `inform` / `enforce` do not apply to these chats. Who uses them is responsible for the
   data – clarify the purpose with your data protection officer.
 - Not possible with `CONFIDENTIAL=true` (always local anyway) or for the image agent. Without the privacy guard
-  only the group restriction applies. Without `GUARD_EXEMPT_GROUP` (or without agents per group) such agents stay
-  hidden.
+  nothing is checked and the switch has no effect. Without `GUARD_EXEMPT_GROUP` these agents are checked for
+  everybody; without agents per group they stay hidden.
 - Shipped: the agent `security` (`agents/95-security.*`, IT security: logs, alerts, phishing, hardening, incidents) –
-  it appears as soon as `GUARD_EXEMPT_GROUP` and its group line are set; not wanted: `ENABLED=false`.
+  it appears for the groups that list it; not wanted: `ENABLED=false`.
 
 ## Other requests
 

@@ -61,6 +61,8 @@ services:
     env_file: [/opt/docs/env/docs-search.env]
     volumes:
       - /opt/kira/config/docs-agents.json:/config/docs-agents.json:ro
+      # users in several groups (scripts/builder-sync.py rewrites it in place)
+      - /opt/kira/config/docs-users.json:/config/docs-users.json:ro
     networks:
       kira-docs: {}
       kira-docs-onyx: {}

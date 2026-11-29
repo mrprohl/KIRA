@@ -222,8 +222,16 @@ class RulesTests(unittest.TestCase):
         self.assertFalse(role_may_use(cfg, "writing", ""))
         self.assertTrue(groups_may_use(cfg, "writing", ["kira-users-it"]))
         self.assertTrue(groups_may_use(cfg, "intranet", ["/kira-admins"]))
-        # in both groups: LibreChat gives the role with priority (kira-users-it) → no intranet
-        self.assertFalse(groups_may_use(cfg, "intranet", ["kira-users-default", "kira-users-it"]))
+        # in both groups: the agents of both
+        self.assertTrue(groups_may_use(cfg, "intranet", ["kira-users-default", "kira-users-it"]))
+        self.assertFalse(groups_may_use(cfg, "intranet", ["kira-users-it"]))
+        # document search: the role is one group – the list of builder-sync.py adds the other groups of a user
+        users = {"anna@example.org": ["writing", "intranet"]}
+        self.assertFalse(role_may_use(cfg, "intranet", "kira-users-it", "anna@example.org"))
+        self.assertTrue(role_may_use(cfg, "intranet", "kira-users-it", " Anna@Example.org ", users))
+        self.assertFalse(role_may_use(cfg, "intranet", "kira-users-it", "bernd@example.org", users))
+        self.assertFalse(role_may_use(cfg, "intranet", "USER", "anna@example.org", users))
+        self.assertFalse(role_may_use(cfg, "code", "kira-users-it", "anna@example.org", {"anna@example.org": ["code"]}))
         self.assertFalse(groups_may_use(cfg, "writing", ["user"]))
         flat = {"agents": cfg["agents"], "access": {"agent_groups": False, "admin_group": "", "groups": {},
                                                     "priority": []}}

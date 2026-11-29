@@ -18,7 +18,7 @@ as well (`bash /opt/kira/setup.sh --web`, [INSTALL.md](../kira/INSTALL.md), step
 | Chats | conversations as a list without names, titles and content; plain text after an unlock | LibreChat database |
 | Audit log | every unlock, every plain-text view, every download, every refused access, every change requested | the interface itself |
 | Agents | all agents with icon, model, abilities, groups; edit, create, hide, delete; icon: choose one, upload an image, or have it drawn from the title by a model | files of the server |
-| Groups | which Keycloak group sees which agent (matrix), admin group, group for agents without the privacy guard, builder group and model groups | `agents/groups.env` |
+| Groups | which Keycloak group sees which agent (matrix; users in several groups see the agents of all of them), admin group, the group whose members use the agents with `GUARD_EXEMPT=true` without the privacy guard (a switch, no agents of its own), builder group and model groups | `agents/groups.env` |
 | Models | models of the providers, small model, model mapping (replacement models, fallbacks), prices | `models.env`, `env/setup.env` |
 | Access and budgets | upper limits of every budget (KIRA, Onyx, checks, documents, external services) with the amount used in the current window; external services via the LLM API: add (key shown once, or an existing key entered), remove | `bifrost.json`, `bifrost.env` |
 | Settings | every switch and value `setup.sh` asks for, in ten sections; keys of the providers, Slack and Uptime Kuma (write only) | `env/setup.env` |

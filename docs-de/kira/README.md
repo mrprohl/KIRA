@@ -195,9 +195,10 @@ Titel, Beschreibungen und Anweisungen sind deutsch; mit `KIRA_LANGUAGE=en` werde
 ¹ nur mit `CODE_INTERPRETER=true` – führt Python aus und schreibt Dokumente (Abschnitt „Code-Interpreter“).
 ² nur mit `DOCS_ENABLED=true` – durchsucht den eigenen NAS-Ordner (`DOCS`), Vorlagen aus `_vorlagen` (`TEMPLATES`) –
 Kapitel „Dokumente je Agent“. ³ mit `DOCS_ENABLED=true` durch den eigenen Ordner des Agenten ersetzt.
-⁴ IT-Sicherheit (Logs, Alarme, Phishing, Härtung, Vorfälle) mit `GUARD_EXEMPT=true`: nur für `GUARD_EXEMPT_GROUP` in
-`agents/groups.env` sichtbar (braucht `AGENT_GROUPS=true`), sonst ausgeblendet; mit Privacy Guard werden seine Chats
-nicht geprüft (Kapitel „Privacy Guard“, Abschnitt „Agenten ohne Datenschutzprüfung“).
+⁴ IT-Sicherheit (Logs, Alarme, Phishing, Härtung, Vorfälle) mit `GUARD_EXEMPT=true`: braucht `AGENT_GROUPS=true` und
+erscheint für die Gruppen, die ihn in `agents/groups.env` aufführen, sonst ausgeblendet. Der Privacy Guard prüft ihn wie
+jeden Agenten – außer für die Mitglieder von `GUARD_EXEMPT_GROUP` (Kapitel „Privacy Guard“, Abschnitt „Agenten ohne
+Datenschutzprüfung“).
 
 Titel von Chats und Zusammenfassungen langer Chats: Claude Haiku 5.5. Opus ignoriert `TEMPERATURE` (Bifrost lässt sie weg).
 
@@ -236,12 +237,20 @@ automatisch in `kira-users-default`.
 So funktioniert es: `setup.sh` ruft `scripts/agent-groups.sh` auf. Es legt je Gruppe eine gleichnamige LibreChat-Rolle
 an (Rechte wie normale Nutzer; Code-Ausführung nur, wenn einer ihrer Agenten `CODE=true` hat) mit eigener Agentenliste
 und schaltet die Rollen-Synchronisierung ein: LibreChat liest bei der Anmeldung den Claim `groups` aus dem ID-Token.
-**Je Nutzer gilt genau eine Gruppe** – bei mehreren die mit den meisten Agenten (bei Gleichstand: Reihenfolge in der
-Datei). Die Zuordnung gilt ab der nächsten Anmeldung; bereits angemeldete Nutzer müssen sich einmal ab- und anmelden
-(bis dahin sehen sie keinen Agenten).
+Die Zuordnung gilt ab der nächsten Anmeldung; bereits angemeldete Nutzer müssen sich einmal ab- und anmelden (bis dahin
+sehen sie keinen Agenten).
+
+**Mehrere Gruppen je Nutzer:** Ein Nutzer sieht die Agenten aller seiner Gruppen. LibreChat selbst gibt einem Nutzer
+eine Rolle (eine Gruppe: zuerst eine mit Code-Ausführung, dann die mit den meisten Agenten; bei Gleichstand die
+Reihenfolge in der Datei). Alles darüber hinaus kommt von `scripts/builder-sync.py`: Es liest alle 5 Minuten die
+Mitglieder der Gruppen aus Keycloak und gibt Nutzern, deren Rolle nicht alles zeigt, ein Profil mit eigener
+Agentenliste. Eine neue Mitgliedschaft wirkt also bis zu 5 Minuten nach der Änderung in Keycloak oder nach der ersten
+Anmeldung – bis dahin sieht der Nutzer die Agenten dieser einen Gruppe. Das braucht das Keycloak-Dienstkonto
+(`env/keycloak-sync.env`, Abschnitt „Eigene Agenten“); ohne es bleibt es bei einer Gruppe je Nutzer. Code ausführen ist
+ein Recht der Rolle: Ein Nutzer hat es, wenn eine seiner Gruppen einen Agenten mit `CODE=true` hat.
 
 Einmalig in Keycloak (Realm `kira`):
-1. Die Gruppen anlegen (z. B. `kira-users-default`, `kira-users-all`); jeden Nutzer in genau eine Gruppe aufnehmen.
+1. Die Gruppen anlegen (z. B. `kira-users-default`, `kira-users-all`); jeden Nutzer in mindestens eine aufnehmen.
 2. *Clients* → `kira` → *Client scopes* → `kira-dedicated` → *Add mapper* → *By configuration* →
    **Group Membership**: Name und *Token Claim Name* `groups`, **Full group path aus**, *Add to ID token* an.
 3. **Standardgruppe:** *Realm settings* → *User registration* → *Default groups* → `kira-users-default`. Neue Konten
@@ -249,11 +258,11 @@ Einmalig in Keycloak (Realm `kira`):
    Gruppe einmal von Hand zuordnen (Standardgruppen gelten nicht rückwirkend).
 4. Prüfen: *Client scopes* → *Evaluate* → Testnutzer → *Generated ID token*: `"groups": ["kira-users-default"]`.
 
-**Agenten ohne Datenschutzprüfung** (`GUARD_EXEMPT=true` in der Agentendatei, nur mit Privacy Guard): erlaubt in genau
-einer Gruppe, `GUARD_EXEMPT_GROUP=` in `groups.env` (z. B. `kira-users-guard-exempt`) – `setup.sh` bricht ab, wenn eine
-andere Gruppe einen solchen Agenten aufführt, und die anderen Gruppen bekommen nicht einmal seine Endpunkte. In dieser
-Gruppe alle Agenten dieser Nutzer aufführen (eine Gruppe je Nutzer, siehe oben). Einzelheiten: Kapitel „Privacy Guard“,
-Abschnitt „Agenten ohne Datenschutzprüfung“.
+**Agenten ohne Datenschutzprüfung** (`GUARD_EXEMPT=true` in der Agentendatei, nur mit Privacy Guard): Ein solcher Agent
+steht in den Gruppen wie jeder andere und wird für alle geprüft – außer für die Mitglieder von `GUARD_EXEMPT_GROUP=` in
+`groups.env` (z. B. `kira-wo-guard`). Diese Gruppe ist ein Schalter, keine Agentenliste: Sie braucht keine eigene Zeile,
+und alle anderen bekommen die ungeprüften Endpunkte gar nicht. Einzelheiten: Kapitel „Privacy Guard“, Abschnitt
+„Agenten ohne Datenschutzprüfung“.
 
 Zum Ändern: `agents/groups.env` bearbeiten, `bash /opt/kira/setup.sh` (oder nur `scripts/agent-groups.sh`); das Skript
 löscht entfernte Gruppen in LibreChat. Zum Abschalten: `AGENT_GROUPS=false`, `setup.sh` – dann gilt wieder die Anmeldung
@@ -309,7 +318,8 @@ So funktioniert es:
   nur auf den Endpunkten der Modellgruppen des Nutzers laufen (von LibreChat bei jeder Nachricht geprüft, nicht nur in
   der Oberfläche).
 - LibreChat kennt je Nutzer nur eine Rolle und übernimmt Keycloak-Gruppen nicht von selbst (nur mit Entra ID). Deshalb
-  liest `scripts/builder-sync.py` alle 5 Minuten die Mitglieder von `BUILDER_GROUP` und den Modellgruppen über die
+  liest `scripts/builder-sync.py` alle 5 Minuten die Mitglieder der Gruppen (Agentengruppen, `GUARD_EXEMPT_GROUP`,
+  `BUILDER_GROUP`, Modellgruppen) über die
   Keycloak-Admin-API (Cron, Syslog `journalctl -t kira-builders`) und gibt jedem Mitglied ein persönliches
   LibreChat-Profil (User-Config, Priorität 137): Builder sichtbar, seine Anbieter und Modelle, eigene Agenten auswählbar
   („Meine Agenten“ neben den festen Agenten). Änderungen gelten nach etwa 5 Minuten plus 1 Minute Cache und einem
@@ -494,7 +504,7 @@ Embeddings, Bilder und Sprache können ohne Ersatz bleiben (Anthropic hat nichts
 | Nutzungsbedingungen ändern | `config/terms-of-use.md` bearbeiten, `bash /opt/kira/setup.sh`, dann `scripts/terms-reset.sh` – alle Nutzer müssen erneut zustimmen (LibreChat merkt sich keine Version) |
 | Kosten je Nutzer/Schlüssel | `/opt/kira/scripts/usage-report.sh current` (mit `SLACK=true` monatlich automatisch an Slack, in der Sprache von KIRA) |
 | Monitoring | Cron alle 5 Min.: Zustand aller Container der eingeschalteten Stacks, auch des Code-Interpreters → Uptime-Kuma-Push „KIRA Container“ (mit `UPTIME_KUMA=true`, sonst Probleme → Slack), Budgetwarnungen → Slack |
-| Eigene Agenten (Builder und Modellgruppen) | Cron alle 5 Min. `scripts/builder-sync.py` (nur mit `builder.…` in `agents/groups.env`); prüfen mit `python3 /opt/kira/scripts/builder-sync.py --dry-run`, Protokoll `journalctl -t kira-builders` |
+| Profile je Nutzer (mehrere Gruppen, `GUARD_EXEMPT_GROUP`, eigene Agenten) | Cron alle 5 Min. `scripts/builder-sync.py` (nur mit Agenten je Gruppe und `env/keycloak-sync.env`); prüfen mit `python3 /opt/kira/scripts/builder-sync.py --dry-run`, Protokoll `journalctl -t kira-builders` |
 | Backup | täglich um 02:30 nach `/var/backups/kira/<datum>/` (Bifrost-DB, MongoDB, RAG, Onyx-DB, Uploads, Stand des Dokumenten-Syncs und Download-Protokoll, `/opt`-Stacks inkl. Geheimnisse), 14 Tage; Push „KIRA Backup“ (mit Uptime Kuma), Fehler → Slack |
 | Dokumente je Agent | `docker logs -f docs-sync`, `docker exec docs-sync python -m kiradocs.sync --check`; Vorlagen-Skills wirken nach dem nächtlichen Neustart von LibreChat oder mit `scripts/templates-reload.sh` – Kapitel „Dokumente je Agent“ |
 | Versionen | `/opt/<stack>/env/versions.env` bearbeiten, danach `bash /opt/kira/setup.sh` (lädt den neuen Tag); neuere Images zu denselben Tags (z. B. `latest`): `bash /opt/kira/setup.sh --update`. Variablen, die mit einem Paket-Update neu hinzukommen, ergänzt `setup.sh` in `versions.env` selbst; gesetzte Versionen bleiben. Vorher sichern. Feste Versionen statt `latest`, wo möglich. Mit Privacy Guard, Bifrost: `BIFROST_TAG` ändern, dann `setup.sh` (baut das Image mit dem Plugin). Was je Komponente zu prüfen ist: [Aktualisieren](UPDATING.md) |
@@ -633,8 +643,10 @@ Was das Paket tut:
 - **Code-Interpreter** (optional): eine KVM-MicroVM je Lauf ohne Netzwerk, Anmeldung nur mit von LibreChat signierten
   Token, keine Ports, nur internes Netzwerk, Quellen auf den Release-Commit festgelegt – Einzelheiten im Kapitel
   „Sicherheitsprüfung“.
-- **Builder-Abgleich:** Der Keycloak-Service-Account liest nur Nutzer und Gruppen (`view-users`, `query-groups`); sein
+- **Profil-Abgleich:** Der Keycloak-Service-Account liest nur Nutzer und Gruppen (`view-users`, `query-groups`); sein
   Secret und das Token gehen über stdin an curl; die Zustandsdatei (Keycloak-Nutzer-IDs) ist nur für root lesbar.
+  Für die Dokumentensuche schreibt er `config/docs-users.json` (E-Mail-Adressen der Nutzer in mehreren Gruppen und
+  ihre Agenten).
 
 Empfohlen außerhalb des Pakets (von hier nicht prüfbar):
 

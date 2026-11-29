@@ -115,8 +115,10 @@ Agent findet nur den Dateinamen).
 - Caddy (`sites/kira.d/docs.caddy`): `/dokumente/oauth2/*` → Anmeldedienst; `/dokumente/*` → `forward_auth` beim
   Anmeldedienst, danach `docs-download`. Die Header `X-Auth-Request-*` aus dem Browser werden zuerst entfernt; nur der
   Anmeldedienst setzt E-Mail und Gruppen.
-- `docs-download` prüft die Gruppen gegen dieselbe Zuordnung wie die Agenten (`agents/groups.env`: die Gruppe mit den
-  meisten Agenten gewinnt, wie in LibreChat; Admins sehen alles). Ohne Agentengruppen: Keycloak-Rolle `user`/`admin`.
+- `docs-download` prüft die Gruppen gegen dieselbe Zuordnung wie die Agenten (`agents/groups.env`: die Agenten
+  aller Gruppen des Nutzers; Admins sehen alles). Die Suche selbst bekommt von LibreChat die Rolle des Nutzers – eine
+  Gruppe – und für Nutzer in mehreren Gruppen die Liste, die `scripts/builder-sync.py` schreibt
+  (`/opt/kira/config/docs-users.json`). Ohne Agentengruppen: Keycloak-Rolle `user`/`admin`.
   Kein Zugriff, unbekannte ID, `_vorlagen` oder ein Pfad außerhalb des Ordners: **404**.
 - PDFs und Bilder öffnen im Browser (Bilder mit `Content-Security-Policy: sandbox`); alles andere (Word, Excel, HTML,
   SVG …) wird immer heruntergeladen (`Content-Disposition: attachment`, `nosniff`).

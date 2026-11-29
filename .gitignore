@@ -37,4 +37,5 @@ codeinterpreter/src/
 # tests and generated documentation (tests/README.md, docs-de/build-pdf.py)
 tests/out/
 tests/librechat/node_modules/
+tests/librechat/logs/
 docs-de/*.pdf

@@ -14,7 +14,7 @@ import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .common import env, load_agents, role_may_use, setup_logging, tr
+from .common import env, load_agents, load_users, role_may_use, setup_logging, tr
 from .onyx import Onyx, OnyxError
 
 log = setup_logging("docs-search")
@@ -39,12 +39,12 @@ TOOL = {
                                                       "Search query in your own words, as specific as possible")}},
         "required": ["frage"]},
 }
-_cfg = {"t": 0.0, "data": None}
+_cfg = {"t": 0.0, "data": None, "users": {}}
 
 
 def config():
     if time.time() - _cfg["t"] > 30:
-        _cfg["data"], _cfg["t"] = load_agents(), time.time()
+        _cfg["data"], _cfg["users"], _cfg["t"] = load_agents(), load_users(), time.time()
     return _cfg["data"]
 
 
@@ -68,7 +68,7 @@ def search(headers, args):
         log.warning("refused: own agent %s (user %s, %s)", headers.get("X-Agent-Id"), user, agent)
         return tool_text(tr("Die Dokumentensuche steht nur den KIRA-Agenten zur Verfügung.",
                             "The document search is only available to the KIRA agents."), True)
-    if not role_may_use(config(), agent, role):
+    if not role_may_use(config(), agent, role, user, _cfg["users"]):
         log.warning("refused: role %r may not use %s (user %s)", role, agent, user)
         return tool_text(tr("Für diese Dokumente fehlt die Berechtigung.", "You are not allowed to use these documents."), True)
     query = (args.get("frage") or "").strip()[:2000]

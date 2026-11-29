@@ -1,8 +1,10 @@
 {
   "name": "kira-librechat-config-check",
   "private": true,
-  "description": "Checks a generated librechat.yaml against LibreChat's own config schema (librechat-data-provider)",
+  "description": "Checks a generated librechat.yaml against LibreChat's own config schema (librechat-data-provider) and merges role and user profiles the way LibreChat does (@librechat/data-schemas)",
   "dependencies": {
+    "@librechat/data-schemas": "0.0.78",
+    "dotenv": "18.0.10",
     "js-yaml": "4.3.2",
     "librechat-data-provider": "0.8.531"
   }

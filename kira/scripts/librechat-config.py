@@ -25,9 +25,10 @@ ENDPOINT = "Bifrost"               # name of the custom endpoint (invisible to u
 PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "vllm": "Lokal", "azure": "Azure"}
 # CONFIDENTIAL=true: answers and titles from the local answer model of the privacy guard (vLLM, kira/PRIVACY-GUARD.md)
 LOCAL_MODEL = "vllm/kira-answer"
-# GUARD_EXEMPT=true: the agent is only shown to the group GUARD_EXEMPT_GROUP in groups.env (without it: hidden); with the
-# privacy guard its requests use the virtual key the guard does not check (BIFROST_EXEMPT_API_KEY = vk-librechat-exempt)
-# on own endpoints "Bifrost Direkt …", which all other groups get removed
+# GUARD_EXEMPT=true: an agent like any other – shown to the groups that list it and checked by the privacy guard. Only for
+# members of GUARD_EXEMPT_GROUP in groups.env (a switch, not a list of agents) its requests use the virtual key the guard
+# does not check (BIFROST_EXEMPT_API_KEY = vk-librechat-exempt) on own endpoints "Bifrost Direkt …", which everyone
+# else gets removed. Without agents per group such an agent stays hidden.
 EXEMPT_LABEL = "Direkt"
 EXEMPT_AGENTS, EXEMPT_MODELS = [], []
 BIFROST_JSON = os.environ.get("BIFROST_JSON", "/opt/bifrost/config/bifrost.json")
@@ -459,15 +460,13 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
             docs[name] = {"label": title, "docs": uses_docs, "templates": uses_templates,
                           "confidential": confidential}
         if exempt:
-            EXEMPT_AGENTS.append(name)      # only for GUARD_EXEMPT_GROUP (main/load_groups)
-        bypass = exempt and setup["PRIVACY_GUARD"]
-        if bypass:
-            # own endpoint with the key the guard does not check – the model is not added to the checked endpoints
-            if model not in EXEMPT_MODELS:
+            EXEMPT_AGENTS.append(name)      # unchecked only for members of GUARD_EXEMPT_GROUP (main/load_groups)
+            if setup["PRIVACY_GUARD"] and model not in EXEMPT_MODELS:
+                # besides the checked endpoint: an endpoint with the key the guard does not check
                 EXEMPT_MODELS.append(model)
-        elif model not in models:
+        if model not in models:
             models.append(model)
-        preset = {"endpoint": exempt_endpoint_name(model) if bypass else fixed_endpoint_name(model), "model": model}
+        preset = {"endpoint": fixed_endpoint_name(model), "model": model}
         if a.get("TEMPERATURE"):
             try:
                 temp = float(a["TEMPERATURE"].replace(",", "."))
@@ -520,6 +519,20 @@ def all_agent_names(agents_dir):
     return names
 
 
+def spec_list(visible):
+    """Copies of the model specs for one agent list, with exactly one default."""
+    lst = []
+    for sp in visible:
+        item = json.loads(json.dumps(sp))
+        item.pop("default", None)
+        lst.append(item)
+    default_name = next((sp["name"] for sp in visible if sp.get("default")), visible[0]["name"])
+    for item in lst:
+        if item["name"] == default_name:
+            item["default"] = True
+    return lst
+
+
 def load_groups(specs, notes):
     """Read agents/groups.env: visible agents (model specs) per group – plan for agent-groups.js."""
     agents_dir = os.path.join(KIRA_DIR, "agents")
@@ -557,51 +570,62 @@ def load_groups(specs, notes):
             notes.append(f"{where}: {group} – not active and therefore not visible: {', '.join(missing)}")
         if not visible:
             fail(f"{where}: group {group!r} – none of its agents is active.")
-        lst = []
-        for sp in visible:
-            item = json.loads(json.dumps(sp))
-            item.pop("default", None)
-            lst.append(item)
-        default_name = next((sp["name"] for sp in visible if sp.get("default")), visible[0]["name"])
-        for item in lst:
-            if item["name"] == default_name:
-                item["default"] = True
-        groups[group] = lst
+        groups[group] = spec_list(visible)
         size[group] = len(set(wanted))
         order.append(group)
     if not groups:
         fail(f"{where}: no group defined.")
     if admin_group.lower() in seen:
         fail(f"{where}: ADMIN_GROUP={admin_group!r} must not also be listed as a group with agents.")
-    # agents without the privacy check (GUARD_EXEMPT=true): only in the group GUARD_EXEMPT_GROUP (and for the admins)
-    hidden_endpoints = {}
-    if EXEMPT_AGENTS:
-        if not exempt_group:
-            fail(f"{where}: agents with GUARD_EXEMPT=true ({', '.join(EXEMPT_AGENTS)}) need GUARD_EXEMPT_GROUP=<the only "
-                 "Keycloak group that may use them> (e.g. kira-users-guard-exempt).")
-        if exempt_group not in groups:
-            fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} must also be listed as a group with its agents "
-                 f"({exempt_group}=…).")
-        for g, lst in groups.items():
-            wrong = [i["name"] for i in lst if i["name"] in EXEMPT_AGENTS]
-            if g != exempt_group and wrong:
-                fail(f"{where}: group {g!r} lists {', '.join(wrong)} – agents with GUARD_EXEMPT=true are only allowed in "
-                     f"GUARD_EXEMPT_GROUP ({exempt_group}).")
-        if not any(i["name"] in EXEMPT_AGENTS for i in groups[exempt_group]):
-            notes.append(f"{where}: {exempt_group} lists none of the agents with GUARD_EXEMPT=true")
-        names = sorted({exempt_endpoint_name(m) for m in EXEMPT_MODELS})
-        # the other groups do not even get these endpoints (also not via a hand-made request)
-        hidden_endpoints = {g: names for g in groups if g != exempt_group}
-    elif exempt_group and exempt_group not in groups:
-        fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} is not listed as a group with agents.")
-    if exempt_group and not GROUP_RE.match(exempt_group):
-        fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} – allowed are letters, digits, . _ - (max. 64 characters).")
-    # users in several groups get the group with the most agents (tie: order in the file)
-    priority = sorted(order, key=lambda g: (-size[g], order.index(g)))
-    if EXEMPT_AGENTS and priority.index(exempt_group) > 0:
-        bigger = [g for g in priority[:priority.index(exempt_group)]]
-        notes.append(f"{where}: members of {exempt_group} who are also in {', '.join(bigger)} get that group "
-                     f"(more agents) – and no agent without the privacy check; list all their agents in {exempt_group}")
+    names = {g: [i["name"] for i in groups[g]] for g in order}
+    has_code = {g: any(i.get("executeCode") for i in groups[g]) for g in order}
+    # LibreChat gives a user one role: the first of this list among their groups. Groups with code execution first
+    # (running code is a permission of the role), then the one with the most agents (tie: order in the file). Users in
+    # several groups get the agents of all their groups from builder-sync.py (per-user profile) a few minutes later.
+    priority = sorted(order, key=lambda g: (not has_code[g], -size[g], order.index(g)))
+    required = list(priority)
+    # GUARD_EXEMPT_GROUP: a switch. For its members the agents with GUARD_EXEMPT=true run without the privacy check;
+    # which agents they see is decided by their other groups. It may also be listed as a group with agents.
+    hidden_endpoints, exempt_specs, role_code, active = {}, {}, {}, False
+    if exempt_group:
+        if not GROUP_RE.match(exempt_group):
+            fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} – allowed are letters, digits, . _ - (max. 64 characters).")
+        if exempt_group.lower() == admin_group.lower():
+            fail(f"{where}: GUARD_EXEMPT_GROUP must not be ADMIN_GROUP – admins who are to use agents without the "
+                 "privacy check join both groups.")
+        if exempt_group.lower() in seen and exempt_group not in groups:
+            fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} and the group listed with agents differ in upper/lower case.")
+        active = bool(EXEMPT_MODELS)
+        if EXEMPT_AGENTS and not EXEMPT_MODELS:
+            notes.append(f"{where}: GUARD_EXEMPT_GROUP without effect – the privacy guard is off, nothing is checked")
+        elif not EXEMPT_AGENTS:
+            notes.append(f"{where}: GUARD_EXEMPT_GROUP without effect – no active agent has GUARD_EXEMPT=true")
+    if active:
+        by_name = {sp["name"]: sp for sp in specs}
+        exempt_specs = {n: exempt_endpoint_name(by_name[n]["preset"]["model"]) for n in EXEMPT_AGENTS if n in by_name}
+
+        def unchecked(lst):
+            for item in lst:
+                if item["name"] in exempt_specs:
+                    item["preset"]["endpoint"] = exempt_specs[item["name"]]
+            return lst
+
+        if exempt_group in groups:
+            unchecked(groups[exempt_group])       # everyone with this role is a member
+        else:
+            # role of the members until their profile is set: the agents every group has (all members are entitled to
+            # them), still checked – without the check only through the profile, so it ends when builder-sync.py takes
+            # the profile away. Not a login group of its own: without another group, no login.
+            common = [sp for sp in specs if all(sp["name"] in names[g] for g in order)]
+            if not common:
+                fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} needs at least one agent that all groups share (its "
+                     f"members start with those) – or list it as a group with agents ({exempt_group}=…).")
+            groups[exempt_group] = spec_list(common)
+            role_code[exempt_group] = any(has_code.values())
+        priority = [exempt_group] + [g for g in priority if g != exempt_group]
+        ep_names = sorted({exempt_endpoint_name(m) for m in EXEMPT_MODELS})
+        # everyone else does not even get these endpoints (also not via a hand-made request)
+        hidden_endpoints = {g: ep_names for g in order if g != exempt_group}
     # own agents: BUILDER_GROUP = may build (yes/no), builder.<model group>=<models> = which models
     if builder_raw and not builder_group:
         fail(f"{where}: builder.… lines need BUILDER_GROUP=<Keycloak group of the users who may build agents> "
@@ -648,9 +672,13 @@ def load_groups(specs, notes):
             if model not in mods:
                 mods.append(model)
     # without one of these groups (or ADMIN_GROUP) in the token: no login, and the role USER sees no agent
-    return {"enabled": True, "priority": priority, "admin_group": admin_group, "builder_group": builder_group,
-            "roles": groups, "endpoint": ENDPOINT, "builders": builders, "builder_endpoints": builder_endpoints,
-            "exempt_group": exempt_group if EXEMPT_AGENTS else "", "hidden_endpoints": hidden_endpoints}
+    return {"enabled": True, "priority": priority, "required": required, "admin_group": admin_group,
+            "builder_group": builder_group, "roles": groups, "endpoint": ENDPOINT, "builders": builders,
+            "builder_endpoints": builder_endpoints,
+            # for builder-sync.py (per-user profiles): the groups with their agents, all agents, and for the members of
+            # exempt_group the endpoint of each agent without the privacy check
+            "groups": names, "specs": json.loads(json.dumps(specs)), "exempt_group": exempt_group if active else "",
+            "exempt_specs": exempt_specs, "role_code": role_code, "hidden_endpoints": hidden_endpoints}
 
 
 def provider_of(model):
@@ -827,26 +855,30 @@ def main():
             "X-LibreChat-User-Id": "{{LIBRECHAT_USER_ID}}",
         }
 
-    # agents with GUARD_EXEMPT=true are only for GUARD_EXEMPT_GROUP – without agents per group or without that group they
-    # stay hidden (shipped agents such as "security" are opt-in this way)
+    # agents with GUARD_EXEMPT=true: without agents per group they stay hidden (shipped agents such as "security" are
+    # opt-in this way); with them they are agents like any other, unchecked only for GUARD_EXEMPT_GROUP (load_groups)
     exempt_group = ""
     gpath = os.path.join(KIRA_DIR, "agents", GROUPS_FILE)
     if setup["AGENT_GROUPS"] and os.path.exists(gpath):
         exempt_group = read_env(gpath).get("GUARD_EXEMPT_GROUP", "")
-    if EXEMPT_AGENTS and not exempt_group:
+    if EXEMPT_AGENTS and not setup["AGENT_GROUPS"]:
         hidden = list(EXEMPT_AGENTS)
         specs[:] = [sp for sp in specs if sp["name"] not in hidden]
-        notes.append(f"{', '.join(hidden)}: hidden – agents with GUARD_EXEMPT=true are only shown to GUARD_EXEMPT_GROUP in "
-                     "agents/groups.env (needs AGENT_GROUPS=true)")
+        notes.append(f"{', '.join(hidden)}: hidden – agents with GUARD_EXEMPT=true need agents per group "
+                     "(AGENT_GROUPS=true): list them in a group, GUARD_EXEMPT_GROUP switches the check off for its members")
         EXEMPT_AGENTS.clear()
         EXEMPT_MODELS.clear()
         if not specs:
-            fail("no active agent left – the only ones have GUARD_EXEMPT=true and no GUARD_EXEMPT_GROUP.")
+            fail("no active agent left – the only ones have GUARD_EXEMPT=true and agents per group are off.")
         if not any(sp.get("default") for sp in specs):
             specs[0]["default"] = True
+    if not exempt_group and EXEMPT_MODELS:
+        notes.append(f"{', '.join(EXEMPT_AGENTS)}: GUARD_EXEMPT without effect – no GUARD_EXEMPT_GROUP in agents/groups.env; "
+                     "the privacy guard checks these agents for everybody")
+        EXEMPT_MODELS.clear()         # nobody is exempt: no endpoint without the check
     if EXEMPT_MODELS:
-        notes.append(f"{', '.join(EXEMPT_AGENTS)}: GUARD_EXEMPT – requests without the privacy check (image generation, "
-                     "speech and titles stay as they are)")
+        notes.append(f"{', '.join(EXEMPT_AGENTS)}: GUARD_EXEMPT – for members of {exempt_group} requests without the "
+                     "privacy check (image generation, speech and titles stay as they are)")
     if EXEMPT_MODELS and not lc.get("BIFROST_EXEMPT_API_KEY"):
         fail("GUARD_EXEMPT=true, but BIFROST_EXEMPT_API_KEY is missing in env/librechat.env – run setup.sh.")
     plan = load_groups(specs, notes) if setup["AGENT_GROUPS"] else {"enabled": False}
@@ -1117,6 +1149,8 @@ def main():
         if image_agent_id else None
     plan["endpoints"] = [e["name"] for e in custom]
     plan["builder_priority"] = BUILDER_PRIORITY
+    # per-user profiles (builder-sync.py): own agents, the agents of all groups of a user, agents without the check
+    plan["profiles"] = bool(plan["enabled"])
     # permissions of the group roles, derived from the interface settings above (not copied from USER: LibreChat
     # updates USER only when it starts, the copy could be stale) + "+"/multiConvo only for admins
     plan["role_permissions"] = role_permissions(cfg["interface"])
@@ -1139,18 +1173,30 @@ def main():
     write_json(os.path.join(KIRA_DIR, "config", "docs-agents.json"), {
         "agents": docs or {},
         "access": {"agent_groups": plan["enabled"], "admin_group": plan.get("admin_group", ""),
+                   # by role (document search) and by Keycloak group (downloads: all groups of a user count)
                    "groups": {g: [i["name"] for i in lst] for g, lst in (plan.get("roles") or {}).items()},
+                   "rows": plan.get("groups") or {},
                    "priority": plan.get("priority", [])}})
 
     print(f"config/librechat.yaml generated: {len(specs)} agents ({', '.join(x['label'] for x in specs)}).")
     if plan["enabled"]:
         labels = {sp["name"]: sp["label"] for sp in specs}
         for g in plan["priority"]:
-            print(f"  Group {g}: {', '.join(labels[i['name']] for i in plan['roles'][g])}")
+            if g in plan["groups"]:
+                print(f"  Group {g}: {', '.join(labels[n] for n in plan['groups'][g])}")
         print(f"  Group {plan['admin_group']} (admins): all agents")
         if plan.get("exempt_group"):
-            what = "Without the privacy check (GUARD_EXEMPT)" if EXEMPT_MODELS else "GUARD_EXEMPT (privacy guard off)"
-            print(f"  {what}: {', '.join(labels[n] for n in EXEMPT_AGENTS)} – only {plan['exempt_group']} (and the admins)")
+            print(f"  Without the privacy check: {', '.join(labels[n] for n in plan['exempt_specs'])} – only for members "
+                  f"of {plan['exempt_group']} (also admins only as members); everyone else is checked")
+        sync_env = os.path.join(KIRA_DIR, "env", "keycloak-sync.env")
+        if os.path.exists(sync_env) and read_env(sync_env).get("KC_SYNC_CLIENT_SECRET"):
+            print("  Users in several groups: the agents of all their groups (per-user profile, a few minutes after the "
+                  "login or a change in Keycloak; until then the first of their groups in the order above)")
+        else:
+            print("  Note: no Keycloak service account (env/keycloak-sync.env) – users in several groups only get one of "
+                  "them" + (f", and members of {plan['exempt_group']} only the agents all groups share"
+                            if plan.get("exempt_group") and plan["exempt_group"] not in plan["groups"] else "")
+                  + " (README, section \"Agents per group\")")
         print("  without one of these groups: no login, no agent")
         print(f"  Own agents: members of {plan['builder_group']} (plus {plan['admin_group']}) with the models of "
               "their model groups:")

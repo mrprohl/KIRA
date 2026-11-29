@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 # ============================================================================
-# builder-sync.py – own agents (agents/groups.env: BUILDER_GROUP=<group>, builder.<model group>=<models>)
+# builder-sync.py – per-user profiles in LibreChat from the Keycloak groups (agents/groups.env)
 #
-#   Reads from Keycloak (admin API, service account from env/keycloak-sync.env) who is in BUILDER_GROUP
-#   (may build agents: yes/no) and in which model groups (which models), and gives everyone who is in
-#   BUILDER_GROUP and in at least one model group a personal LibreChat profile:
-#     - agent builder visible, providers/models = those of their model groups (+ image agent)
-#     - own agents selectable next to the fixed agents ("Meine Agenten")
-#   Several model groups add up. Members of the admin group (ADMIN_GROUP) build without these groups: all
-#   models and all parameters. Profiles of users who lost the permission are removed. LibreChat applies
-#   changes within about 1 minute (no restart).
+#   Reads from Keycloak (admin API, service account from env/keycloak-sync.env) who is in which group and gives a
+#   user a personal LibreChat profile where the role alone (one group per user) is not enough:
+#     - several groups with agents: the agents of all their groups
+#     - GUARD_EXEMPT_GROUP: the agents with GUARD_EXEMPT=true on the endpoint the privacy guard does not check
+#       (admins too – only as members of that group)
+#     - own agents (BUILDER_GROUP=<group>, builder.<model group>=<models>): agent builder visible, providers/models
+#       = those of their model groups (+ image agent); several model groups add up. Members of the admin group
+#       (ADMIN_GROUP) build without these groups: all models and all parameters.
+#   Profiles of users who no longer need one are removed. LibreChat applies changes within about 1 minute (no
+#   restart). For the document search it writes config/docs-users.json: which agents such a user may search.
 #
 #   Runs every 5 minutes via /etc/cron.d/kira; manually:
 #     python3 /opt/kira/scripts/builder-sync.py            show what is applied
@@ -29,9 +31,10 @@ import urllib.parse
 KIRA_DIR = os.environ.get("KIRA_DIR", "/opt/kira")
 PLAN = os.path.join(KIRA_DIR, "config", "agent-groups.json")
 STATE = os.path.join(KIRA_DIR, "config", "builder-sync.state.json")
+DOCS_USERS = os.path.join(KIRA_DIR, "config", "docs-users.json")
 CRED = os.path.join(KIRA_DIR, "env", "keycloak-sync.env")
 JS = os.path.join(KIRA_DIR, "scripts", "builder-sync.js")
-PENDING_RECHECK = 15 * 60          # users without a LibreChat account: look again every 15 minutes
+PENDING_RECHECK = 5 * 60           # users without a LibreChat account yet: look again on every run
 QUIET = "--quiet" in sys.argv
 DRY = "--dry-run" in sys.argv
 
@@ -143,7 +146,7 @@ class Keycloak:
         users, first, size = [], 0, 500
         while True:
             page = self.get(f"/groups/{found[0]['id']}/members", first=first, max=size, briefRepresentation="true")
-            users += [u["id"] for u in page if u.get("enabled", True)]
+            users += [(u["id"], (u.get("email") or "").strip().lower()) for u in page if u.get("enabled", True)]
             if len(page) < size:
                 return users
             first += size
@@ -192,22 +195,94 @@ def slack(text):
                    input=f"url = {quote(url)}\n", capture_output=True, text=True)
 
 
+def agent_lists(plan, member_of):
+    """Who needs an agent list of their own: {sub: {"names", "unchecked", "list", "groups", "email"}}.
+    member_of: {group: [(sub, email), …]} – only groups that exist in Keycloak."""
+    rows = plan.get("groups") or {}
+    roles = plan.get("roles") or {}
+    specs = plan.get("specs") or []
+    exempt = plan.get("exempt_specs") or {}
+    guard = plan.get("exempt_group") or ""
+    admins = {sub for sub, _ in member_of.get(plan.get("admin_group") or "", [])}
+    guarded = {sub for sub, _ in member_of.get(guard, [])} if guard else set()
+    mine, email = {}, {}
+    for group in rows:                                  # order as in agents/groups.env
+        for sub, mail in member_of.get(group, []):
+            mine.setdefault(sub, []).append(group)
+            email[sub] = mail
+    for sub, mail in member_of.get(guard, []) if guard else []:
+        email.setdefault(sub, mail)
+    out = {}
+    for sub in sorted(set(mine) | (guarded & admins)):
+        unchecked = sub in guarded
+        if sub in admins:
+            # admins see all agents (librechat.yaml, all checked); without the check only as members of the group
+            if not unchecked:
+                continue
+            names = {sp["name"] for sp in specs}
+        else:
+            groups = mine[sub]
+            names = {n for g in groups for n in rows[g]}
+            # the role LibreChat gives this user at the login (the role of GUARD_EXEMPT_GROUP comes first): no profile
+            # if it shows exactly these agents – and, for a member, already without the check (only if that group
+            # lists agents itself)
+            role = next((g for g in plan.get("priority", []) if g in groups or (g == guard and unchecked)), None)
+            switch_only = unchecked and guard not in rows and any(n in exempt for n in names)
+            if names == {i["name"] for i in roles.get(role, [])} and not switch_only:
+                continue
+        visible = [json.loads(json.dumps(sp)) for sp in specs if sp["name"] in names]
+        if not visible:
+            continue
+        default = next((sp["name"] for sp in visible if sp.get("default")), visible[0]["name"])
+        for sp in visible:
+            sp.pop("default", None)
+            if sp["name"] == default:
+                sp["default"] = True
+            if unchecked and sp["name"] in exempt:
+                sp["preset"]["endpoint"] = exempt[sp["name"]]
+        out[sub] = {"names": [sp["name"] for sp in visible], "unchecked": unchecked, "list": visible,
+                    "groups": mine.get(sub, []) + ([guard] if unchecked else []), "email": email.get(sub, "")}
+    return out
+
+
+def write_docs_users(lists, admins):
+    """config/docs-users.json for the document search: {e-mail: [agents]} for users whose role does not say it all.
+    Written in place – the file is mounted into docs-search as a single file."""
+    grants = {v["email"]: v["names"] for sub, v in sorted(lists.items()) if v["email"] and sub not in admins}
+    text = json.dumps({"users": grants}, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+    try:
+        with open(DOCS_USERS, encoding="utf-8") as fh:
+            if fh.read() == text:
+                return
+    except OSError:
+        pass
+    new = not os.path.exists(DOCS_USERS)
+    with open(DOCS_USERS, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    if new:
+        os.chmod(DOCS_USERS, 0o644)
+
+
 def main():
     if os.geteuid() != 0:
         sys.exit("Error: please run as root.")
     plan = load_json(PLAN, {})
     state = load_json(STATE, {})
     builders = (plan.get("builders") or {}) if plan.get("enabled") else {}
+    rows = (plan.get("groups") or {}) if plan.get("enabled") else {}
     priority = plan.get("builder_priority", 137)
     image = plan.get("image_agent")
 
     desired = {}          # sub → sorted model groups (ADMIN for admins)
-    if builders:
+    lists, admin_subs = {}, set()
+    if builders or rows:
         cred = read_env(CRED)
         if not cred.get("KC_SYNC_CLIENT_ID") or not cred.get("KC_SYNC_CLIENT_SECRET"):
-            say("Own agents are defined (agents/groups.env), but env/keycloak-sync.env (KC_SYNC_CLIENT_ID/KC_SYNC_CLIENT_SECRET) "
-                "is missing – nothing synchronised (README, section \"Own agents\").")
-            return 0
+            say("env/keycloak-sync.env (KC_SYNC_CLIENT_ID/KC_SYNC_CLIENT_SECRET) is missing – no profiles: no own "
+                "agents, users in several groups keep one of them, nobody runs without the privacy check via "
+                "GUARD_EXEMPT_GROUP unless it lists agents itself (README, section \"Agents per group\").")
+            builders, rows = {}, {}           # below: profiles from an earlier run are removed
+    if builders or rows:
         lc = read_env(os.path.join(KIRA_DIR, "env", "librechat.env"))
         comp = read_env(os.path.join(KIRA_DIR, "env", "compose.env"))
         resolve = []
@@ -215,11 +290,23 @@ def main():
             resolve.append(f"{comp['KEYCLOAK_HOST']}:443:{comp['KEYCLOAK_IP']}")
         kc = Keycloak(lc.get("OPENID_ISSUER", ""), resolve, cred["KC_SYNC_CLIENT_ID"], cred["KC_SYNC_CLIENT_SECRET"])
         kc.login()
+        member_of = {}
+
+        def members(group):
+            """Members of a Keycloak group as [(sub, email)], None if the group does not exist (asked once)."""
+            if group not in member_of:
+                member_of[group] = kc.members(group)
+            return member_of[group]
+
+        def subs_of(group):
+            found = members(group)
+            return None if found is None else [sub for sub, _ in found]
+
         # may build = member of BUILDER_GROUP; which models = membership in the model groups (builder.<group>=…)
         builder_group = plan.get("builder_group") or ""
-        found = kc.members(builder_group) if builder_group else None
+        found = subs_of(builder_group) if builder_group and builders else None
         may_build = set(found or [])
-        if builder_group:
+        if builder_group and builders:
             if found is None:
                 say(f"  Note: group {builder_group} (BUILDER_GROUP) does not exist in Keycloak (realm {kc.realm}) – "
                     "nobody except the admins may build agents.")
@@ -227,7 +314,7 @@ def main():
                 say(f"  Group {builder_group} (may build agents): {len(may_build)} member(s)")
         in_model_group = set()
         for group in builders:
-            subs = kc.members(group)
+            subs = subs_of(group)
             if subs is None:
                 say(f"  Note: model group {group} does not exist in Keycloak (realm {kc.realm}).")
                 continue
@@ -242,64 +329,87 @@ def main():
         # admins build without these groups: all models and all parameters
         admin_group = plan.get("admin_group") or ""
         if admin_group:
-            subs = kc.members(admin_group)
+            subs = subs_of(admin_group)
             if subs is None:
                 say(f"  Note: admin group {admin_group} does not exist in Keycloak (realm {kc.realm}).")
             else:
-                say(f"  Admin group {admin_group}: {len(subs)} member(s) – all models and parameters")
-                for sub in subs:
-                    desired.setdefault(sub, []).append(ADMIN)
+                admin_subs = set(subs)
+                if builders:
+                    say(f"  Admin group {admin_group}: {len(subs)} member(s) – all models and parameters")
+                    for sub in subs:
+                        desired.setdefault(sub, []).append(ADMIN)
+        # agents of all groups of a user; agents without the privacy check for the members of GUARD_EXEMPT_GROUP
+        guard = plan.get("exempt_group") or ""
+        for group in list(rows) + ([guard] if guard else []):
+            if members(group) is None:
+                say(f"  Note: group {group} does not exist in Keycloak (realm {kc.realm}).")
+        if guard and members(guard) is not None:
+            say(f"  Group {guard} (agents with GUARD_EXEMPT=true without the privacy check): {len(members(guard))} member(s)")
+        lists = agent_lists(plan, {g: m for g, m in member_of.items() if m is not None})
+        if lists:
+            say(f"  Own agent list (several groups or {guard or 'GUARD_EXEMPT_GROUP'}): {len(lists)} user(s)")
 
     users = []
-    for sub, groups in sorted(desired.items()):
-        groups = sorted(set(groups))
-        admin = ADMIN in groups
-        mine = {m for g in groups if g != ADMIN for m in builders[g]["models"]}
-        providers, custom = [], []
-        for name, mods in (plan.get("builder_endpoints") or {}).items():
-            usable = list(mods) if admin else [m for m in mods if m in mine]   # order as in agents/groups.env
-            if usable:
-                providers.append(name)
-                # same endpoint, but only the models of this user's model groups (LibreChat checks every message)
-                entry = {"name": name, "models": {"default": usable, "fetch": False}}
-                if admin:
-                    # all parameters in the builder (and when the admin chats) – except the technical switches
-                    # Bifrost does not serve (OpenAI Responses API, OpenAI's own web search)
-                    entry["dropParams"] = ADMIN_DROP_PARAMS
-                custom.append(entry)
-        if image and image.get("endpoint") and image["endpoint"] not in providers:
-            providers.append(image["endpoint"])
-        users.append({"sub": sub, "groups": groups, "overrides": {
-            "interface": {"modelSelect": True},
-            "endpoints": {"agents": {"disableBuilder": False, "allowedProviders": providers}, "custom": custom},
-            "modelSpecs": {"enforce": False, "addedEndpoints": ["agents"]},
-        }})
+    for sub in sorted(set(desired) | set(lists)):
+        groups = sorted(set(desired.get(sub, [])))
+        overrides = {}
+        if groups:
+            admin = ADMIN in groups
+            mine = {m for g in groups if g != ADMIN for m in builders[g]["models"]}
+            providers, custom = [], []
+            for name, mods in (plan.get("builder_endpoints") or {}).items():
+                usable = list(mods) if admin else [m for m in mods if m in mine]   # order as in agents/groups.env
+                if usable:
+                    providers.append(name)
+                    # same endpoint, but only the models of this user's model groups (LibreChat checks every message)
+                    entry = {"name": name, "models": {"default": usable, "fetch": False}}
+                    if admin:
+                        # all parameters in the builder (and when the admin chats) – except the technical switches
+                        # Bifrost does not serve (OpenAI Responses API, OpenAI's own web search)
+                        entry["dropParams"] = ADMIN_DROP_PARAMS
+                    custom.append(entry)
+            if image and image.get("endpoint") and image["endpoint"] not in providers:
+                providers.append(image["endpoint"])
+            overrides = {
+                "interface": {"modelSelect": True},
+                "endpoints": {"agents": {"disableBuilder": False, "allowedProviders": providers}, "custom": custom},
+                "modelSpecs": {"enforce": False, "addedEndpoints": ["agents"]},
+            }
+        if sub in lists:
+            overrides.setdefault("modelSpecs", {})["list"] = lists[sub]["list"]
+            groups = groups + [g for g in lists[sub]["groups"] if g not in groups]
+        users.append({"sub": sub, "groups": groups, "overrides": overrides})
     fingerprint = hashlib.sha256(json.dumps([priority, users], sort_keys=True).encode()).hexdigest()
 
     if DRY:
         for u in users:
-            eps = "; ".join(f"{c['name']}: {', '.join(c['models']['default'])}" for c in u["overrides"]["endpoints"]["custom"])
-            print(f"  {u['sub']}: {', '.join(u['groups'])} → {eps or '-'}")
-        print(f"Dry run: {len(users)} builder(s), nothing changed.")
+            eps = "; ".join(f"{c['name']}: {', '.join(c['models']['default'])}"
+                            for c in u["overrides"].get("endpoints", {}).get("custom", []))
+            own = lists.get(u["sub"])
+            agents = (", ".join(own["names"]) + (" – without the privacy check where GUARD_EXEMPT=true" if own["unchecked"] else "")) if own else "-"
+            print(f"  {u['sub']}: {', '.join(u['groups'])} → builder: {eps or '-'}; agents: {agents}")
+        print(f"Dry run: {len(users)} profile(s), nothing changed.")
         return 0
+    if plan.get("enabled"):
+        write_docs_users(lists, admin_subs)
 
     pending_due = state.get("pending") and time.time() - state.get("checked", 0) >= PENDING_RECHECK
     if fingerprint == state.get("fingerprint") and not pending_due and not state.get("error") and QUIET:
         return 0
     if not users and not state.get("fingerprint") and QUIET:
-        return 0           # never had builders – nothing to clean up
+        return 0           # never had profiles – nothing to clean up
 
     if QUIET and not librechat_healthy():
         return 0           # LibreChat is (re)starting, e.g. during setup.sh – the next run applies the changes
     result = run_js({"priority": priority, "users": users})
     state.update({"fingerprint": fingerprint, "pending": result.get("pending", []), "checked": time.time()})
     if state.pop("error", None):
-        slack(tr(":white_check_mark: KIRA: Abgleich der Builder-Gruppen (eigene Agenten) läuft wieder.",
-                 ":white_check_mark: KIRA: synchronisation of the builder groups (own agents) works again."))
+        slack(tr(":white_check_mark: KIRA: Abgleich der Keycloak-Gruppen (Agentenlisten, eigene Agenten) läuft wieder.",
+                 ":white_check_mark: KIRA: synchronisation of the Keycloak groups (agent lists, own agents) works again."))
     save_state(state)
     changed = result.get("applied", 0) + result.get("removed", 0)
     if changed or not QUIET:
-        print(f"Builder sync: {len(users)} builder(s) – {result.get('applied', 0)} profile(s) set, "
+        print(f"Profile sync: {len(users)} user(s) with a profile – {result.get('applied', 0)} set, "
               f"{result.get('removed', 0)} removed, {result.get('unchanged', 0)} unchanged, "
               f"{len(result.get('pending', []))} without a KIRA account yet (after their first login).")
     return 0
@@ -314,9 +424,9 @@ if __name__ == "__main__":
         st = load_json(STATE, {})
         if not DRY and st.get("error") != msg:
             if not st.get("error"):
-                slack(tr(f":warning: KIRA: Abgleich der Builder-Gruppen (eigene Agenten) fehlgeschlagen – {msg} "
+                slack(tr(f":warning: KIRA: Abgleich der Keycloak-Gruppen (Agentenlisten, eigene Agenten) fehlgeschlagen – {msg} "
                          "(Details: journalctl -t kira-builders)",
-                         f":warning: KIRA: synchronisation of the builder groups (own agents) failed – {msg} "
+                         f":warning: KIRA: synchronisation of the Keycloak groups (agent lists, own agents) failed – {msg} "
                          "(details: journalctl -t kira-builders)"))
             st["error"] = msg
             try:

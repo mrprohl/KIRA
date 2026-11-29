@@ -200,37 +200,59 @@ Chats mit Treffer an das lokale Modell – ohne Hinweis.
 
 ## Agenten ohne Datenschutzprüfung
 
-Einzelne Agenten lassen sich vom Guard ausnehmen – z. B. für ein kleines Team, das mit Daten arbeitet, die der Guard
-sonst lokal beantworten würde. Fest in der Agentendatei, nicht durch den Nutzer:
+Einzelne Agenten können für einen kleinen Personenkreis ohne den Guard laufen – z. B. für ein Team, das mit Daten
+arbeitet, die der Guard sonst lokal beantworten würde. Zwei Dinge entscheiden das, beide legt die Administration fest,
+nie der Nutzer:
 
-1. `GUARD_EXEMPT=true` in `agents/NN-name.env`.
-2. In `agents/groups.env`: `GUARD_EXEMPT_GROUP=kira-users-guard-exempt` (Name frei wählbar) und eine Zeile
-   `kira-users-guard-exempt=<alle Agenten dieser Nutzer, einschließlich der ausgenommenen>`. Die Gruppe in Keycloak
-   anlegen.
-3. `bash /opt/kira/setup.sh` – beim ersten Mal fragt es nach dem Budget je 5 Stunden, Woche und Monat. Über die
-   Admin-Oberfläche (Seite „Gruppen“) eingerichtet, bekommen diese Agenten dieselben Grenzen wie KIRA; ändern unter
-   „Zugänge und Budgets“.
+- **der Agent:** `GUARD_EXEMPT=true` in `agents/NN-name.env` – dieser Agent *darf* ungeprüft laufen;
+- **die Person:** Mitgliedschaft in der Keycloak-Gruppe `GUARD_EXEMPT_GROUP` – für diese Personen *läuft* er ungeprüft.
+
+Alle anderen nutzen denselben Agenten mit Prüfung. Die Gruppe ist ein Schalter, keine Agentenliste: Welche Agenten
+jemand sieht, bestimmen seine anderen Gruppen.
+
+1. `GUARD_EXEMPT=true` in `agents/NN-name.env`, und den Agenten in den Zeilen der Gruppen aufführen, die ihn sehen
+   sollen (`agents/groups.env`).
+2. In `agents/groups.env`: `GUARD_EXEMPT_GROUP=kira-wo-guard` (Name frei wählbar). Die Gruppe in Keycloak anlegen und
+   die Personen aufnehmen – zusätzlich zu ihren normalen Gruppen.
+3. `bash /opt/kira/setup.sh` – beim ersten Mal fragt es nach dem Budget je 5 Stunden, Woche und Monat und nach dem
+   Keycloak-Dienstkonto, falls es noch keines gibt. Über die Admin-Oberfläche (Seite „Gruppen“) eingerichtet,
+   bekommen diese Agenten dieselben Grenzen wie KIRA; ändern unter „Zugänge und Budgets“.
+
+Beispiel: Anna ist in `kira-users-default` und `kira-users-it`, Bernd zusätzlich in `kira-wo-guard`. Beide sehen
+dieselben Agenten. Annas Chats mit dem Agenten `security` werden geprüft, Bernds nicht.
 
 So funktioniert es:
-- Der Agent läuft über einen eigenen Endpunkt (`Bifrost Direkt …`) mit einem eigenen Virtual Key
+- Für die Mitglieder läuft der Agent über einen eigenen Endpunkt (`Bifrost Direkt …`) mit einem eigenen Virtual Key
   `vk-librechat-exempt` (`VK_LIBRECHAT_EXEMPT` in `/opt/bifrost/env/bifrost.env`), der nicht zu den vom Guard
-  geprüften Schlüsseln gehört – seine Chats gehen ohne Prüfung, Hinweis oder Ablehnung an das Modell des Agenten.
+  geprüften Schlüsseln gehört – ihre Chats gehen ohne Prüfung, Hinweis oder Ablehnung an das Modell des Agenten.
   Dieselben Anbieter, Modelle, Ausweich- und Ersatzmodelle wie `vk-librechat`, aber ein eigenes Budget (Kosten getrennt
-  in der Bifrost-Oberfläche).
-- Nur für `GUARD_EXEMPT_GROUP`: `setup.sh` bricht ab, wenn eine andere Gruppe einen solchen Agenten aufführt, verlangt
-  Agenten je Gruppe (`AGENT_GROUPS=true`) und entfernt die Endpunkte dieser Agenten bei allen anderen Gruppen – so kann
-  auch eine selbst gebaute Anfrage eines anderen Nutzers den Schlüssel nicht nutzen. Admins (`ADMIN_GROUP`) sehen alle
-  Agenten, also auch diese.
+  in der Bifrost-Oberfläche). Alle anderen nutzen den Agenten über den normalen, geprüften Endpunkt.
+- Wer Mitglied ist, kommt aus Keycloak: `scripts/builder-sync.py` liest die Gruppe alle 5 Minuten und gibt jedem
+  Mitglied ein Profil mit seinen Agenten, die ausgenommenen auf dem ungeprüften Endpunkt. Eine Änderung in Keycloak
+  wirkt bis zu 5 Minuten später; wer die Gruppe verlässt, verliert dann das Profil und wird wieder geprüft (ohne Profil
+  zeigt die Rolle jeden Agenten geprüft). Braucht das
+  Keycloak-Dienstkonto (`env/keycloak-sync.env`, Kapitel „KIRA“, Abschnitt „Eigene Agenten“) und Agenten je Gruppe
+  (`AGENT_GROUPS=true`).
+- Allen anderen Gruppen werden die ungeprüften Endpunkte entfernt – so kann auch eine selbst gebaute Anfrage eines
+  anderen Nutzers den Schlüssel nicht nutzen, und einen ungeprüften Agenten im Profil eines Nichtmitglieds lässt
+  LibreChat fallen.
+- Admins (`ADMIN_GROUP`) sehen alle Agenten, geprüft. Ohne Prüfung nur als Mitglied von `GUARD_EXEMPT_GROUP`, wie alle
+  anderen; die beiden Gruppen müssen verschieden sein.
+- Die Gruppe allein ist keine Anmeldung: Wer nur in `GUARD_EXEMPT_GROUP` und in keiner Gruppe mit Agenten ist, kann
+  sich nicht anmelden. Bis ihr Profil gesetzt ist (erste Anmeldung, neue Mitgliedschaft), sehen Mitglieder die
+  Agenten, die alle Gruppen gemeinsam haben – `setup.sh` bricht ab, wenn es keinen gibt. Code ausführen: Ihre Rolle
+  darf es, wenn irgendeine Gruppe einen Agenten mit `CODE=true` hat.
+- Wie bisher darf die Gruppe auch selbst mit Agenten aufgeführt sein (`kira-wo-guard=security,kira,…`): Dann ist sie
+  zugleich eine normale Gruppe, ihre Mitglieder brauchen keine andere, und es geht ohne das Dienstkonto.
 - Weiter geprüft: Bildgenerierung, Sprachausgabe (sie nutzen den normalen Schlüssel) und die Titel anderer Agenten. Die
   Suche in hochgeladenen Dateien bleibt, wie sie ist (Embeddings mit Guard lokal).
-- Die Modi `observe` / `inform` / `enforce` gelten für diese Agenten nicht. Wer sie nutzt, verantwortet die Daten –
-  den Zweck mit dem Datenschutzbeauftragten klären.
-- Nicht möglich mit `CONFIDENTIAL=true` (ohnehin immer lokal) oder für den Bild-Agenten. Ohne Privacy Guard gilt nur
-  die Beschränkung auf die Gruppe. Ohne `GUARD_EXEMPT_GROUP` (oder ohne Agenten je Gruppe) bleiben solche Agenten
-  ausgeblendet.
+- Die Modi `observe` / `inform` / `enforce` gelten für diese Chats nicht. Wer sie nutzt, verantwortet die Daten – den
+  Zweck mit dem Datenschutzbeauftragten klären.
+- Nicht möglich mit `CONFIDENTIAL=true` (ohnehin immer lokal) oder für den Bild-Agenten. Ohne Privacy Guard wird
+  nichts geprüft, der Schalter hat keine Wirkung. Ohne `GUARD_EXEMPT_GROUP` werden diese Agenten für alle geprüft; ohne
+  Agenten je Gruppe bleiben sie ausgeblendet.
 - Mitgeliefert: der Agent `security` (`agents/95-security.*`, IT-Sicherheit: Logs, Alarme, Phishing, Härtung,
-  Vorfälle) – er erscheint, sobald `GUARD_EXEMPT_GROUP` und seine Gruppenzeile gesetzt sind; nicht gewünscht:
-  `ENABLED=false`.
+  Vorfälle) – er erscheint für die Gruppen, die ihn aufführen; nicht gewünscht: `ENABLED=false`.
 
 ## Andere Anfragen
 

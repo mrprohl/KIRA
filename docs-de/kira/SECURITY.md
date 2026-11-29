@@ -179,7 +179,7 @@ Mit echtem Verkehr getestet (Network Namespaces, iptables wie auf dem Server):
   konfiguriert, solange die Dokumentensuche an ist.
 - Downloads: Caddy entfernt `X-Auth-Request-*` aus dem Browser, fragt den Anmeldedienst (oauth2-proxy, Keycloak-Client
   `kira-docs`, PKCE, Cookie `__Secure-`, Pfad `/dokumente`) und übernimmt nur E-Mail und Gruppen; `docs-download` prüft
-  die Gruppen wie LibreChat (Gruppe mit den meisten Agenten gewinnt, Admins alle), antwortet für alles andere mit 404,
+  die Gruppen wie KIRA (die Agenten aller Gruppen des Nutzers, Admins alle), antwortet für alles andere mit 404,
   liefert `_vorlagen` nie aus, lehnt Pfade außerhalb des Agentenordners ab, liefert Dateien außer PDF/Bildern nur als
   Anhang mit `nosniff` und Bilder mit `CSP: sandbox`. Getestet: gefälschte Header ohne Sitzung enden bei der Anmeldung.
 - Netzwerke: `docs-sync` erreicht nur das NAS ip:445 (Kette `KIRA-EGRESS-DOCS`, kein Internet, kein DNS), `docs-login`

@@ -61,11 +61,12 @@ const spec=n=>({name:n,label:n,preset:{endpoint:'Bifrost',model:'x'}});
  assert.ok(!m6.calls.some(c=>c.startsWith('delcfg user')),'Builder-Profile bleiben, solange Builder-Gruppen existieren');
  const n=m6.calls.length; await sync(m6,{enabled:true,roles:{'kira-users':[spec('kira')]},endpoint:'Bifrost',builders:{},image_agent:img,builder_priority:137,remove:[]},log,{findManaged:async()=>[{principalId:'x1'}]});
  assert.ok(!m6.calls.slice(n).some(c=>c.startsWith('agent ')),'Bild-Agent nicht erneut geaendert');
- assert.ok(m6.calls.includes('delcfg user x1'),'ohne Builder-Gruppen: Profile entfernt');
+ assert.ok(!m6.calls.includes('delcfg user x1'),'per-user profiles stay with agents per group (builder-sync.py decides who needs one)');
  assert.equal(m6.roles['kira-users'].permissions.AGENTS.CREATE,undefined);
  // 6b. image tool removed in the UI -> added again, other tools stay
  m6.agents.agent_img.tools=['web_search'];
- await sync(m6,{enabled:false,roles:{},endpoint:'Bifrost',builders:{},image_agent:img,builder_priority:137,remove:[]},log,{findManaged:async()=>[]});
+ await sync(m6,{enabled:false,roles:{},endpoint:'Bifrost',builders:{},image_agent:img,builder_priority:137,remove:[]},log,{findManaged:async()=>[{principalId:'x1'}]});
+ assert.ok(m6.calls.includes('delcfg user x1'),'agents per group off: profiles removed');
  assert.deepEqual(m6.agents.agent_img.tools,['web_search','image_gen_oai']);
  assert.equal(m6.agents.agent_img.provider,'Bild-Agent');
  // 7. permissions from librechat.yaml instead of a copy of USER; "+" only for ADMIN

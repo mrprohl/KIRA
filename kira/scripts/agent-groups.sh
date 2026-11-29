@@ -27,7 +27,8 @@ old = json.load(open(sys.argv[2], encoding="utf-8")) if os.path.exists(sys.argv[
 now = set(plan.get("roles", {})) if plan.get("enabled") else set()
 plan["remove"] = sorted(set(old.get("roles", {}) if old.get("enabled") else {}) - now)
 payload = base64.b64encode(json.dumps(plan, ensure_ascii=False).encode()).decode()
-required = ",".join(plan.get("priority", []) + [plan.get("admin_group", "")]).strip(",") or "-"
+# login: one of the groups with agents or the admin group (GUARD_EXEMPT_GROUP alone is a switch, not a login group)
+required = ",".join(plan.get("required", plan.get("priority", [])) + [plan.get("admin_group", "")]).strip(",") or "-"
 print(payload, "true" if plan.get("enabled") else "false", ",".join(plan.get("priority", [])) or "-", required,
       plan.get("admin_group") or "-")
 PY

@@ -51,7 +51,7 @@ async function sync(m, db, payload, log) {
     if (!wanted.has(id)) {
       await m.deleteConfig(USER_TYPE, id);
       result.removed += 1;
-      log(`user ${id}: builder profile removed (no longer a builder)`);
+      log(`user ${id}: profile removed (no longer needed)`);
     }
   }
   for (const [id, u] of wanted) {
@@ -67,7 +67,7 @@ async function sync(m, db, payload, log) {
     }
     await m.upsertConfig(USER_TYPE, id, USER_MODEL, u.overrides, priority);
     result.applied += 1;
-    log(`user ${id}: builder profile set (${u.groups.join(', ')})`);
+    log(`user ${id}: profile set (${u.groups.join(', ')})`);
   }
   return result;
 }

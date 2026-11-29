@@ -38,7 +38,7 @@ const mongoose = require('mongoose');
     const o = c.overrides || {};
     const list = (o.modelSpecs && o.modelSpecs.list) || null;
     console.log(`    priority ${c.priority}, active ${c.isActive !== false}`);
-    console.log(`    agents (modelSpecs.list): ${list ? list.map((s) => s.label || s.name).join(', ') || '(empty)' : '(not set)'}`);
+    console.log(`    agents (modelSpecs.list): ${list ? list.map((s) => (s.label || s.name) + (/ Direkt( |$)/.test((s.preset || {}).endpoint || '') ? ' [without the privacy check]' : '')).join(', ') || '(empty)' : '(not set)'}`);
     if (o.modelSpecs) console.log(`    modelSpecs other: ${JSON.stringify({ ...o.modelSpecs, list: undefined })}`);
     if (o.endpoints) {
       const custom = (o.endpoints.custom || []).map((e) => `${e.name}: ${((e.models || {}).default || []).join(', ')}`);
@@ -57,7 +57,7 @@ const mongoose = require('mongoose');
       show(c);
     }
     for (const c of await M.Config.find({ principalType: 'user', principalId: String(u._id) }).lean()) {
-      console.log('  user profile (builder-sync.py):');
+      console.log('  user profile (builder-sync.py – several groups, GUARD_EXEMPT_GROUP, own agents; it wins over the role):');
       show(c);
     }
     if (u.role === 'USER') {

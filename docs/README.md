@@ -108,8 +108,9 @@ There is no OCR on the KIRA server: without an image model (`DOCS_VISION=false`)
 - Caddy (`sites/kira.d/docs.caddy`): `/dokumente/oauth2/*` → login service; `/dokumente/*` → `forward_auth` at the login
   service, then `docs-download`. The headers `X-Auth-Request-*` from the browser are removed first; only the login service
   sets e-mail and groups.
-- `docs-download` checks the groups against the same mapping as the agents (`agents/groups.env`: the group with the most
-  agents wins, like in LibreChat; admins see everything). Without agent groups: Keycloak role `user`/`admin`.
+- `docs-download` checks the groups against the same mapping as the agents (`agents/groups.env`: the agents of
+  all groups of the user; admins see everything). The search itself gets the user's role from LibreChat – one group – and
+  for users in several groups the list `scripts/builder-sync.py` writes (`/opt/kira/config/docs-users.json`). Without agent groups: Keycloak role `user`/`admin`.
   No access, unknown id, `_vorlagen` or a path outside the folder: **404**.
 - PDFs and images open in the browser (images with `Content-Security-Policy: sandbox`); everything else (Word, Excel,
   HTML, SVG …) is always downloaded (`Content-Disposition: attachment`, `nosniff`).

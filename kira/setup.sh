@@ -699,10 +699,11 @@ if is_true DOCS_ENABLED && is_true DOCS_VISION && [ -z "$(env_get "$BIFROST/env/
   info "Virtual key VK_DOCS (document sync) added to bifrost/env/bifrost.env."
 fi
 VK_DOCS=$(env_get "$BIFROST/env/bifrost.env" VK_DOCS)
-# agents without the privacy check (GUARD_EXEMPT=true in the agent file, only for GUARD_EXEMPT_GROUP in groups.env):
-# their requests use an own virtual key that the guard does not check (vk-librechat-exempt, own budget)
+# agents without the privacy check (GUARD_EXEMPT=true in the agent file) for the members of GUARD_EXEMPT_GROUP in
+# groups.env: their requests use an own virtual key that the guard does not check (vk-librechat-exempt, own budget)
 EXEMPT_ON=false
-# only with agents per group and GUARD_EXEMPT_GROUP – otherwise these agents stay hidden (librechat-config.py)
+# only with agents per group and GUARD_EXEMPT_GROUP – otherwise these agents are checked like any other, or hidden
+# without agents per group (librechat-config.py)
 if is_true PRIVACY_GUARD && is_true AGENT_GROUPS \
    && grep -qE '^GUARD_EXEMPT_GROUP=.+' "$( [ -f "$KIRA/agents/groups.env" ] && echo "$KIRA/agents/groups.env" || echo "$KIRA/agents/groups.env.example")" 2>/dev/null; then
   for f in "$KIRA"/agents/*.env; do
@@ -1413,7 +1414,7 @@ if E["EXEMPT_ON"] == "true":
     if lc_vk:
         ex = json.loads(json.dumps(lc_vk))
         ex.update({"id": "vk-librechat-exempt", "name": "librechat-exempt", "value": "env.VK_LIBRECHAT_EXEMPT",
-                   "description": "KIRA agents without the privacy check (GUARD_EXEMPT=true, one Keycloak group only)"})
+                   "description": "KIRA agents without the privacy check (GUARD_EXEMPT=true, members of GUARD_EXEMPT_GROUP only)"})
         vks.append(ex)
     if not old_ex:
         gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != "vk-librechat-exempt"] + [
@@ -1726,6 +1727,10 @@ if [ ! -f "$KIRA/agents/groups.env" ]; then
   info "agents/groups.env created from the template."
 fi
 KIRA_DIR=$KIRA python3 -I "$KIRA/scripts/librechat-config.py"
+# users in several groups: which agents' documents they may search (scripts/builder-sync.py rewrites it in place – it is
+# mounted into docs-search as a single file and has to exist before that container starts)
+[ -f "$KIRA/config/docs-users.json" ] || (umask 022; printf '{"users": {}}\n' > "$KIRA/config/docs-users.json")
+chmod 644 "$KIRA/config/docs-users.json"
 HASH_LC_AFTER=$(file_hash "$KIRA/config/librechat.yaml")
 # own style sheet (config/kira.css, loaded by every page – compose.yml): hides expert elements (UI_HIDE_EXTRAS).
 # Written in place, so the single-file bind mount keeps seeing it.
@@ -1750,15 +1755,19 @@ if [ "$HASH_BRANDING" != "$(cat "$BRANDING_STAMP" 2>/dev/null)" ]; then
   (umask 022; echo "$HASH_BRANDING" > "$BRANDING_STAMP")
 fi
 
-# Own agents (BUILDER_GROUP + builder.<model group>=… in agents/groups.env): Keycloak service account for builder-sync.py
-has_builders() {
-  python3 -I -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(0 if p.get("enabled") and p.get("builders") else 1)' \
-    "$KIRA/config/agent-groups.json" 2>/dev/null
+# Per-user profiles (scripts/builder-sync.py): own agents (BUILDER_GROUP + builder.<model group>=…), the agents of all
+# groups of a user, agents without the privacy check for GUARD_EXEMPT_GROUP – they need a Keycloak service account
+plan_has() {   # plan_has <key>: agents per group is on and the plan has a non-empty <key>
+  python3 -I -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(0 if p.get("enabled") and p.get(sys.argv[2]) else 1)' \
+    "$KIRA/config/agent-groups.json" "$1" 2>/dev/null
 }
+has_builders() { plan_has builders; }
 KS=$KIRA/env/keycloak-sync.env
-if has_builders && [ -z "$(env_get "$KS" KC_SYNC_CLIENT_SECRET)" ]; then
-  info "Own agents (BUILDER_GROUP in agents/groups.env): every 5 minutes KIRA reads from Keycloak who is in the builder"
-  info "and model groups. For that it needs its own client in Keycloak – once, in the KIRA realm (README, section \"Own agents\"):"
+has_profiles() { has_builders || { plan_has groups && [ -n "$(env_get "$KS" KC_SYNC_CLIENT_SECRET)" ]; }; }
+if { has_builders || plan_has exempt_group; } && [ -z "$(env_get "$KS" KC_SYNC_CLIENT_SECRET)" ]; then
+  info "Own agents (BUILDER_GROUP) and agents without the privacy check (GUARD_EXEMPT_GROUP) in agents/groups.env: every"
+  info "5 minutes KIRA reads from Keycloak who is in which group – that also gives users in several groups the agents of"
+  info "all of them. For that it needs its own client in Keycloak – once, in the KIRA realm (README, section \"Own agents\"):"
   info "  1. Clients → Create client: client ID e.g. kira-sync, Client authentication ON, only \"Service accounts roles\""
   info "  2. tab Service accounts roles → Assign role → realm-management: view-users and query-groups"
   info "  3. Keycloak 26.8.2 or newer: tab Client scopes → Add client scope → kc-admin-api → Default"
@@ -1771,7 +1780,7 @@ if has_builders && [ -z "$(env_get "$KS" KC_SYNC_CLIENT_SECRET)" ]; then
   if [ -n "$KC_SYNC_SECRET" ]; then
     info "env/keycloak-sync.env written."
   else
-    warn "No secret – nobody gets own agents until KC_SYNC_CLIENT_SECRET is set in env/keycloak-sync.env."
+    warn "No secret – until KC_SYNC_CLIENT_SECRET is set in env/keycloak-sync.env nobody gets own agents, users in several groups keep one of them, and GUARD_EXEMPT_GROUP switches no check off unless it lists agents itself."
   fi
   unset KC_SYNC_ID KC_SYNC_SECRET
 fi
@@ -2533,7 +2542,8 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 */5 * * * * root /opt/kira/scripts/monitor.sh 2>&1 | logger -t kira-monitor
 # daily at 02:30: back up databases, files and /opt stacks
 30 2 * * * root /opt/kira/scripts/backup.sh 2>&1 | logger -t kira-backup
-# every 5 minutes: own agents (BUILDER_GROUP + model groups) from Keycloak – only active with builder.… in agents/groups.env
+# every 5 minutes: per-user profiles from the Keycloak groups (agents of all groups of a user, GUARD_EXEMPT_GROUP, own
+# agents) – only active with agents per group and env/keycloak-sync.env
 */5 * * * * root python3 -I /opt/kira/scripts/builder-sync.py --quiet 2>&1 | logger -t kira-builders
 EOF
   if is_true SLACK; then
@@ -2872,9 +2882,9 @@ if [ "$START" = true ]; then
   if groups_pending && running librechat; then
     bash "$KIRA/scripts/agent-groups.sh" --no-regenerate || warn "Agents per group not applied – run $KIRA/scripts/agent-groups.sh again."
   fi
-  if has_builders && running librechat; then
-    info "Builder groups (own agents):"
-    python3 -I "$KIRA/scripts/builder-sync.py" || warn "Builder sync failed – details above; it runs again every 5 minutes."
+  if has_profiles && running librechat; then
+    info "Per-user profiles (several groups, GUARD_EXEMPT_GROUP, own agents):"
+    python3 -I "$KIRA/scripts/builder-sync.py" || warn "Profile sync failed – details above; it runs again every 5 minutes."
   fi
   "$KIRA/scripts/self-test.sh" || warn "Self-test reported errors – details above, README section \"Troubleshooting\"."
 else

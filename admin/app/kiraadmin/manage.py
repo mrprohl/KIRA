@@ -27,8 +27,8 @@ FLAGS = [("WEB_SEARCH", ("Websuche", "Web search")), ("FILE_SEARCH", ("Suche in 
          ("INTRANET", ("Intranet-Suche (Onyx)", "Intranet search (Onyx)")), ("DOCS", ("Eigener Dokumentenordner (NAS)", "Own document folder (NAS)")),
          ("TEMPLATES", ("Vorlagen für Dokumente", "Templates for documents")), ("CODE", ("Code-Ausführung und Dokumente", "Code execution and documents")),
          ("CONFIDENTIAL", ("Vertraulich: nur das lokale Modell", "Confidential: local model only")),
-         ("GUARD_EXEMPT", ("Ohne Prüfung durch den Privacy Guard (nur für die Gruppe, die ungeprüfte Agenten sehen darf)",
-                           "Not checked by the privacy guard (only for the group that may see unchecked agents)")),
+         ("GUARD_EXEMPT", ("Ohne Prüfung durch den Privacy Guard – nur für Mitglieder der Gruppe ohne Prüfung (Seite „Gruppen“); für alle anderen wird der Agent geprüft",
+                           "Not checked by the privacy guard – only for members of the group without the check (page \"Groups\"); for everyone else the agent is checked")),
          ("DEFAULT", ("Vorausgewählt", "Preselected")), ("ENABLED", ("Sichtbar", "Visible"))]
 AGENT_ORDER = ["NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
                "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "IMAGES", "DOCS", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT",
@@ -537,23 +537,32 @@ def page_groups(ctx, values=None):
     which = (tr("Zurzeit: ", "At present: ") + ", ".join(unchecked) + ".") if unchecked \
         else tr("Zurzeit ist das bei keinem Agenten eingeschaltet.", "At present no agent has it switched on.")
     exempt_help = tr(
-        "Die Gruppe schaltet keine Prüfung ab. Ungeprüft laufen nur die Agenten, bei denen unter „Agenten“ der Schalter "
-        "„Ohne Prüfung durch den Privacy Guard“ an ist – und nur diese Gruppe (und die Admins) sieht sie. " + which + " Alle anderen Agenten "
-        "prüft der Privacy Guard auch für diese Gruppe. Die Gruppe muss oben als Zeile stehen. Beim ersten Einschalten bekommen diese "
-        "Agenten ein eigenes Budget in Höhe der Budgets von KIRA – ändern unter „Zugänge und Budgets“.",
-        "The group switches no check off. Only the agents with the switch \"Not checked by the privacy guard\" under \"Agents\" run "
-        "unchecked – and only this group (and the admins) sees them. " + which + " The privacy guard checks all other agents for this "
-        "group as well. The group must be a row above. When it is switched on for the first time, these agents get a budget of "
-        "their own as high as the budgets of KIRA – change it under \"Access and budgets\".")
+        "Ein Schalter, keine Agentenliste: Für Mitglieder dieser Keycloak-Gruppe laufen die Agenten ohne Prüfung, bei denen unter "
+        "„Agenten“ der Schalter „Ohne Prüfung durch den Privacy Guard“ an ist. " + which + " Welche Agenten jemand sieht, bestimmen "
+        "weiterhin seine anderen Gruppen in der Tabelle oben – ein solcher Agent wird dort wie jeder andere angehakt und für alle "
+        "geprüft, die nicht in dieser Gruppe sind. Das gilt auch für Admins: ohne Prüfung nur als Mitglied. Die Gruppe braucht keine "
+        "Zeile in der Tabelle; wer nur in ihr ist, kann sich nicht anmelden. Wirkt bis zu fünf Minuten nach der Änderung in Keycloak "
+        "und braucht das Keycloak-Dienstkonto (env/keycloak-sync.env). Beim ersten Einschalten bekommen diese Agenten ein eigenes "
+        "Budget in Höhe der Budgets von KIRA – ändern unter „Zugänge und Budgets“.",
+        "A switch, not a list of agents: for members of this Keycloak group the agents run unchecked that have the switch \"Not "
+        "checked by the privacy guard\" on under \"Agents\". " + which + " Which agents somebody sees is still decided by their "
+        "other groups in the table above – such an agent is ticked there like any other and is checked for everyone who is not in "
+        "this group. That applies to admins as well: unchecked only as members. The group needs no row in the table; whoever is "
+        "only in it cannot log in. Takes effect up to five minutes after the change in Keycloak and needs the Keycloak service "
+        "account (env/keycloak-sync.env). When it is switched on for the first time, these agents get a budget of their own as "
+        "high as the budgets of KIRA – change it under \"Access and budgets\".")
     body = f"""<form class="form form-wide" method="post" action="/groups/save">{ctx.csrf_field()}
 {ui.section(tr("Wer sieht welchen Agenten", "Who sees which agent"), matrix,
-            tr("Eine Zeile je Keycloak-Gruppe; eine Zeile mit leerem Namen wird entfernt. Wer in mehreren Gruppen ist, bekommt die mit "
-               "den meisten Agenten. Admins sehen alle Agenten.",
-               "One row per Keycloak group; a row with an empty name is removed. A user in several groups gets the one with the most "
-               "agents. Admins see all agents."))}
+            tr("Eine Zeile je Keycloak-Gruppe; eine Zeile mit leerem Namen wird entfernt. Wer in mehreren Gruppen ist, sieht die "
+               "Agenten aller seiner Gruppen – bis zu fünf Minuten nach der Anmeldung oder der Änderung in Keycloak, bis dahin die "
+               "einer Gruppe (braucht das Keycloak-Dienstkonto, env/keycloak-sync.env; ohne es bleibt es bei einer Gruppe). Admins "
+               "sehen alle Agenten.",
+               "One row per Keycloak group; a row with an empty name is removed. A user in several groups sees the agents of all "
+               "their groups – up to five minutes after the login or the change in Keycloak, until then those of one group (needs "
+               "the Keycloak service account, env/keycloak-sync.env; without it one group stays). Admins see all agents."))}
 {ui.section(tr("Besondere Gruppen", "Special groups"),
             _field(tr("Gruppe der Admins", "Group of the admins"), "admin", g["admin"], attrs="required")
-            + _field(tr("Gruppe, die ungeprüfte Agenten sehen darf (leer = niemand)", "Group that may see unchecked agents (empty = nobody)"), "exempt", g["exempt"],
+            + _field(tr("Gruppe ohne Prüfung durch den Privacy Guard (leer = niemand)", "Group without the check by the privacy guard (empty = nobody)"), "exempt", g["exempt"],
                      exempt_help))}
 {ui.section(tr("Eigene Agenten (Modellsteuerung)", "Own agents (model control)"),
             _field(tr("Gruppe, die eigene Agenten bauen darf (leer = niemand)", "Group that may build own agents (empty = nobody)"), "builder", g["builder"])
@@ -587,19 +596,18 @@ def save_groups(ctx, form):
             raise FormError(tr("Es braucht die Gruppe der Admins und mindestens eine Gruppe mit Agenten.",
                                "The group of the admins and at least one group with agents are needed."))
         # what librechat-config.py refuses on the server, said here already and in plain words
-        if g["exempt"] and g["exempt"] not in g["groups"]:
-            raise FormError(tr(f"Die Gruppe {g['exempt']} darf ungeprüfte Agenten sehen, steht aber oben nicht als Zeile. Legen Sie in der "
-                               "Tabelle eine Zeile mit diesem Namen an und haken Sie alle Agenten an, die ihre Mitglieder sehen sollen.",
-                               f"The group {g['exempt']} may see unchecked agents but is not a row above. Add a row with this name to "
-                               "the table and tick all agents its members are to see."))
-        unchecked = {a["env"].get("NAME", "") for a in cfg.get("agents", []) if a["env"].get("GUARD_EXEMPT") == "true"}
-        for name, agents in g["groups"].items():
-            wrong = sorted(unchecked & set(agents))
-            if wrong and name != g["exempt"]:
-                raise FormError(tr(f"Die Gruppe {name} enthält {', '.join(wrong)} – Agenten ohne Prüfung durch den Privacy Guard darf nur "
-                                   "die Gruppe sehen, die unter „Besondere Gruppen“ dafür eingetragen ist.",
-                                   f"The group {name} contains {', '.join(wrong)} – agents not checked by the privacy guard may only be "
-                                   "seen by the group entered for them under \"Special groups\"."))
+        if g["exempt"] and g["exempt"].lower() == g["admin"].lower():
+            raise FormError(tr("Die Gruppe ohne Prüfung darf nicht die Gruppe der Admins sein. Admins, die Agenten ohne Prüfung "
+                               "nutzen sollen, kommen in Keycloak in beide Gruppen.",
+                               "The group without the check must not be the group of the admins. Admins who are to use agents "
+                               "without the check join both groups in Keycloak."))
+        unchecked = [a["env"].get("NAME", "") for a in cfg.get("agents", [])
+                     if a["env"].get("GUARD_EXEMPT") == "true" and a["env"].get("ENABLED") != "false"]
+        if g["exempt"] and unchecked and g["exempt"] not in g["groups"] and not set.intersection(*(set(a) for a in g["groups"].values())):
+            raise FormError(tr(f"Die Gruppe {g['exempt']} hat keine eigene Zeile – dann braucht es mindestens einen Agenten, den alle "
+                               "Gruppen der Tabelle haben: Mit ihm starten ihre Mitglieder, bis ihre Agentenliste übertragen ist.",
+                               f"The group {g['exempt']} has no row of its own – then at least one agent is needed that all groups "
+                               "of the table have: its members start with it until their list of agents has been transferred."))
         for line in form.get("model_groups", "").replace("\r", "").split("\n"):
             if not line.strip():
                 continue

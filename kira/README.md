@@ -260,9 +260,10 @@ Titles, descriptions and instructions are German; with `KIRA_LANGUAGE=en` the En
 ¹ only with `CODE_INTERPRETER=true` – runs Python and writes documents (section "Code interpreter").
 ² only with `DOCS_ENABLED=true` – searches its own NAS folder (`DOCS`), templates from `_vorlagen` (German for "templates", `TEMPLATES`) –
 [docs/README.md](../docs/README.md). ³ with `DOCS_ENABLED=true` replaced by the agent's own folder.
-⁴ IT security (logs, alerts, phishing, hardening, incidents) with `GUARD_EXEMPT=true`: only visible to
-`GUARD_EXEMPT_GROUP` in `agents/groups.env` (needs `AGENT_GROUPS=true`), otherwise hidden; with the privacy guard its
-chats are not checked ([PRIVACY-GUARD.md](PRIVACY-GUARD.md), section "Agents without the privacy check").
+⁴ IT security (logs, alerts, phishing, hardening, incidents) with `GUARD_EXEMPT=true`: needs `AGENT_GROUPS=true` and
+appears for the groups that list it in `agents/groups.env`, otherwise hidden. Checked by the privacy guard like every
+agent – except for the members of `GUARD_EXEMPT_GROUP` ([PRIVACY-GUARD.md](PRIVACY-GUARD.md), section "Agents without
+the privacy check").
 
 Titles of chats and summaries of long chats: Claude Haiku 5.5. Opus ignores `TEMPERATURE` (Bifrost drops it).
 
@@ -301,12 +302,20 @@ rights at their next login. Users who are logged in and lose their group see no 
 How it works: `setup.sh` calls `scripts/agent-groups.sh`. It creates one LibreChat role per group with the same name
 (permissions like normal users; code execution only if one of its agents has `CODE=true`) and its own agent list,
 and switches on the role sync: LibreChat reads the `groups`
-claim from the ID token at login. **Exactly one group applies per user** – with several, the one with the most agents
-(tie: order in the file). The mapping applies from the next login; users who are already logged in have to log out
-and in once (until then they see no agent).
+claim from the ID token at login. The mapping applies from the next login; users who are already logged in have to
+log out and in once (until then they see no agent).
+
+**Several groups per user:** a user sees the agents of all their groups. LibreChat itself gives a user one role (one
+group: the first with code execution, then the one with the most agents; tie: order in the file). Everything beyond
+that comes from `scripts/builder-sync.py`: every 5 minutes it reads the members of the groups from Keycloak and gives
+users whose role does not show everything a profile with their own agent list. So a new membership takes effect up
+to 5 minutes after the change in Keycloak or after the first login – until then the user sees the agents of that one
+group. This needs the Keycloak service account (`env/keycloak-sync.env`, section "Own agents"); without it one group
+per user stays. Running code is a permission of the role: a user gets it if one of their groups has an agent with
+`CODE=true`.
 
 Once in Keycloak (realm `kira`):
-1. Create the groups (e.g. `kira-users-default`, `kira-users-all`); put each user in exactly one group.
+1. Create the groups (e.g. `kira-users-default`, `kira-users-all`); put each user in at least one.
 2. *Clients* → `kira` → *Client scopes* → `kira-dedicated` → *Add mapper* → *By configuration* →
    **Group Membership**: name and *Token Claim Name* `groups`, **Full group path off**, *Add to ID token* on.
 3. **Default group:** *Realm settings* → *User registration* → *Default groups* → `kira-users-default`. New accounts (also on
@@ -314,11 +323,11 @@ Once in Keycloak (realm `kira`):
    hand (default groups do not apply retroactively).
 4. Check: *Client scopes* → *Evaluate* → test user → *Generated ID token*: `"groups": ["kira-users-default"]`.
 
-**Agents without the privacy check** (`GUARD_EXEMPT=true` in the agent file, only with the privacy guard): allowed in
-exactly one group, `GUARD_EXEMPT_GROUP=` in `groups.env` (e.g. `kira-users-guard-exempt`) – `setup.sh` stops if another
-group lists such an agent, and the other groups do not even get its endpoints. List all agents of these users in that
-group (one group per user, see above). Details: [PRIVACY-GUARD.md](PRIVACY-GUARD.md), section "Agents without the
-privacy check".
+**Agents without the privacy check** (`GUARD_EXEMPT=true` in the agent file, only with the privacy guard): such an agent
+is listed in the groups like any other and is checked for everyone – except for the members of
+`GUARD_EXEMPT_GROUP=` in `groups.env` (e.g. `kira-wo-guard`). That group is a switch, not a list of agents: it needs no
+line of its own, and everyone else does not even get the unchecked endpoints. Details:
+[PRIVACY-GUARD.md](PRIVACY-GUARD.md), section "Agents without the privacy check".
 
 To change: edit `agents/groups.env`, `bash /opt/kira/setup.sh` (or just `scripts/agent-groups.sh`); the script
 deletes removed groups in LibreChat. To switch off: `AGENT_GROUPS=false`, `setup.sh` – login via the roles
@@ -372,7 +381,7 @@ How it works:
   which rejects it. `endpoints.agents.allowedProviders` lets stored agents run only on the endpoints
   of the user's model groups (checked by LibreChat on every message, not only in the interface).
 - LibreChat knows only one role per user and does not take over Keycloak groups by itself (only with Entra ID).
-  Therefore `scripts/builder-sync.py` reads the members of `BUILDER_GROUP` and the model groups every 5 minutes via the Keycloak admin
+  Therefore `scripts/builder-sync.py` reads the members of the groups (agent groups, `GUARD_EXEMPT_GROUP`, `BUILDER_GROUP`, model groups) every 5 minutes via the Keycloak admin
   API (cron, syslog `journalctl -t kira-builders`) and gives each member a personal LibreChat profile (user config,
   priority 137): builder visible, their providers and models, own agents selectable ("My Agents" next to the fixed agents).
   Changes apply within about 5 minutes plus 1 minute cache and a page reload – no restart. Users who have never logged in
@@ -550,7 +559,7 @@ Embeddings, images and speech can stay without replacement
 | Change the terms of use | edit `config/terms-of-use.md`, `bash /opt/kira/setup.sh`, then `scripts/terms-reset.sh` – all users have to accept again (LibreChat does not remember a version) |
 | Costs per user/key | `/opt/kira/scripts/usage-report.sh current` (with `SLACK=true` monthly to Slack automatically, in the language of KIRA) |
 | Monitoring | cron every 5 min: health of all containers of the switched-on stacks, incl. the code interpreter → Uptime Kuma push "KIRA Container" (with `UPTIME_KUMA=true`, otherwise problems → Slack), budget warnings → Slack |
-| Own agents (builder and model groups) | cron every 5 min `scripts/builder-sync.py` (only with `builder.…` in `agents/groups.env`); check `python3 /opt/kira/scripts/builder-sync.py --dry-run`, log `journalctl -t kira-builders` |
+| Per-user profiles (several groups, `GUARD_EXEMPT_GROUP`, own agents) | cron every 5 min `scripts/builder-sync.py` (only with agents per group and `env/keycloak-sync.env`); check `python3 /opt/kira/scripts/builder-sync.py --dry-run`, log `journalctl -t kira-builders` |
 | Backup | daily at 02:30 to `/var/backups/kira/<date>/` (Bifrost DB, MongoDB, RAG, Onyx DB, uploads, state of the document sync and download log, `/opt` stacks incl. secrets), 14 days; push "KIRA Backup" (with Uptime Kuma), errors → Slack |
 | Documents per agent | `docker logs -f docs-sync`, `docker exec docs-sync python -m kiradocs.sync --check`; template skills take effect after the nightly LibreChat restart or `scripts/templates-reload.sh` – [docs/README.md](../docs/README.md) |
 | Versions | edit `/opt/<stack>/env/versions.env`, then `bash /opt/kira/setup.sh` (pulls the new tag); newer images for the same tags (e.g. `latest`): `bash /opt/kira/setup.sh --update`. Variables that are new in a package update are added to `versions.env` automatically, set versions stay. Back up first. Pinned versions instead of `latest` where possible. With the privacy guard, Bifrost: change `BIFROST_TAG`, then `setup.sh` (builds the image with the plugin). What to check per component: [UPDATING.md](UPDATING.md) |
@@ -683,8 +692,9 @@ What the package does:
   port 445 – details in [docs/README.md](../docs/README.md) and [SECURITY.md](SECURITY.md).
 - **Code interpreter** (optional): one KVM microVM per run without network, login only with tokens signed by LibreChat,
   no ports, internal network only, sources pinned to the release commit – details in [SECURITY.md](SECURITY.md).
-- **Builder sync:** the Keycloak service account only reads users and groups (`view-users`, `query-groups`); its
-  secret and the token go to curl on stdin; the state file (Keycloak user IDs) is readable by root only.
+- **Profile sync:** the Keycloak service account only reads users and groups (`view-users`, `query-groups`); its
+  secret and the token go to curl on stdin; the state file (Keycloak user IDs) is readable by root only. For the
+  document search it writes `config/docs-users.json` (e-mail addresses of users in several groups and their agents).
 
 Recommended outside the package (not checkable from here):
 

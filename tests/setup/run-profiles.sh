@@ -101,6 +101,12 @@ ev = [json.loads(line) for line in open("/opt/admin/data/guard-events.jsonl")]
 assert [(e["decision"], e["categories"], e["ms"]) for e in ev] == [("local", ["iban", "email"], 312), ("refuse", ["Violent"], 200)], ev
 PYCHECK
   fi
+  # agents per group: several groups per user and GUARD_EXEMPT_GROUP as a switch (puts /opt back as it was)
+  # (profiles with Claude and OpenAI only: the check names their endpoints)
+  if [ $rc -eq 0 ] && { [ "$name" = voll ] || [ "$name" = wieder ]; } && grep -q '^AGENT_GROUPS="\?true' /opt/kira/env/setup.env \
+     && grep -q '^PRIVACY_GUARD="\?true' /opt/kira/env/setup.env; then
+    python3 "$ROOT/tests/setup/groups_check.py" "$ROOT" >> "$log" 2>&1 || result="FAILED (agents per group: groups_check.py)"
+  fi
   # product page: built with the link to KIRA, and Caddy got its site
   if [ $rc -eq 0 ] && grep -q '^SITE_ENABLED="\?true' /opt/kira/env/setup.env; then
     { grep -q "href=\"https://$(sed -n 's/^KIRA_DOMAIN="\?\([^"]*\)"\?$/\1/p' /opt/kira/env/setup.env)\"" /opt/site/public/index.html \

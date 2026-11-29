@@ -29,6 +29,11 @@ the AI models and the KIRA package itself. The versions are pinned in `/opt/<sta
   `<name>.new` next to them). Replaced: every file of the package, also `kira/models.env` and the agents of the
   package – own agents under own file names (e.g. `65-sales.env`) stay. Also replaced: the texts of the product
   page (`site/src`) – keep changed pages elsewhere and copy them back, then run `setup.sh`.
+- **Agents per group, from this version on:** a user in several groups sees the agents of all of them (before: of one),
+  and `GUARD_EXEMPT_GROUP` is a switch – agents with `GUARD_EXEMPT=true` are listed in the normal groups and checked
+  for everyone who is not a member (before: visible to that one group only). An existing `groups.env` keeps working:
+  a group that is both `GUARD_EXEMPT_GROUP` and listed with agents behaves as before. New: admins are checked too
+  unless they are members, and both features need the Keycloak service account (`env/keycloak-sync.env`).
 - Changes to the code of this repository: run the tests first ([tests/README.md](../tests/README.md); the CI runs them on
   every push).
 
@@ -68,7 +73,10 @@ Versions: `LIBRECHAT_TAG`, `RAG_API_TAG` – [LibreChat releases](https://github
 - [ ] **Agents per group and builder profiles:** `scripts/agent-groups.js` and `scripts/builder-sync.js` run inside
       the container with LibreChat's internal modules (`~/db`, `~/models`: roles, role configs, user configs,
       tombstones). They are not a public interface – after the update run `bash /opt/kira/scripts/agent-groups.sh`
-      and log in as a user of two groups: right agents, no foreign endpoints, image agent present.
+      and log in as a user of two groups: after the next run of `builder-sync.py` the agents of both, no foreign
+      endpoints, image agent present; as a member of `GUARD_EXEMPT_GROUP` the unchecked agent answers without a notice
+      of the privacy guard. `tests/setup/groups_check.py` merges these profiles with LibreChat's own code
+      (`@librechat/data-schemas`, version in `tests/librechat/package.json` – raise it with `LIBRECHAT_TAG`).
 - [ ] **Style sheet:** with `UI_HIDE_EXTRAS=true` the "MCP servers" panel and the "Fork" button must still be
       hidden (selectors in `setup.sh`, README section "Own style sheet") – if not, they are only visible again.
 - [ ] **MCP tools:** web search, intranet (Onyx) and documents (`dokumente_suchen`) work in a chat;

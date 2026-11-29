@@ -171,7 +171,7 @@ Tested with real traffic (network namespaces, iptables as on the server):
   The Onyx MCP server ("intranet", whole index) is not configured while the document search is on.
 - Downloads: Caddy removes `X-Auth-Request-*` from the browser, asks the login service (oauth2-proxy, Keycloak client
   `kira-docs`, PKCE, cookie `__Secure-`, path `/dokumente`) and copies only e-mail and groups; `docs-download` checks
-  the groups like LibreChat (group with the most agents wins, admins all), answers 404 for everything else, never
+  the groups like KIRA (the agents of all groups of the user, admins all), answers 404 for everything else, never
   serves `_vorlagen`, refuses paths outside the agent's folder, delivers non-PDF/image files only as attachment with
   `nosniff` and images with `CSP: sandbox`. Tested: forged headers without a session end at the login.
 - Networks: `docs-sync` reaches only the NAS ip:445 (chain `KIRA-EGRESS-DOCS`, no internet, no DNS), `docs-login`

@@ -30,6 +30,12 @@ Was zu prüfen ist, wenn eine Komponente eine neue Version bekommt – LibreChat
   `<name>.new` daneben). Ersetzt: jede Datei des Pakets, auch `kira/models.env` und die Agenten des Pakets – eigene
   Agenten unter eigenen Dateinamen (z. B. `65-vertrieb.env`) bleiben. Ebenfalls ersetzt: die Texte der Produktseite
   (`site/src`) – geänderte Seiten woanders aufbewahren, zurückkopieren und `setup.sh` ausführen.
+- **Agenten je Gruppe, ab dieser Version:** Wer in mehreren Gruppen ist, sieht die Agenten aller (bisher: einer), und
+  `GUARD_EXEMPT_GROUP` ist ein Schalter – Agenten mit `GUARD_EXEMPT=true` stehen in den normalen Gruppen und werden
+  für alle geprüft, die nicht Mitglied sind (bisher: nur für diese eine Gruppe sichtbar). Eine vorhandene `groups.env`
+  funktioniert weiter: Eine Gruppe, die zugleich `GUARD_EXEMPT_GROUP` ist und mit Agenten aufgeführt wird, verhält
+  sich wie bisher. Neu: Auch Admins werden geprüft, wenn sie nicht Mitglied sind, und beides braucht das
+  Keycloak-Dienstkonto (`env/keycloak-sync.env`).
 - Änderungen am Code dieses Repositorys: vorher die Tests laufen lassen (`tests/README.md`; die CI führt sie bei jedem
   Push aus).
 
@@ -71,8 +77,11 @@ Versionen: `LIBRECHAT_TAG`, `RAG_API_TAG` – [LibreChat-Releases](https://githu
 - [ ] **Agenten je Gruppe und Builder-Profile:** `scripts/agent-groups.js` und `scripts/builder-sync.js` laufen im
       Container mit internen Modulen von LibreChat (`~/db`, `~/models`: Rollen, Rollen-Konfigurationen,
       Nutzer-Konfigurationen, Tombstones). Das ist keine öffentliche Schnittstelle – nach dem Update
-      `bash /opt/kira/scripts/agent-groups.sh` ausführen und als Nutzer zweier Gruppen anmelden: richtige Agenten, keine
-      fremden Endpunkte, Bild-Agent vorhanden.
+      `bash /opt/kira/scripts/agent-groups.sh` ausführen und als Nutzer zweier Gruppen anmelden: nach dem nächsten Lauf
+      von `builder-sync.py` die Agenten beider, keine fremden Endpunkte, Bild-Agent vorhanden; als Mitglied von
+      `GUARD_EXEMPT_GROUP` antwortet der ungeprüfte Agent ohne Hinweis des Privacy Guard.
+      `tests/setup/groups_check.py` führt diese Profile mit LibreChats eigenem Code zusammen
+      (`@librechat/data-schemas`, Version in `tests/librechat/package.json` – mit `LIBRECHAT_TAG` anheben).
 - [ ] **Stylesheet:** Mit `UI_HIDE_EXTRAS=true` müssen die Seitenleiste „MCP Server“ und der Button „Fork“ weiter
       ausgeblendet sein (Selektoren in `setup.sh`, Überblick, Abschnitt „Branding“, „Eigenes Stylesheet“) – sonst sind sie nur
       wieder sichtbar.
