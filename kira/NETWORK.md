@@ -12,16 +12,15 @@ Which container is attached to which Docker network. Source of truth: the `compo
 - **Databases have no internet.** They sit only in the internal network of their own stack (`*_backend`); one
   stack cannot reach the database of another.
 - **Each shared network connects one client with one service:** the clients of Caddy and Bifrost each have a network
-  of their own, so they reach the service but not each other:
-  - `kira-proxy-librechat`, `kira-proxy-bifrost`, `kira-proxy-onyx` → Caddy to LibreChat, Bifrost, Onyx nginx
-  - `kira-llm-librechat`, `kira-llm-rag`, `kira-llm-onyx`, `kira-llm-docs` → LibreChat, the RAG API, Onyx and the
-    document sync to Bifrost
-  - `kira-docsweb-login`, `kira-docsweb-download` → Caddy to the login and to the download of the original files
-  - `kira-search` → web search, `kira-onyx` → Onyx MCP, `kira-code` → code interpreter API, `kira-docs` → document
-    search (each only LibreChat and that service); `kira-docs-onyx` → document sync and search to the Onyx API
+  of their own, so they reach the service but not each other – a compromised client (e.g. Onyx or the document sync)
+  reaches neither LibreChat nor the RAG API nor another client:
+    - `kira-proxy-librechat`, `kira-proxy-bifrost`, `kira-proxy-onyx` → Caddy to LibreChat, Bifrost, Onyx nginx
+    - `kira-llm-librechat`, `kira-llm-rag`, `kira-llm-onyx`, `kira-llm-docs` → LibreChat, the RAG API, Onyx and the
+      document sync to Bifrost
+    - `kira-docsweb-login`, `kira-docsweb-download` → Caddy to the login and to the download of the original files
+    - `kira-search` → web search, `kira-onyx` → Onyx MCP, `kira-code` → code interpreter API, `kira-docs` → document
+      search (each only LibreChat and that service); `kira-docs-onyx` → document sync and search to the Onyx API
 
-  A compromised client – e.g. Onyx or the document sync – therefore cannot reach LibreChat, the RAG API or another
-  client.
 - **Internet only where needed**, each stack through its own egress network (`172.31.60–66.0/24`). The LAN block
   (`kira-egress-firewall`) drops traffic from these networks to the LAN and to the host – and from all internal
   networks (`172.30.0.0/16`) to the host's own services.
