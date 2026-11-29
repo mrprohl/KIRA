@@ -331,7 +331,7 @@ class ManageTests(unittest.TestCase):
         status, _, page = self.site.request("GET", "/access", user=self.admin)
         self.assertEqual(status, 200)
         self.assertIn("Externer Dienst: automation", page)
-        self.assertNotIn("sk-bf-", page)
+        self.assertNotRegex(page, r"sk-bf-[A-Za-z0-9_-]")
         self.assertEqual(self.site.request("GET", "/access", **reader)[0], 200)
         for path in ("/access/save", "/access/add", "/access/remove"):
             self.assertEqual(self.post(path, {"name": "x"}, csrf=self.site.app.csrf(reader["user"]), **reader)[0], 403, path)
@@ -349,6 +349,17 @@ class ManageTests(unittest.TestCase):
         key = ops[0]["key"]
         self.assertRegex(key, r"^sk-bf-[0-9a-f]{48}$")
         self.assertIn(f'value="{key}"', page)                                # shown once, on this page
+        # an existing key: accepted in the right form only, and neither the form nor the confirmation shows it
+        own = "sk-bf-" + "Ab3_" * 6 + "-zz9"
+        bad = self.post("/access/add", {"name": "crm", "day": "1", "month": "2", "key": "geheim-" + "x" * 20})[2]
+        self.assertIn("sk-bf-", bad)
+        self.assertNotIn('name="payload"', bad)
+        self.assertNotIn("geheim-", bad)
+        mine = self.post("/access/add", {"name": "crm", "day": "1", "month": "2", "key": f" {own} "})[2]
+        op = json.loads(base64.b64decode(re.search(r'name="payload" value="([^"]+)"', mine).group(1)))["ops"][0]
+        self.assertEqual((op["key"], op["own"]), (own, True))
+        self.assertNotIn(own, mine)
+        self.assertIn("…-zz9", mine)
         sig = re.search(r'name="sig" value="([0-9a-f]+)"', page).group(1)
         payload = re.search(r'name="payload" value="([^"]+)"', page).group(1)
         self.assertEqual(self.post("/changes/submit", {"payload": payload, "sig": sig})[0], 303)

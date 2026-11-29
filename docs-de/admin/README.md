@@ -20,7 +20,7 @@ laufen (`bash /opt/kira/setup.sh --web`, [Installation](../kira/INSTALL.md), Sch
 | Agenten | alle Agenten mit Symbol, Modell, Fähigkeiten, Gruppen; bearbeiten, anlegen, ausblenden, löschen; Symbol: eines wählen, ein Bild hochladen oder von einem Modell aus dem Titel zeichnen lassen | Dateien des Servers |
 | Gruppen | welche Keycloak-Gruppe welchen Agenten sieht (Matrix), Admin-Gruppe, Gruppe für Agenten ohne Privacy Guard, Builder-Gruppe und Modellgruppen | `agents/groups.env` |
 | Modelle | Modelle der Anbieter, kleines Modell, Modellmapping (Ersatzmodelle, Fallbacks), Preise | `models.env`, `env/setup.env` |
-| Zugänge und Budgets | Obergrenze jedes Budgets (KIRA, Onyx, Prüfungen, Dokumente, externe Dienste) mit dem Verbrauch im laufenden Zeitfenster; externe Dienste über die LLM-API: anlegen (Schlüssel einmal gezeigt), entfernen | `bifrost.json`, `bifrost.env` |
+| Zugänge und Budgets | Obergrenze jedes Budgets (KIRA, Onyx, Prüfungen, Dokumente, externe Dienste) mit dem Verbrauch im laufenden Zeitfenster; externe Dienste über die LLM-API: anlegen (Schlüssel einmal gezeigt oder ein vorhandener eingetragen), entfernen | `bifrost.json`, `bifrost.env` |
 | Einstellungen | jeder Schalter und Wert, nach dem `setup.sh` fragt, in zehn Abschnitten; Schlüssel der Anbieter, von Slack und Uptime Kuma (nur schreibend) | `env/setup.env` |
 | Änderungen | Aufträge, die auf den Server warten, das Ergebnis jeder Änderung mit der Ausgabe des Servers, Zurücknehmen | der Server |
 

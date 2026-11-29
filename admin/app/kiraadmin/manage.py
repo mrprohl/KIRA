@@ -240,9 +240,11 @@ def confirm_page(ctx, active, title, ops, back):
             parts.append(
                 f'<h3>{e(tr("Neuer externer Dienst", "New external service"))}: {e(op["name"])}</h3>'
                 f'<p>{e(tr(f"Budget {day} USD je Tag und {month} USD je Monat, höchstens 60 Anfragen je Minute.", f"Budget {day} USD per day and {month} USD per month, at most 60 requests per minute."))}</p>'
+                + (f'<div class="note"><p>{e(tr(f"Der Dienst nutzt den Schlüssel, den Sie eingetragen haben (endet auf …{op["key"][-4:]}). Gültig ist er für diesen Dienst erst, wenn die Änderung angewendet ist. Gehört er schon einem anderen Dienst, lehnt der Server die Änderung ab.", f"The service uses the key you entered (ends in …{op["key"][-4:]}). It only becomes valid for this service once the change is applied. If it already belongs to another service, the server refuses the change."))}</p></div>'
+                   if op.get("own") else
                 f'<div class="note note-warning"><label for="newkey"><strong>{e(tr("Schlüssel dieses Dienstes – jetzt kopieren", "Key of this service – copy it now"))}</strong></label>'
                 f'<input id="newkey" class="key" readonly value="{e(op["key"])}">'
-                f'<p class="hint">{e(tr("Er wird nach dem Anwenden nicht wieder angezeigt. Auf dem Server steht er in /opt/bifrost/env/bifrost.env. Gültig ist er erst, wenn die Änderung angewendet ist.", "It is not shown again after the change is applied. On the server it is in /opt/bifrost/env/bifrost.env. It only becomes valid once the change is applied."))}</p></div>')
+                f'<p class="hint">{e(tr("Er wird nach dem Anwenden nicht wieder angezeigt. Auf dem Server steht er in /opt/bifrost/env/bifrost.env. Gültig ist er erst, wenn die Änderung angewendet ist.", "It is not shown again after the change is applied. On the server it is in /opt/bifrost/env/bifrost.env. It only becomes valid once the change is applied."))}</p></div>'))
         elif op["op"] == "service":
             changed = True
             parts.append(f'<h3>{e(tr("Externer Dienst wird entfernt", "External service is removed"))}: {e(op["name"])}</h3>'
@@ -746,6 +748,7 @@ KEY_NAMES = {"vk-librechat": ("KIRA – alle Nutzer zusammen", "KIRA – all use
              "vk-onyx": ("Onyx – Intranet-Suche", "Onyx – intranet search"), "vk-guard": ("Privacy Guard – Prüfungen im Testbetrieb", "Privacy guard – checks in test mode"),
              "vk-docs": ("Dokumente – Bildmodell für Scans", "Documents – image model for scans")}
 SERVICE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
+SERVICE_KEY_RE = re.compile(r"sk-bf-[A-Za-z0-9_-]{16,128}")      # as KEY in scripts/external-service.py
 MONEY_RE = re.compile(r"^[0-9]{1,6}([.,][0-9]{1,2})?$")
 
 
@@ -832,14 +835,23 @@ def page_access(ctx, values=None, error=None):
                     'required maxlength="31" autocomplete="off"' + disabled)
            + _field(tr("Budget je Tag (USD)", "Budget per day (USD)"), "day", values.get("day", ""), "", 'required inputmode="decimal" autocomplete="off"' + disabled)
            + _field(tr("Budget je Monat (USD)", "Budget per month (USD)"), "month", values.get("month", ""), "", 'required inputmode="decimal" autocomplete="off"' + disabled)
+           # never filled in again after an error: a key does not travel back into a page
+           + _field(tr("Vorhandener Schlüssel (optional)", "Existing key (optional)"), "key", "",
+                    tr("Leer lassen: Es wird ein neuer Schlüssel erzeugt und einmal angezeigt. Nur wenn ein Dienst seinen bisherigen Schlüssel "
+                       "behalten soll, hier eintragen – Form sk-bf-…, danach mindestens 16 Buchstaben, Ziffern, - oder _. Jeder Dienst braucht "
+                       "einen eigenen; ein Schlüssel, der schon einem anderen Dienst gehört, wird beim Anwenden abgelehnt.",
+                       "Leave empty: a new key is created and shown once. Enter one only if a service is to keep the key it has – form "
+                       "sk-bf-…, then at least 16 letters, digits, - or _. Every service needs its own; a key that already belongs to "
+                       "another service is refused when the change is applied."),
+                    'type="password" maxlength="134" autocomplete="off" spellcheck="false"' + disabled)
            + f'<button{disabled}>{e(tr("Weiter", "Continue"))}</button></form>')
     body += ui.section(
         tr("Externe Dienste", "External services"), services + add,
         where + tr("Jeder Dienst bekommt einen eigenen Schlüssel, ein Budget je Tag und Monat und höchstens 60 Anfragen je Minute. Der "
-                   "Schlüssel wird beim Anlegen einmal gezeigt; die Budgets eines Dienstes ändern Sie oben. Welche Modelle externe Dienste "
+                   "Schlüssel wird beim Anlegen einmal gezeigt – oder Sie tragen einen vorhandenen ein; die Budgets eines Dienstes ändern Sie oben. Welche Modelle externe Dienste "
                    "nutzen dürfen, steht unter Modelle (EXTERNAL_MODELS).",
                    "Every service gets a key of its own, a budget per day and month and at most 60 requests per minute. The key is shown "
-                   "once when the service is added; change the budgets of a service above. Which models external services may use is "
+                   "once when the service is added – or you enter an existing one; change the budgets of a service above. Which models external services may use is "
                    "set under Models (EXTERNAL_MODELS)."))
     return ui.page(ctx, "access", tr("Zugänge und Budgets", "Access and budgets"), body, periods=False)
 
@@ -874,9 +886,15 @@ def add_service(ctx, form):
         day, month = money(values["day"]), money(values["month"])
         if float(month) < float(day):
             raise FormError(tr("Das Budget je Monat ist kleiner als das je Tag.", "The budget per month is smaller than the one per day."))
+        own = form.get("key", "").strip()
+        if own and not SERVICE_KEY_RE.fullmatch(own):
+            raise FormError(tr("Der Schlüssel muss mit sk-bf- beginnen, danach 16 bis 128 Buchstaben, Ziffern, - oder _. Bitte erneut eintragen.",
+                               "The key must start with sk-bf-, followed by 16 to 128 letters, digits, - or _. Please enter it again."))
     except FormError as err:
         return page_access(ctx, values, str(err))
-    ops = [{"op": "service", "action": "add", "name": name, "day": day, "month": month, "key": "sk-bf-" + secrets.token_hex(24)}]
+    ops = [{"op": "service", "action": "add", "name": name, "day": day, "month": month, "key": own or "sk-bf-" + secrets.token_hex(24)}]
+    if own:
+        ops[0]["own"] = True                                                 # the confirmation does not show a key the admin typed
     return confirm_page(ctx, "access", tr(f"Externer Dienst {name} angelegt", f"External service {name} added"), ops, "/access")
 
 
