@@ -25,6 +25,8 @@ Optionally a privacy guard checks every request with own LLMs before it leaves t
   modes observe / inform / enforce, and a test mode with cloud models before the GPU servers exist
 - **Security:** only Caddy is published, egress firewall (no LAN access for the containers), secrets generated on the
   server – [security review](kira/SECURITY.md)
+- **Admin interface** (optional, [details](admin/README.md)): system state, costs, usage and findings of the privacy guard on
+  an own domain behind the Keycloak login; names and chat content only after an unlock with a reason, every access in an audit log
 - **Operation:** one `setup.sh` for everything, self-test, monitoring (Uptime Kuma optional, otherwise Slack), backups, Slack reports
 
 ## Structure
@@ -40,6 +42,7 @@ The folders are extracted to `/opt` on the server, one Docker Compose stack each
 | [`onyx/`](onyx/) | optional intranet search (SharePoint and more) |
 | [`codeinterpreter/`](codeinterpreter/) | optional code interpreter (KVM sandbox, built from source by `setup.sh`) |
 | [`docs/`](docs/) | optional documents per agent: NAS sync to Onyx, search per agent, templates, downloads behind login |
+| [`admin/`](admin/) | optional admin interface: system state, costs, usage, findings of the privacy guard, chats behind an unlock, audit log |
 | [`vllm/`](vllm/) | templates for the GPU servers of the optional privacy guard (not for the KIRA server) |
 | [`tests/`](tests/) | tests of the setup and the own code, run by the CI (`.github/workflows/ci.yml`) – not needed on the server |
 | [`docs-de/`](docs-de/) | German translation of the documentation and `build-pdf.py` (one PDF) – not needed on the server |
@@ -54,6 +57,7 @@ The folders are extracted to `/opt` on the server, one Docker Compose stack each
 - [vllm/README.md](vllm/README.md) – setting up the vLLM servers for it
 - [codeinterpreter/README.md](codeinterpreter/README.md) – code interpreter and documents in the chat
 - [docs/README.md](docs/README.md) – documents per agent (NAS folders, templates, downloads, Keycloak client `kira-docs`)
+- [admin/README.md](admin/README.md) – admin interface (system state, costs, usage, findings, chats with unlock, audit log)
 - [kira/agents/README.md](kira/agents/README.md) – defining agents
 - [kira/UPDATING.md](kira/UPDATING.md) – updates: checklist per component (LibreChat, Bifrost, Onyx, code interpreter),
   new AI models (`kira/models.env`)

@@ -30,6 +30,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 vllm/*.env
+# state of the server for the admin interface (written by scripts/admin-collect.sh)
+admin/data/
 # code interpreter sources (cloned by setup.sh)
 codeinterpreter/src/
 # tests and generated documentation (tests/README.md, docs-de/build-pdf.py)

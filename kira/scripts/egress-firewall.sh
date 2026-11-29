@@ -17,7 +17,7 @@
 # destinations on port 443 plus DNS. Everything else LibreChat needs runs over the internal networks.
 # BIFROST_LAN_DST: privacy guard – vLLM servers in the LAN (ip:port) that only Bifrost (bifrost-outbound) may reach.
 # DOCS_NAS_DST: documents – the NAS (ip:445) that docs-sync (docs-outbound) may reach; docs-outbound gets nothing else
-# (no internet, no other LAN destination). docs-auth (login service of the downloads) is treated like LibreChat.
+# (no internet, no other LAN destination). docs-auth and admin-auth (login services of the downloads and of the admin interface) are treated like LibreChat.
 # ============================================================================
 set -euo pipefail
 
@@ -25,18 +25,22 @@ CHAIN=KIRA-EGRESS
 CHAIN_IN=KIRA-EGRESS-IN
 CHAIN_LC=KIRA-EGRESS-LIBRECHAT
 CHAIN_DOCS=KIRA-EGRESS-DOCS
-# kira-edge (Caddy), bifrost-outbound, kira-outbound, websearch-outbound, onyx-outbound, docs-outbound, docs-auth –
+# kira-edge (Caddy), bifrost-outbound, kira-outbound, websearch-outbound, onyx-outbound, docs-outbound, docs-auth,
+# admin-auth –
 # see the stacks' compose.yml
-SOURCES=(172.31.60.0/24 172.31.61.0/24 172.31.62.0/24 172.31.63.0/24 172.31.64.0/24 172.31.65.0/24 172.31.66.0/24)
-# internal networks of all stacks (172.30.20–39.0/24 – kira-proxy-*, kira-llm-* …, *_backend, codeinterpreter_backend):
+SOURCES=(172.31.60.0/24 172.31.61.0/24 172.31.62.0/24 172.31.63.0/24 172.31.64.0/24 172.31.65.0/24 172.31.66.0/24
+         172.31.67.0/24)
+# internal networks of all stacks (172.30.20–43.0/24 – kira-proxy-*, kira-llm-* …, *_backend, codeinterpreter_backend):
 # Docker keeps them away from LAN and internet, but not from the host's own services – blocked below (INPUT)
 INTERNAL=172.30.0.0/16
 LC_SOURCE=172.31.62.0/24
 BIFROST_SOURCE=172.31.61.0/24
 DOCS_SOURCE=172.31.65.0/24        # docs-sync: only the NAS
 DOCS_AUTH_SOURCE=172.31.66.0/24   # docs-login: Keycloak like LibreChat
-# networks that may reach Keycloak in the LAN: LibreChat (login), Onyx (optional SSO in its admin area), docs-login
-KC_SOURCES=("$LC_SOURCE" 172.31.64.0/24 "$DOCS_AUTH_SOURCE")
+ADMIN_AUTH_SOURCE=172.31.67.0/24  # admin-login: Keycloak like LibreChat
+# networks that may reach Keycloak in the LAN: LibreChat (login), Onyx (optional SSO in its admin area), docs-login,
+# admin-login
+KC_SOURCES=("$LC_SOURCE" 172.31.64.0/24 "$DOCS_AUTH_SOURCE" "$ADMIN_AUTH_SOURCE")
 PRIVATE=(0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4)
 CONF=/opt/kira/config/egress.env
 ALLOW_PRIVATE_DST=""
@@ -49,7 +53,8 @@ DOCS_NAS_DST=""
 
 chain_for() {   # chain_for <source> – the chain a source network jumps to
   if [ "$1" = "$DOCS_SOURCE" ]; then echo "$CHAIN_DOCS"
-  elif { [ "$1" = "$LC_SOURCE" ] || [ "$1" = "$DOCS_AUTH_SOURCE" ]; } && [ -n "$LIBRECHAT_ONLY_DST" ]; then echo "$CHAIN_LC"
+  elif { [ "$1" = "$LC_SOURCE" ] || [ "$1" = "$DOCS_AUTH_SOURCE" ] || [ "$1" = "$ADMIN_AUTH_SOURCE" ]; } \
+       && [ -n "$LIBRECHAT_ONLY_DST" ]; then echo "$CHAIN_LC"
   else echo "$CHAIN"; fi
 }
 

@@ -124,6 +124,19 @@ the commit of a tag: `git ls-remote https://github.com/ClickHouse/code-interpret
       file with preview and download. `setup.sh` runs `lifecycle.js` (expiry of stored files) in the container
       `codeapi-files` – no warning about it in its output.
 
+## Admin interface (stack `admin`, optional)
+
+Versions: `OAUTH2_PROXY_TAG`, `PYTHON_IMAGE`; Python packages pinned in `admin/app/requirements.txt`. The interface
+reads the databases of Bifrost and LibreChat directly – their updates matter more than its own.
+
+- [ ] **After a Bifrost update:** pages Costs and Requests show current numbers. The interface asks the database which
+      columns the log table has and leaves out missing ones (`admin/app/kiraadmin/sources.py`); a renamed column shows
+      as "–" or empty tokens – adapt the query, `tests/run-checks.sh admin` (with `ADMIN_TEST_PG_DSN`).
+- [ ] **After a LibreChat update:** pages Usage and Chats – people, conversations per agent (field `spec` of the
+      conversations), messages (fields `text` / `content`). Open one conversation after an unlock.
+- [ ] **After a change of the privacy guard's log line** (`guard.go`): `scripts/admin-collect.sh` parses it; the setup
+      profiles test it with sample lines (`tests/setup/stub/docker`).
+
 ## Other components
 
 | Component | Version | Check after the update |

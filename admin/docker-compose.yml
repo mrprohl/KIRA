@@ -1,0 +1,13 @@
+# ============================================================================
+# admin – started by /opt/kira/setup.sh (the image kira/admin is built there, so Portainer alone is not enough)
+#   or via CLI:  docker compose -f /opt/admin/docker-compose.yml up -d
+# Definition: /opt/admin/compose.yml · versions: env/versions.env · Keycloak address: env/compose.env (setup.sh)
+# Requires Docker Compose ≥ 2.20 (include with env_file) and read access to /opt.
+# ============================================================================
+name: admin
+
+include:
+  - path: /opt/admin/compose.yml
+    env_file:
+      - /opt/admin/env/versions.env
+      - /opt/admin/env/compose.env

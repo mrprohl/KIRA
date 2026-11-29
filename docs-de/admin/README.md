@@ -1,0 +1,121 @@
+# Admin-Oberfläche (optional)
+
+Eine Weboberfläche für alle, die KIRA betreiben: Läuft alles, was kostet es, wer nutzt was, was hat der Privacy Guard
+gefunden – und, nur nach einer Freischaltung mit Begründung, was in einem Chat stand. Eigene Domain, nur für erlaubte
+IPs, Anmeldung über Keycloak. Schalter: `ADMIN_ENABLED` in `/opt/kira/env/setup.env` (fragt `setup.sh`).
+
+**Stufe 1 (diese Fassung) liest nur.** Einstellungen, Agenten, Gruppen und Modelle in der Oberfläche ändern, das
+Anwenden über einen Dienst auf dem Host und ein Installationsassistent im Browser folgen in den nächsten Stufen – bis
+dahin bleiben `setup.sh` und die Dateien der Weg, KIRA zu ändern.
+
+| Seite | Zeigt | Quelle |
+|---|---|---|
+| Überblick | Zustand, Kosten und Anfragen heute, aktive Personen, Befunde aus 7 Tagen, was Aufmerksamkeit braucht | alle folgenden |
+| Systemzustand | Container (erwartet, Status, Neustarts), Speicher, Arbeitsspeicher, Last, letzte Sicherung, LAN-Sperre, Schalter, Versionen | der Server, alle 2 Minuten |
+| Anfragen | jede Anfrage an die Modelle: Zeit, Modell, Anwendung, Person, Status, Token, Kosten, Dauer – ohne Inhalte | Bifrost-Datenbank |
+| Kosten | je Tag, Modell, Anwendung (Virtual Key) und Person; Budgets mit ihrem Verbrauch; CSV-Download | Bifrost-Datenbank |
+| Nutzung | aktive Personen, Unterhaltungen und Fragen je Tag, je Agent und je Person | LibreChat-Datenbank |
+| Datenschutz und Sicherheit | Entscheidungen des Privacy Guards je Tag und Kategorie, die letzten Befunde | Bifrost-Log |
+| Chats | Unterhaltungen als Liste ohne Namen, Titel und Inhalte; Klartext nach einer Freischaltung | LibreChat-Datenbank |
+| Protokoll | jede Freischaltung, jeder Klartext-Aufruf, jeder Download, jeder abgewiesene Zugriff | die Oberfläche selbst |
+
+## Personenbezogene Daten: Pseudonyme und Freischaltungen
+
+- Ohne Freischaltung zeigt die Oberfläche **keine Namen, keine E-Mail-Adressen, keine Chat-Titel und keine Inhalte**.
+  Personen erscheinen als Pseudonym (`Person-1a2b3c4d`), überall dasselbe – Kosten, Nutzung und Chats einer Person
+  gehören also weiterhin zusammen. Das Pseudonym ist ein Hash der E-Mail-Adresse mit einem Schlüssel dieser Installation
+  (`ADMIN_SECRET` in `env/admin-web.env`).
+- **Freischaltung:** Ein Admin gibt eine Begründung an (mindestens 20 Zeichen – der Anlass und wer ihn veranlasst hat),
+  wählt den Umfang – eine Unterhaltung, eine Person oder alles – und 15, 30 oder 60 Minuten. Die Freischaltung gilt nur
+  für diesen Admin und endet von selbst; ein Band oben auf jeder Seite zeigt sie an und beendet sie per Klick.
+- **Protokoll:** Die Freischaltung (wer, wann, Umfang, Begründung), jede geöffnete Unterhaltung, jede Seite, die echte
+  Namen gezeigt hat, und jeder Download stehen in `audit.jsonl` (Volume `admin_state`). Jeder Eintrag trägt die
+  Prüfsumme des vorigen; die Seite „Protokoll“ prüft die Kette und meldet einen geänderten oder entfernten Eintrag. Das
+  Protokoll wird nicht automatisch gekürzt.
+- **Zwei Rollen:** Die Admin-Gruppe darf freischalten; eine optionale zweite Gruppe (`ADMIN_AUDITOR_GROUP`, z. B.
+  Datenschutz oder Revision) sieht alles pseudonymisiert und das Protokoll, kann aber nicht freischalten.
+- Der Privacy Guard protokolliert weder Inhalte noch Personen – seine Befunde sind Zahlen und Kategorien und lassen
+  sich hier keiner Person zuordnen.
+- Kosten und Anfragen je Person brauchen `SEND_USER_HEADERS=true`; sonst kennt Bifrost keine Person.
+
+Das Lesen von Chats der Beschäftigten und die Auswertung der Nutzung je Person berühren Datenschutz- und
+Mitbestimmungsrecht. Die technischen Vorkehrungen oben ersetzen nicht die Abstimmung mit der oder dem
+Datenschutzbeauftragten und dem Personalrat – vor dem Einschalten klären, wer zu welchen Anlässen freischalten darf.
+(Keine Rechtsberatung.)
+
+## Aufbau
+
+| Container | Aufgabe | Netzwerke |
+|---|---|---|
+| `admin-web` | die Oberfläche (Python). Dateisystem nur lesbar, kein Internet, kein Docker-Zugriff | `kira-adminweb-app` (Caddy), `kira-admin-bifrostdb`, `kira-admin-mongo` |
+| `admin-login` | Keycloak-Anmeldung (oauth2-proxy, Client `kira-admin`); nur die Admin- und die Prüfer-Gruppe bekommen eine Sitzung | `kira-adminweb-login` (Caddy), `admin-auth` (Keycloak) |
+
+- **Datenbanken:** `setup.sh` legt das Konto `kira_admin_ro` in der Bifrost-Datenbank (PostgreSQL, nur lesend) und in
+  der LibreChat-Datenbank (MongoDB, Rolle `read`) an. Jede Datenbank erreicht `admin-web` über ein eigenes Netzwerk, in
+  dem sonst nichts hängt.
+- **Zustand des Servers:** Die Oberfläche hat keinen Docker-Socket. `scripts/admin-collect.sh` (cron, alle 2 Minuten)
+  schreibt `/opt/admin/data/status.json` und die Entscheidungen des Privacy Guards (`guard-events.jsonl`, aufbewahrt
+  für `ADMIN_GUARD_DAYS` Tage, Standard 180); `admin-web` bindet den Ordner nur lesend ein. Geheimnisse stehen dort
+  nicht.
+- **Caddy** (`sites/admin.caddy`): erlaubte IPs (`ADMIN_ALLOWED_IPS`), dann die Anmeldung, dann `admin-web`. Die Header
+  `X-Auth-Request-*` aus dem Browser werden entfernt; `admin-web` ist nur von Caddy aus erreichbar und prüft die Gruppe
+  noch einmal selbst.
+- Die Seiten entstehen auf dem Server; der Browser lädt nichts von anderswo (`Content-Security-Policy: default-src
+  'none'`), Formulare tragen ein Token, das nur zum angemeldeten Admin passt.
+
+## Fragen des Setups (gespeichert in `/opt/kira/env/setup.env`)
+
+| Variable | Bedeutung |
+|---|---|
+| `ADMIN_ENABLED` | schaltet den Stack ein; `false` entfernt die Caddy-Site und den Cron-Eintrag (Stack stoppen: `docker compose -f /opt/admin/docker-compose.yml down`) |
+| `ADMIN_DOMAIN` | eigene Domain, z. B. `admin.example.com` (DNS wie die KIRA-Domain) |
+| `ADMIN_ALLOWED_IPS` | Adressen, die die Oberfläche überhaupt erreichen dürfen (andere: 404) |
+| `ADMIN_CLIENT_ID` | Keycloak-Client, Standard `kira-admin` |
+| `ADMIN_UI_GROUP` | wird nicht gefragt. Wer sich anmelden darf: Standard mit Agenten je Gruppe `ADMIN_GROUP` aus `agents/groups.env` (`kira-admins`), sonst die Client-Rolle `admin` |
+| `ADMIN_AUDITOR_GROUP` | wird nicht gefragt. Optionale zweite Gruppe (oder Rolle), die nur lesen darf |
+| `ADMIN_GUARD_DAYS` | wird nicht gefragt. Wie lange die Entscheidungen des Privacy Guards für die Oberfläche aufbewahrt werden (Standard 180) |
+
+### Keycloak-Client `kira-admin`
+
+Einmalig im Realm von KIRA (Bezeichnungen von Keycloak 26):
+
+| Einstellung | Wert |
+|---|---|
+| Client type / Client ID / Name | OpenID Connect / `kira-admin` / KIRA Admin |
+| Client authentication | **On** (Secret – `setup.sh` fragt danach) |
+| Standard flow | **On**; Direct access grants, Implicit flow, Service accounts, Device grant, CIBA: Off |
+| PKCE method | S256 |
+| Root URL / Home URL | `https://<Admin-Domain>` / `https://<Admin-Domain>/` |
+| Valid redirect URIs | `https://<Admin-Domain>/oauth2/callback` (genau so, kein `*`) |
+| Web origins | leer |
+
+Client scopes → `kira-admin-dedicated` → Add mapper → By configuration:
+
+| Mapper | Einstellungen |
+|---|---|
+| Group Membership | Name `groups`, Claim `groups`, Full group path **aus**, ID token, Access token und Userinfo an |
+| User Client Role | Name `roles`, Client = der KIRA-Client (`OPENID_CLIENT_ID` von LibreChat), Claim `roles`, Multivalued an, ID token, Access token und Userinfo an |
+| Audience | Name `audience`, Included client audience `kira-admin`, Access token an |
+
+Der Admin-Nutzer muss Mitglied der Admin-Gruppe (`kira-admins`) sein – oder, ohne Agenten je Gruppe, die Client-Rolle
+`admin` haben. Die E-Mail-Adresse muss bestätigt sein (`"email_verified": true`); andere weist der Anmeldedienst ab.
+Wer aus der Gruppe entfernt wird, behält den Zugang höchstens 30 Minuten (Erneuerung der Sitzung); sofort:
+`https://<Admin-Domain>/oauth2/sign_out` oder `admin-login` neu starten.
+
+## Betrieb und Fehlersuche
+
+| Aufgabe | So geht es |
+|---|---|
+| Oberfläche ohne Server ansehen | `cd admin/app && ADMIN_DEMO=true ADMIN_SECRET=x STATE_DIR=/tmp/kira-admin python3 -m kiraadmin.web`, dann `http://localhost:8080` – erfundene Daten, keine Anmeldung |
+| Logs | `docker logs admin-web` · `docker logs admin-login` (Anmeldungen) · `journalctl -t kira-admin` (Sammler) |
+| „Der Server hat noch keinen Zustand gemeldet“ | `bash /opt/kira/scripts/admin-collect.sh` – Fehler? cron installiert (`/etc/cron.d/kira`)? |
+| „Bifrost / LibreChat: Daten sind gerade nicht erreichbar“ | das Nur-Lese-Konto fehlt: `setup.sh` erneut ausführen, während beide Datenbanken laufen; `docker logs admin-web` nennt die Art des Fehlers |
+| Kosten je Person sind leer | `SEND_USER_HEADERS=false` – Bifrost bekommt keine Person |
+| 403 nach der Anmeldung | der Nutzer ist nicht in der Admin- oder Prüfer-Gruppe, oder der Claim `groups`/`roles` fehlt im Token (Mapper oben) |
+| Protokoll in der Sicherung | die nächtliche Sicherung legt das Volume `admin_state` (`audit.jsonl`, `unlocks.json`) als `admin-state.tar.gz` ab; von Hand: `docker cp admin-web:/state/audit.jsonl .` |
+| Neue Pseudonyme | `ADMIN_SECRET` in `env/admin-web.env` ändern, `setup.sh` – alte Pseudonyme im Protokoll passen dann nicht mehr |
+| Tests | `tests/run-checks.sh admin` |
+
+Die Spalten der Log-Tabelle von Bifrost unterscheiden sich je Version; die Oberfläche fragt die Datenbank, welche es
+gibt, und lässt Fehlendes weg. Nach einem Update von Bifrost oder LibreChat die Seiten Kosten, Anfragen, Nutzung und
+Chats prüfen ([Aktualisieren](../kira/UPDATING.md)).

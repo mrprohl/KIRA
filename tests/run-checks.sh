@@ -3,12 +3,13 @@
 # run-checks.sh – the checks that need neither root nor Docker (the CI runs the same, tests/README.md)
 #
 #   tests/run-checks.sh            all checks below
-#   tests/run-checks.sh <check> …  only these: secrets shell python js docs guard compose
+#   tests/run-checks.sh <check> …  only these: secrets shell python js docs admin guard compose
 #
 # shell   bash -n and shellcheck (severity warning) for every *.sh
 # python  every *.py compiles
 # js      tests of kira/scripts/agent-groups.js and builder-sync.js (node)
 # docs    tests of the document services (needs the packages of docs/app/requirements.txt and poppler-utils)
+# admin   tests of the admin interface (optional: mongomock; the Bifrost queries only with ADMIN_TEST_PG_DSN)
 # guard   Go tests of the privacy guard (needs Go)
 # secrets tests/secret-scan.py
 # compose the vLLM compose file with every env template (the stacks on the KIRA server: setup/run-profiles.sh)
@@ -18,7 +19,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 2
 CHECKS=("$@")
-[ ${#CHECKS[@]} -gt 0 ] || CHECKS=(secrets shell python js docs guard compose)
+[ ${#CHECKS[@]} -gt 0 ] || CHECKS=(secrets shell python js docs admin guard compose)
 failed=0
 
 need() {  # need <command> – false (and a note) if missing
@@ -55,6 +56,11 @@ for c in "${CHECKS[@]}"; do
         if python3 tests/docs/test_docs.py > "$log" 2>&1; then tail -3 "$log"; else cat "$log"; failed=1; fi
         rm -f "$log"
       fi ;;
+    admin)
+      log=$(mktemp)
+      if python3 tests/admin/test_admin.py > "$log" 2>&1; then tail -3 "$log"; grep -o 'skipped.*' "$log" || true; else cat "$log"; failed=1; fi
+      if [ "${KIRA_CHECKS_STRICT:-}" = 1 ] && grep -q "skipped" "$log"; then echo "  a test was skipped (mongomock, ADMIN_TEST_PG_DSN)" >&2; failed=1; fi
+      rm -f "$log" ;;
     guard) if need go; then tests/guard/run.sh || failed=1; fi ;;
     compose)
       if need docker; then

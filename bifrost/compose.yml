@@ -71,7 +71,9 @@ services:
     pids_limit: 256
     mem_limit: 512m
     shm_size: 128m
-    networks: [backend]
+    networks:
+      backend: {}
+      kira-admin-bifrostdb: {}   # admin interface (optional, read-only account)
     volumes:
       - db:/var/lib/postgresql
       - /opt/bifrost/db/init:/docker-entrypoint-initdb.d:ro
@@ -102,6 +104,8 @@ networks:
     external: true            # 172.30.38.0/24
   kira-proxy-bifrost:
     external: true            # 172.30.34.0/24
+  kira-admin-bifrostdb:
+    external: true            # 172.30.40.0/24
 
 volumes:
   bifrost:

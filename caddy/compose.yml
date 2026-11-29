@@ -11,6 +11,8 @@
 #                                see each other
 #           kira-docsweb-*       internal – login (172.30.32.0/24) and download (172.30.39.0/24) of the agents' original
 #                                files (stack docs), each in its own network
+#           kira-adminweb-*      internal – login (172.30.42.0/24) and interface (172.30.43.0/24) of the admin
+#                                interface (stack admin)
 # Reload after changes:  docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 # ============================================================================
 
@@ -37,6 +39,8 @@ services:
       kira-proxy-onyx: {}        # Onyx (optional)
       kira-docsweb-login: {}     # original files of the agents' documents (stack docs): login …
       kira-docsweb-download: {}  # … and download
+      kira-adminweb-login: {}    # admin interface (stack admin): login …
+      kira-adminweb-app: {}      # … and the interface itself
     ports:
       - "80:80"
       - "443:443"
@@ -63,6 +67,10 @@ networks:
     external: true            # 172.30.32.0/24
   kira-docsweb-download:
     external: true            # 172.30.39.0/24
+  kira-adminweb-login:
+    external: true            # 172.30.42.0/24
+  kira-adminweb-app:
+    external: true            # 172.30.43.0/24
 
 volumes:
   data:

@@ -97,7 +97,9 @@ services:
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]   # entrypoint: set permissions, switch to mongodb
     pids_limit: 512
     mem_limit: 2g
-    networks: [backend]
+    networks:
+      backend: {}
+      kira-admin-mongo: {}       # admin interface (optional, read-only account)
     volumes:
       - mongodb:/data/db
       - mongodb-config:/data/configdb
@@ -199,6 +201,8 @@ networks:
   kira-code:
     external: true
   kira-docs:
+    external: true
+  kira-admin-mongo:
     external: true
 
 volumes:

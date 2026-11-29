@@ -4,8 +4,8 @@
 #
 #   sudo KIRA_TEST_OVERWRITE_OPT=yes tests/setup/run-profiles.sh [profile …]
 #
-# DELETES AND REPLACES /opt/caddy, /opt/bifrost, /opt/kira, /opt/websearch, /opt/onyx, /opt/codeinterpreter and
-# /opt/docs, removes the KIRA Docker networks and writes /etc/cron.d/kira – only for a throw-away machine or CI.
+# DELETES AND REPLACES /opt/caddy, /opt/bifrost, /opt/kira, /opt/websearch, /opt/onyx, /opt/codeinterpreter,
+# /opt/docs and /opt/admin, removes the KIRA Docker networks and writes /etc/cron.d/kira – only for a throw-away machine or CI.
 # Needs: root, Docker, python3 with pexpect; optional node + `npm ci` in tests/librechat (checks every generated
 # librechat.yaml against LibreChat's schema). Logs: tests/out/setup-<profile>.log (not in git).
 #
@@ -15,7 +15,7 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$ROOT/tests/out
-STACKS=(caddy bifrost kira websearch onyx codeinterpreter docs)
+STACKS=(caddy bifrost kira websearch onyx codeinterpreter docs admin)
 PROFILES=("$@")
 [ ${#PROFILES[@]} -gt 0 ] || PROFILES=(voll +wieder klein guardtest english guardnoslack guardkey guardnoclaude noopenai
                                        noclaude proxycerts azimage guardvision)
@@ -40,7 +40,7 @@ reset_opt() {
   printf '%s\n' "# client kira in the realm kira – test values" "OAUTH_CLIENT_ID=kira" "OAUTH_CLIENT_SECRET=not-a-real-secret" \
     "OPENID_PROVIDER_URL=https://id.example.com/realms/kira/.well-known/openid-configuration" > /opt/kira/env/keycloak-client.env
   printf '\r\n' >> /opt/kira/env/keycloak-client.env
-  for n in $(docker network ls --format '{{.Name}}' | grep -E '^(kira-|bifrost-outbound|websearch-outbound|onyx-outbound|docs-)'); do
+  for n in $(docker network ls --format '{{.Name}}' | grep -E '^(kira-|bifrost-outbound|websearch-outbound|onyx-outbound|docs-|admin-)'); do
     docker network rm "$n" >/dev/null 2>&1 || true
   done
   rm -f /etc/cron.d/kira /etc/systemd/system/kira-egress-firewall.service /opt/kira/agents/groups.env
@@ -56,6 +56,9 @@ fake_images() {
   p=$(sed -n 's/^PYTHON_IMAGE=//p' /opt/docs/versions.env.example)
   h=$( { (cd /opt/docs/app && find . -type f ! -name '*.pyc' ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum); echo "$p"; } | sha256sum | cut -c1-10)
   docker image inspect "kira/docs:$h" >/dev/null 2>&1 || tar cf - --files-from /dev/null | docker import - "kira/docs:$h" >/dev/null
+  p=$(sed -n 's/^PYTHON_IMAGE=//p' /opt/admin/versions.env.example)
+  h=$( { (cd /opt/admin/app && find . -type f ! -name '*.pyc' ! -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum); echo "$p"; } | sha256sum | cut -c1-10)
+  docker image inspect "kira/admin:$h" >/dev/null 2>&1 || tar cf - --files-from /dev/null | docker import - "kira/admin:$h" >/dev/null
 }
 
 failed=0
@@ -74,14 +77,29 @@ for p in "${PROFILES[@]}"; do
   fi
   # the compose files with the env files setup.sh wrote must be valid for Docker Compose (stacks switched on only)
   if [ $rc -eq 0 ]; then
-    for s in caddy bifrost kira websearch onyx docs; do
+    for s in caddy bifrost kira websearch onyx docs admin; do
       case $s in
         onyx) grep -q '^ONYX_ENABLED=true' /opt/kira/env/setup.env || continue ;;
         docs) grep -q '^DOCS_ENABLED=true' /opt/kira/env/setup.env || continue ;;
+        admin) grep -q '^ADMIN_ENABLED=true' /opt/kira/env/setup.env || continue ;;
       esac
       docker compose -f "/opt/$s/docker-compose.yml" config -q >> "$log" 2>&1 \
         || result="FAILED (docker compose config of /opt/$s)"
     done
+  fi
+  # admin interface: the collector of the host with a stand-in for docker – state and guard decisions, no duplicates
+  if [ $rc -eq 0 ] && grep -q '^ADMIN_ENABLED=true' /opt/kira/env/setup.env && grep -q '^PRIVACY_GUARD=true' /opt/kira/env/setup.env; then
+    rm -f /opt/admin/data/guard-events.jsonl /opt/admin/data/.guard-since
+    for _ in 1 2; do PATH="$ROOT/tests/setup/stub:$PATH" /opt/kira/scripts/admin-collect.sh >> "$log" 2>&1 || result="FAILED (admin-collect.sh)"; done
+    python3 - >> "$log" 2>&1 <<'PYCHECK' || result="FAILED (admin-collect.sh: unexpected output)"
+import json
+st = json.load(open("/opt/admin/data/status.json"))
+assert [c["name"] for c in st["containers"]] == ["bifrost", "librechat"], st["containers"]
+assert "admin-web" in st["expected"] and st["setup"]["PRIVACY_GUARD"] == "true"
+assert not any("SECRET" in k or "PASSWORD" in k or "KEY" in k for k in st["setup"]), st["setup"]
+ev = [json.loads(line) for line in open("/opt/admin/data/guard-events.jsonl")]
+assert [(e["decision"], e["categories"], e["ms"]) for e in ev] == [("local", ["iban", "email"], 312), ("refuse", ["Violent"], 200)], ev
+PYCHECK
   fi
   [ "$result" = ok ] || failed=1
   printf '%-14s %s\n' "$name" "$result"

@@ -1,0 +1,317 @@
+"""Tests of the KIRA admin interface (admin/app/kiraadmin) – invented data, no server needed.
+
+MongoDB is replaced by mongomock (pip install mongomock). The queries against Bifrost's PostgreSQL run only if
+ADMIN_TEST_PG_DSN names a throw-away database (the CI starts one); otherwise that test is skipped.
+"""
+import datetime
+import http.client
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.parse
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "admin", "app"))
+os.environ.setdefault("KIRA_LANGUAGE", "de")
+TMP = tempfile.mkdtemp(prefix="kiraadmin-")
+
+from kiraadmin import audit, common, demo, sources, web  # noqa: E402
+
+UTC = datetime.timezone.utc
+
+
+class AuditTests(unittest.TestCase):
+    def test_chain_detects_changes(self):
+        path = os.path.join(tempfile.mkdtemp(dir=TMP), "audit.jsonl")
+        log = audit.AuditLog(path)
+        for i in range(5):
+            log.append("a@example.org", "view_chat", conversation=f"c{i}")
+        self.assertEqual(log.verify(), (True, 5, None))
+        self.assertEqual([e["detail"]["conversation"] for e in log.latest(2)], ["c4", "c3"])
+        lines = open(path, encoding="utf-8").read().splitlines()
+        changed = json.loads(lines[2])
+        changed["detail"]["conversation"] = "other"
+        open(path, "w", encoding="utf-8").write("\n".join(lines[:2] + [json.dumps(changed)] + lines[3:]) + "\n")
+        self.assertEqual(log.verify()[::2], (False, 3))          # entry 3 was altered
+        open(path, "w", encoding="utf-8").write("\n".join(lines[:1] + lines[2:]) + "\n")
+        self.assertEqual(log.verify()[::2], (False, 2))          # an entry was removed
+
+    def test_unlock_rules(self):
+        d = tempfile.mkdtemp(dir=TMP)
+        log = audit.AuditLog(os.path.join(d, "audit.jsonl"))
+        un = audit.Unlocks(os.path.join(d, "unlocks.json"), log)
+        with self.assertRaises(ValueError):
+            un.grant("a@example.org", "zu kurz", "all", 30)
+        with self.assertRaises(ValueError):
+            un.grant("a@example.org", "x" * 30, "all", 600)
+        with self.assertRaises(ValueError):
+            un.grant("a@example.org", "x" * 30, "everything", 30)
+        self.assertFalse(un.allows("a@example.org", conversation="c1"))
+        un.grant("a@example.org", "Ticket 4711, Beschwerde prüfen", "conv:c1", 15)
+        self.assertTrue(un.allows("a@example.org", conversation="c1"))
+        self.assertFalse(un.allows("a@example.org", conversation="c2"))
+        self.assertFalse(un.allows("b@example.org", conversation="c1"))    # belongs to one admin only
+        un.grant("a@example.org", "Ticket 4712, Auskunftsersuchen", "person:Person-0a1b2c3d", 15)
+        self.assertTrue(un.allows("a@example.org", conversation="c9", person="Person-0a1b2c3d"))
+        rows = json.load(open(un.path))
+        rows[0]["until"] = "2000-01-01T00:00:00+00:00"            # expired
+        json.dump(rows, open(un.path, "w"))
+        self.assertFalse(un.allows("a@example.org", conversation="c1"))
+        self.assertEqual(un.end("a@example.org"), 1)
+        self.assertEqual([e["action"] for e in log.entries()], ["unlock", "unlock", "unlock_end"])
+        self.assertIn("Ticket 4711", open(log.path, encoding="utf-8").read())
+
+
+class FormatTests(unittest.TestCase):
+    def test_numbers_and_times(self):
+        self.assertEqual(common.fmt_num(1234567.891, 2), "1.234.567,89")
+        self.assertEqual(common.fmt_usd(0.5), "0,50 $")
+        ts = common.parse_ts("2026-11-29T12:00:01.123456789Z")
+        self.assertEqual((ts.second, ts.microsecond, ts.utcoffset()), (1, 123456, datetime.timedelta(0)))
+        self.assertIsNone(common.parse_ts("gestern"))
+        p = common.Pseudonyms("s1")
+        self.assertEqual(p.of("Anna@Example.org"), p.of(" anna@example.org"))
+        self.assertNotEqual(p.of("anna@example.org"), common.Pseudonyms("s2").of("anna@example.org"))
+
+
+class Site:
+    """The web server with invented data and real login headers."""
+
+    def __init__(self):
+        self.demo = demo.Demo(days=40, seed=3)
+        self.state = tempfile.mkdtemp(dir=TMP)
+        self.app = web.App(self.demo.status, self.demo.bifrost, self.demo.chats, self.state, "test-secret",
+                           ["kira-admins"], ["kira-pruefer"])
+        self.server = web.serve(self.app, 0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def request(self, method, path, user="chef@example.org", groups="kira-admins", form=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        headers = {}
+        if user:
+            headers.update({"X-Auth-Request-Email": user, "X-Auth-Request-Groups": groups})
+        body = None
+        if form is not None:
+            body = urllib.parse.urlencode(form)
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        conn.request(method, path, body=body, headers=headers)
+        res = conn.getresponse()
+        text = res.read().decode("utf-8", "replace")
+        conn.close()
+        return res.status, dict(res.getheaders()), text
+
+
+class WebTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.site = Site()
+        cls.emails = [p["email"] for p in cls.site.demo.people.values()]
+
+    def actions(self):
+        return [e["action"] for e in self.site.app.audit.entries()]
+
+    def test_login_and_roles(self):
+        s = self.site
+        self.assertEqual(s.request("GET", "/", user=None)[0], 401)
+        self.assertEqual(s.request("GET", "/", groups="kira-users-all")[0], 403)
+        self.assertIn("forbidden", self.actions())
+        self.assertEqual(s.request("GET", "/", groups="/kira-admins,other")[0], 200)
+        status, _, text = s.request("GET", "/", user="pruefung@example.org", groups="kira-pruefer")
+        self.assertEqual(status, 200)
+        self.assertIn("Prüfer", text)
+        self.assertEqual(s.request("GET", "/health", user=None)[0], 200)
+        self.assertEqual(s.request("GET", "/static/app.css", user=None)[0], 200)
+        self.assertEqual(s.request("GET", "/static/../web.py", user=None)[0], 404)
+        self.assertEqual(s.request("GET", "/nothing")[0], 404)
+
+    def test_pages_show_no_names_without_unlock(self):
+        for path in ("/", "/operations", "/costs", "/usage", "/findings", "/requests", "/chats", "/audit",
+                     "/costs?d=7", "/usage?d=90", "/requests?s=error", "/costs?csv=person", "/costs?csv=day"):
+            status, headers, text = self.site.request("GET", path, user="leser@example.org", groups="kira-pruefer")
+            self.assertEqual(status, 200, path)
+            self.assertIn("default-src 'none'", headers.get("Content-Security-Policy", ""), path)
+            for email in self.emails:
+                self.assertNotIn(email, text, path)
+            for name in demo.NAMES + demo.QUESTIONS:
+                self.assertNotIn(name[:25], text, path)
+
+    def test_unlock_flow(self):
+        s = self.site
+        admin = "aufsicht@example.org"
+        conv = s.demo.convs[0]
+        email = s.demo.people[conv["user"]]["email"]
+        pseud = s.app.pseudo.of(email)
+        status, headers, _ = s.request("GET", f"/chats/{conv['id']}", user=admin)
+        self.assertEqual(status, 303)                                     # no unlock: to the form, logged
+        self.assertTrue(headers["Location"].startswith("/unlock?scope=conv:"))
+        self.assertIn("denied", self.actions())
+        _, _, form = s.request("GET", headers["Location"], user=admin)
+        token = re.search(r'name="csrf" value="([0-9a-f]+)"', form).group(1)
+        base = {"scope": f"conv:{conv['id']}", "minutes": "15", "back": conv["id"], "person": pseud}
+        self.assertEqual(s.request("POST", "/unlock", user=admin, form=dict(base, reason="Ticket 1: Prüfung der Beschwerde", csrf="0" * 32))[0], 403)
+        status, _, text = s.request("POST", "/unlock", user=admin, form=dict(base, reason="kurz", csrf=token))
+        self.assertEqual(status, 400)
+        self.assertIn("mindestens", text)
+        # an auditor cannot unlock, another admin's token does not work
+        other = s.app.csrf("leser@example.org")
+        self.assertEqual(s.request("POST", "/unlock", user="leser@example.org", groups="kira-pruefer",
+                                   form=dict(base, reason="Ticket 1: Prüfung der Beschwerde", csrf=other))[0], 403)
+        status, headers, _ = s.request("POST", "/unlock", user=admin,
+                                       form=dict(base, reason="Ticket 1: Prüfung der Beschwerde", csrf=token))
+        self.assertEqual((status, headers["Location"]), (303, f"/chats/{conv['id']}"))
+        status, _, text = s.request("GET", f"/chats/{conv['id']}", user=admin)
+        self.assertEqual(status, 200)
+        self.assertIn(email, text)
+        self.assertIn("Klartext ist freigeschaltet", text)
+        self.assertIn(common.tr("Gern. Hier ist ein Vorschlag", ""), text)
+        # the unlock covers this conversation only, and only this admin
+        other_conv = next(c for c in s.demo.convs if c["user"] != conv["user"])
+        self.assertEqual(s.request("GET", f"/chats/{other_conv['id']}", user=admin)[0], 303)
+        self.assertEqual(s.request("GET", f"/chats/{conv['id']}", user="chef@example.org")[0], 303)
+        _, _, costs = s.request("GET", "/costs", user=admin)
+        self.assertNotIn(email, costs)
+        last = [e for e in s.app.audit.entries() if e["actor"] == admin]
+        self.assertEqual([e["action"] for e in last], ["denied", "unlock", "view_chat", "denied"])
+        self.assertEqual(last[1]["detail"]["reason"], "Ticket 1: Prüfung der Beschwerde")
+        self.assertEqual(last[2]["detail"]["person"], pseud)
+        # unlock everything: names appear and that is logged; ending it hides them again
+        s.request("POST", "/unlock", user=admin, form={"scope": "all", "minutes": "15", "csrf": token,
+                                                       "reason": "Ticket 2: Auswertung für die Geschäftsführung"})
+        _, _, costs = s.request("GET", "/costs", user=admin)
+        self.assertIn(email, costs)
+        self.assertIn("view_names", self.actions())
+        _, _, export = s.request("GET", "/costs?csv=person", user=admin)
+        self.assertIn(email, export)
+        self.assertEqual([e for e in s.app.audit.entries() if e["action"] == "export"][-1]["detail"]["names"], True)
+        self.assertEqual(s.request("POST", "/unlock/end", user=admin, form={"csrf": token})[0], 303)
+        self.assertNotIn(email, s.request("GET", "/costs", user=admin)[2])
+        self.assertTrue(s.app.audit.verify()[0])
+        self.assertIn("Prüfsummen stimmen", s.request("GET", "/audit", user=admin)[2])
+
+    def test_source_failure_is_a_note(self):
+        class Broken:
+            def __getattr__(self, name):
+                def fail(*a, **k):
+                    raise RuntimeError("db down: password=geheim")
+                return fail
+        app = web.App(self.site.demo.status, Broken(), Broken(), tempfile.mkdtemp(dir=TMP), "s", ["kira-admins"], [])
+        server = web.serve(app, 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=20)
+        for path in ("/", "/costs", "/usage", "/chats", "/requests"):
+            conn.request("GET", path, headers={"X-Auth-Request-Email": "a@example.org", "X-Auth-Request-Groups": "kira-admins"})
+            res = conn.getresponse()
+            text = res.read().decode()
+            self.assertEqual(res.status, 200, path)
+            self.assertIn("nicht erreichbar", text, path)
+            self.assertNotIn("geheim", text, path)
+        web.Handler.app = self.site.app
+        server.shutdown()
+
+
+class ChatSourceTests(unittest.TestCase):
+    def test_with_mongomock(self):
+        try:
+            import mongomock
+        except ImportError:
+            self.skipTest("mongomock is not installed")
+        db = mongomock.MongoClient(tz_aware=True).LibreChat
+        t0 = datetime.datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
+        u1, u2 = db.users.insert_one({"email": "a@example.org", "name": "A"}).inserted_id, \
+            db.users.insert_one({"email": "b@example.org", "name": "B"}).inserted_id
+        db.conversations.insert_many([
+            {"conversationId": "c1", "user": str(u1), "spec": "kira", "model": "m", "title": "Titel 1",
+             "createdAt": t0, "updatedAt": t0 + datetime.timedelta(hours=1)},
+            {"conversationId": "c2", "user": str(u2), "agent_id": "agent_x", "title": "Titel 2",
+             "createdAt": t0, "updatedAt": t0 + datetime.timedelta(days=2)},
+            {"conversationId": "old", "user": str(u1), "spec": "kira", "createdAt": t0 - datetime.timedelta(days=60),
+             "updatedAt": t0 - datetime.timedelta(days=60)}])
+        db.messages.insert_many([
+            {"conversationId": "c1", "user": str(u1), "isCreatedByUser": True, "text": "Frage 1", "createdAt": t0},
+            {"conversationId": "c1", "user": str(u1), "isCreatedByUser": False, "sender": "KIRA", "createdAt": t0 + datetime.timedelta(seconds=5),
+             "content": [{"type": "text", "text": "Antwort A"}, {"type": "tool_call", "tool_call": {}}, {"type": "text", "text": {"value": "Teil B"}}]},
+            {"conversationId": "c2", "user": str(u2), "isCreatedByUser": True, "text": "Frage 2", "createdAt": t0 + datetime.timedelta(days=2)},
+            {"conversationId": "c2", "user": str(u2), "isCreatedByUser": True, "text": "Frage 3", "createdAt": t0 + datetime.timedelta(days=2, minutes=1)}])
+        ch = sources.Chats(db, "Europe/Berlin")
+        start, end = t0 - datetime.timedelta(days=1), t0 + datetime.timedelta(days=5)
+        self.assertEqual(ch.totals(start, end), {"users": 2, "active": 2, "conversations": 2, "messages": 3})
+        days = {r["day"]: r for r in ch.by_day(start, end)}
+        self.assertEqual((days["2026-11-20"]["messages"], days["2026-11-22"]["messages"], days["2026-11-22"]["active"]), (1, 2, 1))
+        self.assertEqual(len(days), 7)
+        self.assertEqual({r["name"]: (r["conversations"], r["messages"]) for r in ch.by_agent(start, end)},
+                         {"kira": (1, 2), "agent_x": (1, 2)})
+        convs = ch.conversations(start, end)
+        self.assertEqual([c["id"] for c in convs], ["c2", "c1"])
+        self.assertEqual(ch.count_conversations(start, end, str(u1)), 1)
+        conv = ch.conversation("c1")
+        self.assertEqual([m["text"] for m in conv["messages"]], ["Frage 1", "Antwort A\nTeil B"])
+        self.assertEqual(ch.conversation_owner("c2"), str(u2))
+        self.assertIsNone(ch.conversation("nope"))
+        self.assertEqual(ch.people()[str(u1)]["email"], "a@example.org")
+        self.assertEqual({r["user"]: r["messages"] for r in ch.by_person(start, end)}, {str(u1): 1, str(u2): 2})
+
+
+class BifrostSourceTests(unittest.TestCase):
+    def test_with_postgres(self):
+        dsn = os.environ.get("ADMIN_TEST_PG_DSN")
+        if not dsn:
+            self.skipTest("ADMIN_TEST_PG_DSN is not set")
+        import psycopg
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            conn.execute("DROP TABLE IF EXISTS logs, governance_virtual_keys, governance_budgets")
+            conn.execute("""CREATE TABLE logs (id text, "timestamp" timestamptz, provider text, model text, status text,
+                            cost double precision, prompt_tokens int, completion_tokens int, total_tokens int,
+                            latency double precision, virtual_key_id text, metadata text)""")
+            conn.execute("CREATE TABLE governance_virtual_keys (id text, name text)")
+            conn.execute("""CREATE TABLE governance_budgets (id text, max_limit double precision,
+                            current_usage double precision, reset_duration text, last_reset timestamptz)""")
+            conn.execute("INSERT INTO governance_virtual_keys VALUES ('vk-librechat', 'librechat'), ('vk-onyx', 'onyx')")
+            conn.execute("INSERT INTO governance_budgets VALUES ('budget-librechat-1M', 200, 50, '1M', now())")
+            meta = json.dumps({"x-librechat-user-email": "a@example.org"})
+            rows = [("1", "2026-11-20T08:00:00+00", "anthropic", "claude-x", "success", 0.5, 100, 20, 120, 900, "vk-librechat", meta),
+                    ("2", "2026-11-20T23:30:00+00", "anthropic", "claude-x", "error", 0, 10, 0, 10, 50, "vk-librechat", meta),
+                    ("3", "2026-11-21T09:00:00+00", "openai", "gpt-y", "success", 0.25, 50, 5, 55, 400, "vk-onyx", ""),
+                    ("4", "2026-11-21T09:00:00+00", "openai", "gpt-y", "success", 0.25, 50, 5, 55, 400, "vk-onyx", None)]
+            for r in rows:
+                conn.execute("INSERT INTO logs VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", r)
+        bf = sources.Bifrost(dsn, "Europe/Berlin")
+        self.assertTrue(bf.available())
+        start = datetime.datetime(2026, 11, 20, tzinfo=UTC)
+        end = datetime.datetime(2026, 11, 22, tzinfo=UTC)
+        total = bf.totals(start, end)
+        self.assertEqual((total["requests"], total["errors"], total["cost"], total["tokens_in"]), (4, 1, 1.0, 210))
+        days = bf.by_day(start, end)
+        # 23:30 UTC is already the next day in Berlin
+        self.assertEqual([(d["day"], d["requests"]) for d in days], [("2026-11-20", 1), ("2026-11-21", 3), ("2026-11-22", 0)])
+        self.assertEqual({r["name"]: r["requests"] for r in bf.by("model", start, end)}, {"anthropic/claude-x": 2, "openai/gpt-y": 2})
+        self.assertEqual({r["name"]: round(r["cost"], 2) for r in bf.by("key", start, end)}, {"librechat": 0.5, "onyx": 0.5})
+        self.assertEqual({r["name"]: r["requests"] for r in bf.by("person", start, end)}, {"a@example.org": 2, None: 2})
+        reqs = bf.requests(start, end, limit=10)
+        self.assertEqual(len(reqs), 4)
+        self.assertEqual((reqs[-1]["email"], reqs[-1]["key"], reqs[-1]["tokens_in"]), ("a@example.org", "librechat", 100))
+        self.assertEqual(len(bf.requests(start, end, status="error")), 1)
+        self.assertEqual(bf.budgets()[0]["used"], 50)
+        with self.assertRaises(Exception):                    # the connection is read-only
+            bf._query("DELETE FROM logs RETURNING id")
+        # an older Bifrost without some columns still answers
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            conn.execute("ALTER TABLE logs DROP COLUMN latency, DROP COLUMN prompt_tokens, DROP COLUMN total_tokens")
+            conn.execute("DROP TABLE governance_budgets")
+        bf = sources.Bifrost(dsn, "Europe/Berlin")
+        self.assertEqual(bf.totals(start, end)["latency"], None)
+        self.assertEqual(bf.requests(start, end)[0]["tokens_in"], None)
+        self.assertEqual(bf.budgets(), [])
+        self.assertEqual(sum(r["tokens"] for r in bf.by("model", start, end)), 0)
+
+
+if __name__ == "__main__":
+    try:
+        unittest.main(verbosity=2)
+    finally:
+        shutil.rmtree(TMP, ignore_errors=True)

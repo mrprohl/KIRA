@@ -28,6 +28,8 @@ CODE_INTERPRETER=$(sed -n 's/^CODE_INTERPRETER=//p' "$KIRA_DIR/env/setup.env" | 
 if [ "$CODE_INTERPRETER" = "true" ]; then
   CONTAINERS+=(codeapi codeapi-worker codeapi-sandbox codeapi-egress codeapi-toolcall codeapi-files codeapi-redis codeapi-minio)
 fi
+ADMIN_ENABLED=$(sed -n 's/^ADMIN_ENABLED=//p' "$KIRA_DIR/env/setup.env" | tail -1 | tr -d '"')
+if [ "$ADMIN_ENABLED" = "true" ]; then CONTAINERS+=(admin-web admin-login); fi
 export CONTAINERS
 
 # slack <text> – message to the Slack webhook (without webhook: print only); the URL goes via -K, not on the command line

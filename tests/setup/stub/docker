@@ -1,0 +1,12 @@
+#!/bin/bash
+# Stand-in for docker in the test of kira/scripts/admin-collect.sh (run-profiles.sh): two containers and three log
+# lines of Bifrost, two of them decisions of the privacy guard (one on stderr, one inside a JSON log entry).
+case "$1" in
+  ps) echo abc ;;
+  inspect) echo "/bifrost|running|healthy|2026-11-29T10:00:00.123456789Z|0|example/bifrost:1"
+           echo "/librechat|exited||2026-11-29T10:00:00.100000000Z|3|example/librechat:1" ;;
+  info) echo /var/lib/docker ;;
+  logs) echo '2026-11-29T12:00:01.123456789Z {"level":"info","message":"privacy-guard mode=enforce decision=local endpoint=chat categories=iban,email below=- safety=Safe safety_categories=- safety_below=- failed=false ms=312"}'
+        echo '2026-11-29T12:00:02.000000001Z privacy-guard mode=enforce decision=refuse endpoint=chat categories=Violent below=- safety=Unsafe safety_categories=Violent safety_below=- failed=false ms=200' >&2
+        echo '2026-11-29T12:00:03.000000001Z something else' ;;
+esac

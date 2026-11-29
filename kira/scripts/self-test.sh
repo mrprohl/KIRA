@@ -32,6 +32,8 @@ if [ "$ONYX_ENABLED" = "true" ]; then
   TIMEOUT=1200
 fi
 if [ "$DOCS_ENABLED" = "true" ]; then CONTAINERS+=(docs-sync docs-search docs-download docs-login); fi
+ADMIN_ENABLED=$(setup_get ADMIN_ENABLED)
+if [ "$ADMIN_ENABLED" = "true" ]; then CONTAINERS+=(admin-web admin-login); fi
 
 state_of() {
   local s
@@ -185,6 +187,20 @@ for a, s in sorted(st.get("agents", {}).items()):
       "docker logs --tail 50 bifrost – provider key, budget (402) or model not allowed" \
       POST http://bifrost:8080/v1/chat/completions "$VK" \
       '{"model":"'"$SMALL_MODEL"'","max_tokens":5,"messages":[{"role":"user","content":"Just say: ok"}]}'
+  fi
+  if [ "$ADMIN_ENABLED" = "true" ]; then
+    echo "== Admin interface =="
+    # shellcheck disable=SC2016
+    for src in bifrost chats; do
+      if docker exec admin-web python -c 'import sys; from kiraadmin.web import build_app; sys.exit(0 if getattr(build_app(), sys.argv[1]).available() else 1)' "$src" >/dev/null 2>&1; then
+        ok "admin interface reads the $( [ "$src" = bifrost ] && echo "Bifrost" || echo "LibreChat" ) database"
+      else
+        bad "admin interface cannot read the $( [ "$src" = bifrost ] && echo "Bifrost" || echo "LibreChat" ) database"
+        hint "read-only account kira_admin_ro missing? run setup.sh again while the databases run; docker logs admin-web"
+      fi
+    done
+    if [ -n "$(find /opt/admin/data/status.json -mmin -6 2>/dev/null)" ]; then ok "the server reports its state (admin-collect.sh)"
+    else bad "no current state of the server in /opt/admin/data"; hint "bash /opt/kira/scripts/admin-collect.sh; cron entry in /etc/cron.d/kira"; fi
   fi
   if [ "$(setup_get CODE_INTERPRETER)" = "true" ]; then
     echo "== Code interpreter =="

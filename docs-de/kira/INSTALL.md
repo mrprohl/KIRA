@@ -88,7 +88,7 @@ docker compose version || curl -fsSL https://get.docker.com | sh   # Docker Engi
 ls -l /dev/kvm                                          # nur für den Code-Interpreter: muss existieren
 cd /root && unzip -o kira-stack.zip -d /opt             # direkt auf dem Server entpacken, nicht unter Windows
 umask 077; scp root@<KEYCLOAK-IP>:/opt/keycloak/env/kira-client-kira.env /opt/kira/env/keycloak-client.env
-ls /opt                                                 # caddy bifrost kira websearch onyx codeinterpreter docs vllm
+ls /opt                                                 # caddy bifrost kira websearch onyx codeinterpreter docs admin vllm
 ```
 
 **Prüfpunkt:** `ls -l /opt/kira/setup.sh` zeigt `-rwxr-xr-x`.

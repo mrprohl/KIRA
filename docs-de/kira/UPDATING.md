@@ -134,6 +134,20 @@ Versionen: `CODEAPI_VERSION` **und** `CODEAPI_COMMIT` –
       eine Word-Datei mit Vorschau und Download. `setup.sh` führt `lifecycle.js` (Ablauf gespeicherter Dateien) im
       Container `codeapi-files` aus – keine Warnung dazu in seiner Ausgabe.
 
+## Admin-Oberfläche (Stack `admin`, optional)
+
+Versionen: `OAUTH2_PROXY_TAG`, `PYTHON_IMAGE`; Python-Pakete fest in `admin/app/requirements.txt`. Die Oberfläche liest
+die Datenbanken von Bifrost und LibreChat direkt – deren Updates wiegen schwerer als ihre eigenen.
+
+- [ ] **Nach einem Bifrost-Update:** Die Seiten Kosten und Anfragen zeigen aktuelle Zahlen. Die Oberfläche fragt die
+      Datenbank, welche Spalten die Log-Tabelle hat, und lässt fehlende weg (`admin/app/kiraadmin/sources.py`); eine
+      umbenannte Spalte zeigt sich als „–“ oder leere Token – Abfrage anpassen, `tests/run-checks.sh admin` (mit
+      `ADMIN_TEST_PG_DSN`).
+- [ ] **Nach einem LibreChat-Update:** Seiten Nutzung und Chats – Personen, Unterhaltungen je Agent (Feld `spec` der
+      Unterhaltungen), Nachrichten (Felder `text` / `content`). Eine Unterhaltung nach einer Freischaltung öffnen.
+- [ ] **Nach einer Änderung der Logzeile des Privacy Guards** (`guard.go`): `scripts/admin-collect.sh` wertet sie aus;
+      die Setup-Profile testen das mit Beispielzeilen (`tests/setup/stub/docker`).
+
 ## Übrige Komponenten
 
 | Komponente | Version | Prüfen nach dem Update |

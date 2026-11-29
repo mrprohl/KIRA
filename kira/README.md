@@ -92,6 +92,7 @@ Large version as an image: [docs/architecture.png](docs/architecture.png).
 | | Firecrawl (+ Playwright, Redis, RabbitMQ, Postgres) | fetches the result pages and turns them into readable text | the model itself cannot access the internet via the API |
 | onyx | Onyx Community Edition | indexes SharePoint (documents, notes …), provides the search via MCP | intranet knowledge without uploading per agent; needs 12–16 GB RAM |
 | docs | docs-sync, docs-search, docs-download, docs-login (oauth2-proxy) | one folder per agent on the NAS → Onyx (text, image model for scans and handwriting – cloud or local); search only in the agent's own folder; templates as skill; links to the originals behind login | documents per agent with sources and rights like the agents – [docs/README.md](../docs/README.md) |
+| admin | admin-web, admin-login (oauth2-proxy) | admin interface: system state, costs, usage, findings, chats behind an unlock with a reason, audit log – read-only accounts in both databases, no Docker access | one place to see what KIRA does and costs; optional |
 | codeinterpreter | code interpreter ([ClickHouse/code-interpreter](https://github.com/ClickHouse/code-interpreter), Apache 2.0): API, worker, KVM sandbox, file server, Redis, MinIO | runs Python written by the model in a small VM per run: analyses, charts and documents (Word, Excel, PowerPoint, PDF, CSV) | files appear directly in the chat with preview and download; built from source, needs `/dev/kvm` – [codeinterpreter/README.md](../codeinterpreter/README.md) |
 
 ## Connections and networks
@@ -112,6 +113,8 @@ With Keycloak in the LAN (`KEYCLOAK_INTERNAL_IP`) LibreChat gets no internet at 
 | `kira-docs` | 172.30.31.0/24, internal | LibreChat, docs-search | document search per agent |
 | `kira-docs-onyx` | 172.30.33.0/24, internal | docs-sync, docs-search, Onyx API | documents into Onyx, search in Onyx |
 | `kira-docsweb-login`, `-download` | 172.30.32.0/24, 172.30.39.0/24, internal | Caddy and docs-login / docs-download | login and download of the original files |
+| `kira-adminweb-login`, `-app` | 172.30.42.0/24, 172.30.43.0/24, internal | Caddy and admin-login / admin-web | login and pages of the admin interface |
+| `kira-admin-bifrostdb`, `-mongo` | 172.30.40.0/24, 172.30.41.0/24, internal | admin-web and bifrost-db / librechat-mongodb | the admin interface reads both databases (read-only accounts) |
 | `*_backend` | 172.30.24–27.0/24, internal | each stack's databases | databases only within their own stack |
 | `codeinterpreter_backend` | 172.30.30.0/24, internal | all code interpreter services | sandbox ↔ egress gateway, file server, Redis, MinIO – no internet |
 | `kira-edge` | 172.31.60.0/24 | Caddy | certificates |
@@ -138,6 +141,7 @@ derived from the memory limits of the containers (Onyx has none – its value is
 | **Base** (LibreChat, Bifrost, web search, Caddy) – always | 4 | 8 GB | 60 GB | Ubuntu Server (24.04 LTS recommended), Docker with Compose ≥ 2.20, `python3`, `curl`, `openssl`; ports 80 and 443 free; as a VM CPU type `host` (AVX for MongoDB); Keycloak realm with a client for KIRA; API key for at least one provider (Anthropic, OpenAI, Azure OpenAI) |
 | Onyx (intranet search, `ONYX_ENABLED`) | + 4 | + 16 GB | + 90 GB | `vm.max_map_count=262144` (OpenSearch); SharePoint app registration for the connector |
 | Documents per agent (`DOCS_ENABLED`) | – | + 1 GB (sync up to 2 GB) | about 1 GB per agent (copy) + index in Onyx | **needs Onyx**; NAS share with SMB 2/3 and a read-only account, port 445 from the KIRA server; Keycloak client `kira-docs`; for scans, photos and handwriting an image model: cloud (budget) or local (vLLM server `kira-vision`, GPU server below) |
+| Admin interface (`ADMIN_ENABLED`) | – | + 0.5 GB | small (audit log, guard decisions) | own domain; Keycloak client `kira-admin` |
 | Code interpreter (`CODE_INTERPRETER`) | – (more parallel runs need more cores) | + 2 GB per parallel run + 2 GB (default 4 runs → + 10 GB) | + 30 GB | hardware virtualisation `/dev/kvm` (bare metal or a VM with nested virtualisation, **not** an LXC container), Compose ≥ 2.24, `git`, internet for the build (GitHub, Docker Hub, package mirrors) |
 | Templates (`TEMPLATES=true` on an agent) | – | – | – | documents per agent **and** code interpreter |
 | Images, speech (`IMAGE_GENERATION`, `SPEECH`) | – | – | – | only provider costs (image and speech models at OpenAI or Azure OpenAI) |
@@ -229,6 +233,7 @@ restarts the affected services.
 | `AGENT_BUILDER` | only switch via `scripts/agent-builder.sh on|off` |
 | `CODE_INTERPRETER`, `CODE_PARALLEL` | code interpreter (stack codeinterpreter, needs `/dev/kvm`): analyses, charts and documents in the chat; `CODE_PARALLEL` = runs at the same time (1–16, default 4) – section "Code interpreter" |
 | `AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`, `MODEL_REPLACEMENTS` | Azure OpenAI as third provider; replacement models for the models of a missing provider (Bifrost routing) – section "Model providers and replacement models" |
+| `ADMIN_ENABLED`, `ADMIN_*` | optional admin interface on an own domain: system state, costs, usage, findings of the privacy guard, chats (plain text only after an unlock with a reason) and an audit log; login via Keycloak (client `kira-admin`) – [admin/README.md](../admin/README.md) |
 | `DOCS_ENABLED`, `DOCS_*` | documents per agent from the NAS (needs Onyx): NAS address, share, account, excluded folders, image model and its budget, download log – [docs/README.md](../docs/README.md) |
 | `PRIVACY_GUARD`, `GUARD_*` | privacy guard with own LLMs on vLLM servers: personal/secret data and sensitive safety findings answered locally, harmful requests refused (strictness 1–10 each, `GUARD_PRIVACY_LEVEL`, `GUARD_SAFETY_LEVEL`); without GPU servers a test mode – checks by Claude, OpenAI or Azure OpenAI, answers like live operation with the agent model instead of the local one (`GUARD_TEST`) – [PRIVACY-GUARD.md](PRIVACY-GUARD.md). `false` = as without it |
 
@@ -573,6 +578,7 @@ effect with the next `setup.sh`:
 | `llm.caddy` | `LLM_API_DOMAIN`, `LLM_API_ALLOWED_IPS` | empty `LLM_API_DOMAIN`: removed |
 | `bifrost.caddy` | `BIFROST_UI_DOMAIN`, `BIFROST_UI_ALLOWED_IPS` | – |
 | `kira.d/docs.caddy` | `DOCS_ENABLED` | removed |
+| `admin.caddy` | `ADMIN_ENABLED`, `ADMIN_DOMAIN`, `ADMIN_ALLOWED_IPS` | removed |
 
 A file edited by hand is kept: `setup.sh` notices it (hash of the version it wrote last in `config/caddy-state/`),
 writes its own version next to it as `<name>.new` and warns. To use that version: `mv <name>.new <name>`, then

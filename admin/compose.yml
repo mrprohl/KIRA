@@ -1,0 +1,79 @@
+# ============================================================================
+# KIRA admin interface (optional, ADMIN_ENABLED) – monitoring, costs, usage, findings, chats, audit log
+# included by /opt/admin/docker-compose.yml; versions from env/versions.env (image built by setup.sh), Keycloak
+# address from env/compose.env, secrets from /opt/admin/env/*.env (all written by /opt/kira/setup.sh)
+#
+#   admin-web    the interface (Python). Reads: the Bifrost and LibreChat databases with read-only accounts, and the
+#                files the host writes to /opt/admin/data (scripts/admin-collect.sh). Writes only its own state:
+#                audit log and unlocks (volume state). No Docker socket, no internet, read-only file system.
+#   admin-login  Keycloak login (oauth2-proxy, client kira-admin) – only the admin (and auditor) group gets in
+#
+# Networks:
+#   auth                 172.31.67.0/24  admin-login → Keycloak:443 (like LibreChat)
+#   kira-adminweb-login  internal, 172.30.42.0/24  Caddy → admin-login
+#   kira-adminweb-app    internal, 172.30.43.0/24  Caddy → admin-web (nobody else reaches it: it trusts Caddy's headers)
+#   kira-admin-bifrostdb internal, 172.30.40.0/24  admin-web → bifrost-db
+#   kira-admin-mongo     internal, 172.30.41.0/24  admin-web → librechat-mongodb
+# ============================================================================
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp:size=64m"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+
+  admin-web:
+    <<: *hardening
+    container_name: admin-web
+    image: ${ADMIN_IMAGE:?built by /opt/kira/setup.sh}
+    mem_limit: 512m
+    pids_limit: 128
+    env_file: [/opt/admin/env/admin-web.env]
+    volumes:
+      - state:/state
+      - /opt/admin/data:/data:ro
+    networks:
+      kira-adminweb-app: {}
+      kira-admin-bifrostdb: {}
+      kira-admin-mongo: {}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  admin-login:
+    <<: *hardening
+    container_name: admin-login
+    image: quay.io/oauth2-proxy/oauth2-proxy:${OAUTH2_PROXY_TAG:?set in env/versions.env}
+    mem_limit: 128m
+    pids_limit: 64
+    env_file: [/opt/admin/env/admin-login.env]
+    extra_hosts:
+      # Keycloak directly in the LAN (setup.sh, env/compose.env) – without an entry a harmless placeholder
+      - "${KEYCLOAK_HOST:-keycloak.invalid}:${KEYCLOAK_IP:-127.0.0.1}"
+    networks:
+      auth: {}
+      kira-adminweb-login: {}
+
+networks:
+  auth:
+    name: admin-auth
+    ipam: { config: [{ subnet: 172.31.67.0/24 }] }   # source of the LAN block – do not change
+  kira-adminweb-login:
+    external: true            # 172.30.42.0/24, created by /opt/kira/setup.sh
+  kira-adminweb-app:
+    external: true            # 172.30.43.0/24, created by /opt/kira/setup.sh
+  kira-admin-bifrostdb:
+    external: true            # 172.30.40.0/24, created by /opt/kira/setup.sh
+  kira-admin-mongo:
+    external: true            # 172.30.41.0/24, created by /opt/kira/setup.sh
+
+volumes:
+  state:    # audit log (audit.jsonl) and active unlocks

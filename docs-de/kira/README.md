@@ -25,6 +25,7 @@ Installation Schritt für Schritt: Kapitel „Installation“.
 | | Firecrawl (+ Playwright, Redis, RabbitMQ, Postgres) | ruft die Ergebnisseiten ab und macht daraus lesbaren Text | das Modell selbst kommt über die API nicht ins Internet |
 | onyx | Onyx Community Edition | indiziert SharePoint (Dokumente, Notizen …), stellt die Suche über MCP bereit | Intranet-Wissen ohne Upload je Agent; braucht 12–16 GB RAM |
 | docs | docs-sync, docs-search, docs-download, docs-login (oauth2-proxy) | ein Ordner je Agent auf dem NAS → Onyx (Text, Bildmodell für Scans und Handschrift – Cloud oder lokal); Suche nur im eigenen Ordner des Agenten; Vorlagen als Skill; Links auf die Originale hinter der Anmeldung | Dokumente je Agent mit Quellen und Rechten wie bei den Agenten – Kapitel „Dokumente je Agent“ |
+| admin | admin-web, admin-login (oauth2-proxy) | Admin-Oberfläche: Systemzustand, Kosten, Nutzung, Befunde, Chats hinter einer Freischaltung mit Begründung, Protokoll – Nur-Lese-Konten in beiden Datenbanken, kein Docker-Zugriff | ein Ort, an dem man sieht, was KIRA tut und kostet; optional |
 | codeinterpreter | Code-Interpreter ([ClickHouse/code-interpreter](https://github.com/ClickHouse/code-interpreter), Apache 2.0): API, Worker, KVM-Sandbox, Dateiserver, Redis, MinIO | führt vom Modell geschriebenes Python in einer kleinen VM je Lauf aus: Auswertungen, Diagramme und Dokumente (Word, Excel, PowerPoint, PDF, CSV) | Dateien erscheinen direkt im Chat mit Vorschau und Download; aus dem Quellcode gebaut, braucht `/dev/kvm` – Kapitel „Code-Interpreter“ |
 
 ## Verbindungen und Netzwerke
@@ -46,6 +47,8 @@ Keycloak auf Port 443 (nur für LibreChat, Onyx und den Anmeldedienst der Dokume
 | `kira-docs` | 172.30.31.0/24, intern | LibreChat, docs-search | Dokumentensuche je Agent |
 | `kira-docs-onyx` | 172.30.33.0/24, intern | docs-sync, docs-search, Onyx-API | Dokumente in Onyx, Suche in Onyx |
 | `kira-docsweb-login`, `-download` | 172.30.32.0/24, 172.30.39.0/24, intern | Caddy und docs-login / docs-download | Anmeldung und Download der Originaldateien |
+| `kira-adminweb-login`, `-app` | 172.30.42.0/24, 172.30.43.0/24, intern | Caddy und admin-login / admin-web | Anmeldung und Seiten der Admin-Oberfläche |
+| `kira-admin-bifrostdb`, `-mongo` | 172.30.40.0/24, 172.30.41.0/24, intern | admin-web und bifrost-db / librechat-mongodb | die Admin-Oberfläche liest beide Datenbanken (Nur-Lese-Konten) |
 | `*_backend` | 172.30.24–27.0/24, intern | die Datenbanken jedes Stacks | Datenbanken nur innerhalb des eigenen Stacks |
 | `codeinterpreter_backend` | 172.30.30.0/24, intern | alle Dienste des Code-Interpreters | Sandbox ↔ Egress-Gateway, Dateiserver, Redis, MinIO – kein Internet |
 | `kira-edge` | 172.31.60.0/24 | Caddy | Zertifikate |
@@ -72,6 +75,7 @@ Module – `setup.sh` warnt, wenn der Host weniger RAM hat, als die eingeschalte
 | **Basis** (LibreChat, Bifrost, Websuche, Caddy) – immer | 4 | 8 GB | 60 GB | Ubuntu Server (24.04 LTS empfohlen), Docker mit Compose ≥ 2.20, `python3`, `curl`, `openssl`; Ports 80 und 443 frei; als VM CPU-Typ `host` (AVX für MongoDB); Keycloak-Realm mit einem Client für KIRA; API-Schlüssel für mindestens einen Anbieter (Anthropic, OpenAI, Azure OpenAI) |
 | Onyx (Intranet-Suche, `ONYX_ENABLED`) | + 4 | + 16 GB | + 90 GB | `vm.max_map_count=262144` (OpenSearch); SharePoint-App-Registrierung für den Connector |
 | Dokumente je Agent (`DOCS_ENABLED`) | – | + 1 GB (Sync bis 2 GB) | etwa 1 GB je Agent (Kopie) + Index in Onyx | **braucht Onyx**; NAS-Freigabe mit SMB 2/3 und einem Konto nur mit Leserecht, Port 445 vom KIRA-Server; Keycloak-Client `kira-docs`; für Scans, Fotos und Handschrift ein Bildmodell: Cloud (Budget) oder lokal (vLLM-Server `kira-vision`, GPU-Server unten) |
+| Admin-Oberfläche (`ADMIN_ENABLED`) | – | + 0,5 GB | gering (Protokoll, Guard-Entscheidungen) | eigene Domain; Keycloak-Client `kira-admin` |
 | Code-Interpreter (`CODE_INTERPRETER`) | – (mehr parallele Läufe brauchen mehr Kerne) | + 2 GB je parallelem Lauf + 2 GB (Standard 4 Läufe → + 10 GB) | + 30 GB | Hardware-Virtualisierung `/dev/kvm` (Bare Metal oder eine VM mit verschachtelter Virtualisierung, **kein** LXC-Container), Compose ≥ 2.24, `git`, Internet für den Build (GitHub, Docker Hub, Paketspiegel) |
 | Vorlagen (`TEMPLATES=true` bei einem Agenten) | – | – | – | Dokumente je Agent **und** Code-Interpreter |
 | Bilder, Sprache (`IMAGE_GENERATION`, `SPEECH`) | – | – | – | nur Anbieterkosten (Bild- und Sprachmodelle bei OpenAI oder Azure OpenAI) |
@@ -164,6 +168,7 @@ startet die betroffenen Dienste neu.
 | `AGENT_BUILDER` | nur über `scripts/agent-builder.sh on|off` umschalten |
 | `CODE_INTERPRETER`, `CODE_PARALLEL` | Code-Interpreter (Stack codeinterpreter, braucht `/dev/kvm`): Auswertungen, Diagramme und Dokumente im Chat; `CODE_PARALLEL` = gleichzeitige Läufe (1–16, Standard 4) – Abschnitt „Code-Interpreter“ |
 | `AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`, `MODEL_REPLACEMENTS` | Azure OpenAI als dritter Anbieter; Ersatzmodelle für die Modelle eines fehlenden Anbieters (Bifrost-Routing) – Abschnitt „Modellanbieter und Ersatzmodelle“ |
+| `ADMIN_ENABLED`, `ADMIN_*` | optionale Admin-Oberfläche auf eigener Domain: Systemzustand, Kosten, Nutzung, Befunde des Privacy Guards, Chats (Klartext nur nach Freischaltung mit Begründung) und ein Protokoll; Anmeldung über Keycloak (Client `kira-admin`) – [Admin-Oberfläche](../admin/README.md) |
 | `DOCS_ENABLED`, `DOCS_*` | Dokumente je Agent vom NAS (braucht Onyx): NAS-Adresse, Freigabe, Konto, ausgeschlossene Ordner, Bildmodell und sein Budget, Download-Protokoll – Kapitel „Dokumente je Agent“ |
 | `PRIVACY_GUARD`, `GUARD_*` | Privacy Guard mit eigenen LLMs auf vLLM-Servern: personenbezogene/geheime Daten und heikle Sicherheitsbefunde lokal beantwortet, schädliche Anfragen abgelehnt (je eine Strenge 1–10, `GUARD_PRIVACY_LEVEL`, `GUARD_SAFETY_LEVEL`); ohne GPU-Server ein Testbetrieb – Prüfung durch Claude, OpenAI oder Azure OpenAI, Antworten wie im Echtbetrieb mit dem Modell des Agenten statt des lokalen (`GUARD_TEST`) – Kapitel „Privacy Guard“. `false` = wie ohne ihn |
 
@@ -517,6 +522,7 @@ wirken mit dem nächsten `setup.sh`:
 | `llm.caddy` | `LLM_API_DOMAIN`, `LLM_API_ALLOWED_IPS` | leeres `LLM_API_DOMAIN`: entfernt |
 | `bifrost.caddy` | `BIFROST_UI_DOMAIN`, `BIFROST_UI_ALLOWED_IPS` | – |
 | `kira.d/docs.caddy` | `DOCS_ENABLED` | entfernt |
+| `admin.caddy` | `ADMIN_ENABLED`, `ADMIN_DOMAIN`, `ADMIN_ALLOWED_IPS` | entfernt |
 
 Eine von Hand bearbeitete Datei bleibt erhalten: `setup.sh` erkennt sie (Hash der zuletzt geschriebenen Fassung in
 `config/caddy-state/`), legt seine Fassung als `<name>.new` daneben und warnt. Übernehmen: `mv <name>.new <name>`, danach

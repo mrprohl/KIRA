@@ -1,0 +1,117 @@
+# Admin interface (optional)
+
+A web interface for the people who run KIRA: is everything running, what does it cost, who uses what, what did the
+privacy guard find – and, only after an unlock with a reason, what was written in a chat. Own domain, allowed IPs only,
+login via Keycloak. Switch: `ADMIN_ENABLED` in `/opt/kira/env/setup.env` (asked by `setup.sh`).
+
+**Stage 1 (this version) only reads.** Changing settings, agents, groups and models in the interface, applying them
+through a service on the host, and an installation assistant in the browser come in the next stages – until then
+`setup.sh` and the files stay the way to change KIRA.
+
+| Page | Shows | Source |
+|---|---|---|
+| Overview | state, costs and requests today, active people, findings of 7 days, what needs attention | all below |
+| System state | containers (expected, state, restarts), disk, memory, load, last backup, LAN block, switches, versions | the server, every 2 minutes |
+| Requests | every request to the models: time, model, application, person, state, tokens, cost, duration – no content | Bifrost database |
+| Costs | per day, model, application (virtual key) and person; budgets with their use; CSV download | Bifrost database |
+| Usage | active people, conversations and questions per day, per agent and per person | LibreChat database |
+| Privacy and safety | decisions of the privacy guard per day and category, the latest findings | Bifrost log |
+| Chats | conversations as a list without names, titles and content; plain text after an unlock | LibreChat database |
+| Audit log | every unlock, every plain-text view, every download, every refused access | the interface itself |
+
+## Personal data: pseudonyms and unlocks
+
+- Without an unlock the interface shows **no names, no e-mail addresses, no chat titles and no content**. People appear
+  as pseudonyms (`Person-1a2b3c4d`), the same everywhere, so costs, usage and chats of one person still belong
+  together. The pseudonym is a keyed hash of the e-mail address (`ADMIN_SECRET` in `env/admin-web.env`).
+- **Unlock:** an admin states a reason (at least 20 characters – the occasion and who asked for it), chooses the scope
+  – one conversation, one person or everything – and 15, 30 or 60 minutes. The unlock applies to this admin only and
+  ends by itself; a band at the top of every page shows it and ends it at a click.
+- **Audit log:** the unlock (who, when, scope, reason), every conversation opened, every page that showed real names
+  and every download are written to `audit.jsonl` (volume `admin_state`). Each entry carries the hash of the previous
+  one; the page "Audit log" checks the chain and reports a changed or removed entry. The log is not shortened
+  automatically.
+- **Two roles:** the admin group may unlock; an optional second group (`ADMIN_AUDITOR_GROUP`, e.g. data protection or
+  audit) sees everything pseudonymised and the audit log, but cannot unlock.
+- The privacy guard logs neither content nor users – its findings are counts and categories and cannot be assigned to a
+  person here.
+- Per-person costs and requests need `SEND_USER_HEADERS=true`; otherwise Bifrost knows no person.
+
+Reading employees' chats and evaluating use per person touch data protection and co-determination law. The technical
+safeguards above do not replace the agreement with the data protection officer and the staff council – clarify before
+switching the interface on who may unlock for which occasions. (No legal advice.)
+
+## How it is built
+
+| Container | Task | Networks |
+|---|---|---|
+| `admin-web` | the interface (Python). Read-only file system, no internet, no Docker access | `kira-adminweb-app` (Caddy), `kira-admin-bifrostdb`, `kira-admin-mongo` |
+| `admin-login` | Keycloak login (oauth2-proxy, client `kira-admin`); only the admin and auditor group get a session | `kira-adminweb-login` (Caddy), `admin-auth` (Keycloak) |
+
+- **Databases:** `setup.sh` creates the account `kira_admin_ro` in the Bifrost database (PostgreSQL, read-only) and in
+  the LibreChat database (MongoDB, role `read`). Each database is reachable from `admin-web` over a network of its own;
+  nothing else is in these networks.
+- **State of the server:** the interface has no Docker socket. `scripts/admin-collect.sh` (cron, every 2 minutes) writes
+  `/opt/admin/data/status.json` and the decisions of the privacy guard (`guard-events.jsonl`, kept for
+  `ADMIN_GUARD_DAYS` days, default 180); `admin-web` mounts the folder read-only. No secrets are written there.
+- **Caddy** (`sites/admin.caddy`): allowed IPs (`ADMIN_ALLOWED_IPS`), then the login, then `admin-web`. The headers
+  `X-Auth-Request-*` from the browser are removed; `admin-web` is reachable from Caddy only and checks the group again.
+- Pages are built on the server; the browser loads nothing from elsewhere (`Content-Security-Policy: default-src
+  'none'`), forms carry a token that only fits the logged-in admin.
+
+## Setup questions (stored in `/opt/kira/env/setup.env`)
+
+| Variable | Meaning |
+|---|---|
+| `ADMIN_ENABLED` | switches the stack on; `false` removes the Caddy site and the cron entry (stop the stack: `docker compose -f /opt/admin/docker-compose.yml down`) |
+| `ADMIN_DOMAIN` | own domain, e.g. `admin.example.com` (DNS like the KIRA domain) |
+| `ADMIN_ALLOWED_IPS` | addresses that may reach the interface at all (others: 404) |
+| `ADMIN_CLIENT_ID` | Keycloak client, default `kira-admin` |
+| `ADMIN_UI_GROUP` | not asked. Who may log in: default with agents per group `ADMIN_GROUP` from `agents/groups.env` (`kira-admins`), otherwise the client role `admin` |
+| `ADMIN_AUDITOR_GROUP` | not asked. Optional second group (or role) that may only read |
+| `ADMIN_GUARD_DAYS` | not asked. How long the decisions of the privacy guard are kept for the interface (default 180) |
+
+### Keycloak client `kira-admin`
+
+Once in the realm of KIRA (labels of Keycloak 26):
+
+| Setting | Value |
+|---|---|
+| Client type / Client ID / Name | OpenID Connect / `kira-admin` / KIRA Admin |
+| Client authentication | **On** (secret – `setup.sh` asks for it) |
+| Standard flow | **On**; Direct access grants, Implicit flow, Service accounts, Device grant, CIBA: Off |
+| PKCE method | S256 |
+| Root URL / Home URL | `https://<admin domain>` / `https://<admin domain>/` |
+| Valid redirect URIs | `https://<admin domain>/oauth2/callback` (exactly this, no `*`) |
+| Web origins | empty |
+
+Client scopes → `kira-admin-dedicated` → Add mapper → By configuration:
+
+| Mapper | Settings |
+|---|---|
+| Group Membership | name `groups`, claim `groups`, full group path **off**, ID token, access token and userinfo on |
+| User Client Role | name `roles`, client = the KIRA client (`OPENID_CLIENT_ID` of LibreChat), claim `roles`, multivalued on, ID token, access token and userinfo on |
+| Audience | name `audience`, included client audience `kira-admin`, access token on |
+
+The admin user must be a member of the admin group (`kira-admins`) – or, without agents per group, have the client
+role `admin`. The e-mail address must be verified (`"email_verified": true`); the login service refuses others.
+A user removed from the group keeps access for at most 30 minutes (session refresh); at once:
+`https://<admin domain>/oauth2/sign_out`, or restart `admin-login`.
+
+## Operation and troubleshooting
+
+| Task | How |
+|---|---|
+| Look at the interface without a server | `cd admin/app && ADMIN_DEMO=true ADMIN_SECRET=x STATE_DIR=/tmp/kira-admin python3 -m kiraadmin.web`, then `http://localhost:8080` – invented data, no login |
+| Logs | `docker logs admin-web` · `docker logs admin-login` (logins) · `journalctl -t kira-admin` (collector) |
+| "The server has not reported its state yet" | `bash /opt/kira/scripts/admin-collect.sh` – error? cron installed (`/etc/cron.d/kira`)? |
+| "Bifrost / LibreChat: data is not reachable" | the read-only account is missing: run `setup.sh` again while both databases are running; `docker logs admin-web` names the kind of error |
+| Costs per person are empty | `SEND_USER_HEADERS=false` – Bifrost gets no user |
+| 403 after the login | the user is not in the admin or auditor group, or the claim `groups`/`roles` is missing in the token (mappers above) |
+| Audit log in the backup | the nightly backup stores the volume `admin_state` (`audit.jsonl`, `unlocks.json`) as `admin-state.tar.gz`; by hand: `docker cp admin-web:/state/audit.jsonl .` |
+| New pseudonyms | change `ADMIN_SECRET` in `env/admin-web.env`, `setup.sh` – old pseudonyms in the audit log no longer match |
+| Tests | `tests/run-checks.sh admin` |
+
+Columns of Bifrost's log table differ between versions; the interface asks the database which exist and leaves out
+what is missing. After a Bifrost or LibreChat update check the pages Costs, Requests, Usage and Chats
+([UPDATING.md](../kira/UPDATING.md)).

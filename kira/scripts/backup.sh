@@ -66,9 +66,14 @@ if [ "${DOCS_ENABLED:-}" = "true" ] && [ "$(docker inspect -f '{{.State.Running}
   docker cp docs-download:/logs - 2>/dev/null | gzip > "$target/docs-logs.tar.gz" || true
 fi
 
+# --- admin interface: audit log and unlocks ---
+if [ "${ADMIN_ENABLED:-}" = "true" ] && [ "$(docker inspect -f '{{.State.Running}}' admin-web 2>/dev/null)" = "true" ]; then
+  docker cp admin-web:/state - | gzip > "$target/admin-state.tar.gz"
+fi
+
 # --- stack folders incl. secrets ---
 dirs=()
-for d in caddy bifrost kira websearch onyx codeinterpreter docs; do [ -d "/opt/$d" ] && dirs+=("$d"); done
+for d in caddy bifrost kira websearch onyx codeinterpreter docs admin; do [ -d "/opt/$d" ] && dirs+=("$d"); done
 tar czf "$target/opt-stacks.tgz" --exclude=codeinterpreter/src -C /opt "${dirs[@]}"
 
 trap - ERR

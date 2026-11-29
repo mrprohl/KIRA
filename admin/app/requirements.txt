@@ -1,0 +1,7 @@
+# Python packages of the KIRA admin interface – exact versions (pip freeze); update together, then setup.sh
+dnspython==2.9.2
+psycopg==3.3.9
+psycopg-binary==3.3.9
+pymongo==4.20.2
+typing_extensions==4.16.0
+tzdata==2026.2
