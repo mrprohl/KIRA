@@ -113,7 +113,9 @@ else
     "KEYCLOAK_INTERNAL_IP in env/setup.env, LAN block exception (config/egress.env), firewall of the Keycloak server (443 from this host)" \
     GET "$ISSUER/.well-known/openid-configuration"
   if [ "$ONYX_ENABLED" = "true" ]; then
-    check_http "LibreChat -> Onyx (nginx)" '^200 ' "docker logs --tail 50 onyx-nginx" GET http://onyx-nginx/nginx-health
+    # the Onyx web interface is only reachable from Caddy (network kira-proxy-onyx), not from LibreChat
+    if docker exec caddy wget -q -T 10 -O /dev/null http://onyx-nginx/nginx-health 2>/dev/null; then ok "Caddy -> Onyx (nginx)"
+    else bad "Caddy -> Onyx (nginx)"; hint "docker logs --tail 50 onyx-nginx – network kira-proxy-onyx"; fi
     res=$(lc_fetch GET http://onyx-mcp:8090/)
     if [[ $res == ERR* ]]; then bad "LibreChat -> Onyx MCP: $res"; hint "docker logs --tail 50 onyx-mcp"
     else ok "LibreChat -> Onyx MCP reachable"; fi
@@ -132,7 +134,8 @@ else
       else bad "Caddy -> ${t%%/*}"; hint "docker logs --tail 50 ${t%%:*} – network kira-docsweb-login / kira-docsweb-download"; fi
     done
     # without login (and with a forged header) the download must send the browser to the login
-    code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 --resolve "$DOMAIN:443:127.0.0.1" \
+    # -k: only the status code of this host's own Caddy is read (with UPSTREAM_PROXY_CERTS its certificate is internal)
+    code=$(curl -k -s -o /dev/null -w '%{http_code}' -m 15 --resolve "$DOMAIN:443:127.0.0.1" \
       -H 'X-Auth-Request-Email: test@example.com' -H 'X-Auth-Request-Groups: admin' \
       "https://$DOMAIN/dokumente/test/kira-test-000000000000000000000000" || true)
     case $code in
@@ -149,7 +152,12 @@ for a, s in sorted(st.get("agents", {}).items()):
     line = f"{a}: {s.get("files", 0)} files" + (f" – ERROR {s["error"]}" if s.get("error") else "")
     print("    " + line)
 ' "$st" || true
-      grep -q '"error": "[^"]' <<<"$st" && bad "document sync reports errors (above)" && hint "docker logs --tail 80 docs-sync"
+      if [ -z "$(env_get /opt/docs/env/docs-sync.env ONYX_ADMIN_KEY)" ]; then
+        # expected until the Onyx key with admin rights is entered (INSTALL.md, step 8d) – not an error yet
+        printf '  [info] document sync waits for the Onyx key with admin rights (ONYX_ADMIN_KEY) – INSTALL.md step 8d, then setup.sh\n'
+      elif grep -q '"error": "[^"]' <<<"$st"; then
+        bad "document sync reports errors (above)"; hint "docker logs --tail 80 docs-sync"
+      fi
     else
       printf '  [info] no sync pass finished yet – docker logs -f docs-sync\n'
     fi
