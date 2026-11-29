@@ -26,27 +26,29 @@ const (
 
 // Config is the plugin configuration from bifrost.json ("plugins" → "config"); secrets come from the environment.
 type Config struct {
-	Mode            string   `json:"mode"`
-	PrivacyURL      string   `json:"privacy_url"`      // vLLM base URL of the privacy checker, e.g. http://10.0.0.50:8101
-	PrivacyModel    string   `json:"privacy_model"`    // served model name, e.g. kira-privacy
-	SafetyURL       string   `json:"safety_url"`       // vLLM base URL of the safety checker (Qwen3Guard-Gen)
-	SafetyModel     string   `json:"safety_model"`     // served model name, e.g. kira-safety
-	AnswerModel     string   `json:"answer_model"`     // Bifrost model ID for local answers, e.g. vllm/kira-answer
-	TitleAlias      string   `json:"title_alias"`      // model name LibreChat uses for titles, e.g. kira/title
-	TitleModel      string   `json:"title_model"`      // external title model, e.g. anthropic/claude-haiku-5-5
-	APIKeyEnv       string   `json:"api_key_env"`      // environment variable with the vLLM API key
-	GuardedKeyEnvs  []string `json:"guarded_key_envs"` // environment variables with the virtual keys that are checked
-	TimeoutSeconds  int      `json:"timeout_seconds"`
-	BlockCategories []string `json:"block_categories"` // Qwen3Guard categories that are refused
-	LogCategories   []string `json:"log_categories"`   // Qwen3Guard categories that are only counted (agent model answers)
-	RemoveTools     []string `json:"remove_tools"`     // tools removed from locally answered requests
-	Concurrency     int      `json:"concurrency"`      // parallel checker calls per request
-	MaxChunkChars   int      `json:"max_chunk_chars"`  // text per checker call
-	PrivacyBackend  string   `json:"privacy_backend"`  // vllm (default) or bifrost
-	SafetyBackend   string   `json:"safety_backend"`   // vllm (Qwen3Guard-Gen, default) or bifrost (any chat model, JSON answer)
-	BifrostURL      string   `json:"bifrost_url"`      // Bifrost itself for backend bifrost (default http://127.0.0.1:8080)
-	BifrostKeyEnv   string   `json:"bifrost_key_env"`  // environment variable with the virtual key of the checks (default VK_GUARD)
-	TestMode        bool     `json:"test_mode"`        // test mode: checks by external models, answers like live operation – only where live operation answers locally the agent model answers (same notice)
+	Mode            string          `json:"mode"`
+	PrivacyURL      string          `json:"privacy_url"`      // vLLM base URL of the privacy checker, e.g. http://10.0.0.50:8101
+	PrivacyModel    string          `json:"privacy_model"`    // served model name, e.g. kira-privacy
+	SafetyURL       string          `json:"safety_url"`       // vLLM base URL of the safety checker (Qwen3Guard-Gen)
+	SafetyModel     string          `json:"safety_model"`     // served model name, e.g. kira-safety
+	AnswerModel     string          `json:"answer_model"`     // Bifrost model ID for local answers, e.g. vllm/kira-answer
+	TitleAlias      string          `json:"title_alias"`      // model name LibreChat uses for titles, e.g. kira/title
+	TitleModel      string          `json:"title_model"`      // external title model, e.g. anthropic/claude-haiku-5-5
+	APIKeyEnv       string          `json:"api_key_env"`      // environment variable with the vLLM API key
+	GuardedKeyEnvs  []string        `json:"guarded_key_envs"` // environment variables with the virtual keys that are checked
+	TimeoutSeconds  int             `json:"timeout_seconds"`
+	BlockCategories []string        `json:"block_categories"` // Qwen3Guard categories that are refused
+	LogCategories   []string        `json:"log_categories"`   // Qwen3Guard categories that are only counted (agent model answers)
+	RemoveTools     []string        `json:"remove_tools"`     // tools removed from locally answered requests
+	Concurrency     int             `json:"concurrency"`      // parallel checker calls per request
+	MaxChunkChars   int             `json:"max_chunk_chars"`  // text per checker call
+	PrivacyBackend  string          `json:"privacy_backend"`  // vllm (default) or bifrost
+	SafetyBackend   string          `json:"safety_backend"`   // vllm (Qwen3Guard-Gen, default) or bifrost (any chat model, JSON answer)
+	BifrostURL      string          `json:"bifrost_url"`      // Bifrost itself for backend bifrost (default http://127.0.0.1:8080)
+	BifrostKeyEnv   string          `json:"bifrost_key_env"`  // environment variable with the virtual key of the checks (default VK_GUARD)
+	Language        string          `json:"language"`         // language of the texts users see: de (default) or en (messages/<language>.json)
+	MessagesJSON    json.RawMessage `json:"messages"`         // own texts replacing single entries of that file (optional)
+	TestMode        bool            `json:"test_mode"`        // test mode: checks by external models, answers like live operation – only where live operation answers locally the agent model answers (same notice)
 
 	apiKey      string
 	bifrostKey  string
@@ -54,6 +56,7 @@ type Config struct {
 	timeout     time.Duration
 	block, log  map[string]bool
 	removeTools map[string]bool
+	msg         *Messages
 }
 
 // ParseConfig reads the configuration (JSON) and resolves the secrets with getenv.
@@ -144,6 +147,11 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 		c.RemoveTools = []string{"web_search", "image_gen_oai", "image_edit_oai", "dalle", "flux", "stable-diffusion", "image_generation"}
 	}
 	c.removeTools = lowerSet(c.RemoveTools)
+	msg, err := LoadMessages(c.Language, c.MessagesJSON)
+	if err != nil {
+		return nil, err
+	}
+	c.msg = msg
 	if c.Concurrency <= 0 {
 		c.Concurrency = 8
 	}

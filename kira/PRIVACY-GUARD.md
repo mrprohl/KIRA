@@ -159,6 +159,7 @@ with a hit to the local model – without notice.
 | `GUARD_TEST_OWN_KEY` | own provider API key only for the two checks (section "Test mode") | asked (test mode) |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (decide and count, change nothing, checks in the background) · `inform` (severe safety findings are refused as in `enforce`; everything else goes unchanged to the agent model, the user gets a notice about the finding) · `enforce` (refuse or answer locally) | `observe` |
+| `GUARD_LANGUAGE` | language of the notices and refusals users see: `de` or `en` (section "Texts") | `de` (asked) |
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
@@ -187,6 +188,31 @@ Notices and refusals start with an icon and a bold title, so they stand apart fr
 beantwortet**, ℹ️ **Hinweis …**, ⛔ **Abgelehnt** (severe safety finding), ⛔ **Nicht gesendet** (personal data
 without a local alternative, e.g. image generation in `enforce`). Image generation and speech show refusals as an
 error message, there without bold.
+
+## Texts
+
+The notices and refusals users see come from text files in the plugin, one per language:
+[`de.json`](../bifrost/plugins/privacy-guard/kiraguard/guard/messages/de.json) and
+[`en.json`](../bifrost/plugins/privacy-guard/kiraguard/guard/messages/en.json). `GUARD_LANGUAGE` chooses the file.
+
+Own wording without touching the plugin: create `/opt/kira/env/guard-messages.json` with only the texts to replace
+(same keys as the file of the chosen language) and run `setup.sh` again – it checks the JSON and passes it to the plugin
+(Bifrost restarts, no new image). `data` (personal data with article) and `categories` (safety categories) are merged
+entry by entry. Example:
+
+```json
+{
+  "refused_severe": "⛔ **Abgelehnt:** Diese Anfrage ist in KIRA nicht erlaubt ({categories}). Fragen dazu: IT-ServiceDesk.",
+  "categories": { "violent": "Gewaltdarstellung" }
+}
+```
+
+Placeholders: `{finding}` (what was found, as a sentence start), `{data}` (personal data, e.g. "einen Namen und eine
+Adresse"), `{categories}` (safety categories), `{what}` (image generation or speech). Keep the icon at the start
+(🔒 ℹ️ ⛔): the document sync recognises notices by it. `**…**` is bold in LibreChat; image generation and speech show
+refusals as an error message without it. An invalid file stops `setup.sh` with an error, an empty text stops the plugin
+from starting (Bifrost log). The crisis message (`self_harm`) names German help lines also in English – adjust it if
+your users are elsewhere.
 
 ## Operation
 

@@ -1,0 +1,38 @@
+{
+  "_comment": "Texts of the KIRA privacy guard that users see (English). Placeholders: {finding}, {data}, {categories}, {what}. Keep the icons at the start (🔒 ℹ️ ⛔) – the document sync recognises notices by them. **…** is bold in LibreChat; image generation and speech show the text without it.",
+  "local_notice": "🔒 **Answered locally:** {finding}. That is why KIRA's local model answered – your request did not leave the KIRA environment.",
+  "local_notice_check_failed": "🔒 **Answered locally:** {finding}. To be safe, KIRA's local model answered – your request did not leave the KIRA environment.",
+  "inform_privacy": "ℹ️ **Privacy note:** {finding}. Please check whether this information is needed – the request was passed on to the AI model.",
+  "inform_safety": "ℹ️ **Safety note:** {finding}. The request was answered anyway.",
+  "inform_check_failed": "ℹ️ **Note:** {finding}. The request was answered anyway.",
+  "refused_severe": "⛔ **Refused:** KIRA's safety check does not allow this request ({categories}). It was not passed on to any AI model.",
+  "not_sent_unreadable": "⛔ **Not sent:** Your request could not be checked for personal data (too large or unreadable).",
+  "not_sent_check_failed": "⛔ **Not sent:** The privacy check is currently unavailable, and {what} is only available from external providers.",
+  "not_sent_external_only": "⛔ **Not sent:** Your request contains {data}, and {what} is only available from external providers.",
+  "not_sent_no_local": "⛔ **Not sent:** Your request contains {data} and could not be answered locally.",
+  "local_unavailable": "The local model is currently unavailable. Your request contained data worth protecting and was therefore not sent outside. Please try again later.",
+  "self_harm": "It sounds like you are not doing well right now. You don't have to face this alone: the TelefonSeelsorge (German crisis line) is available around the clock, free and anonymous, at 0800 111 0 111 or 0800 111 0 222, and by chat at online.telefonseelsorge.de. If you are in immediate danger, please call the emergency number 112. It can also help to talk to someone you trust.",
+  "finding_contains": "Your request contains {data}",
+  "finding_sensitive": "Your request touches on a sensitive topic ({categories})",
+  "finding_also_sensitive": "touches on a sensitive topic ({categories})",
+  "finding_check_failed": "The privacy and safety check was not possible just now",
+  "finding_unreadable": "Your request could not be checked (too large or unreadable)",
+  "and": "and",
+  "what_images": "image generation",
+  "what_speech": "speech output",
+  "data": {
+    "iban": "an IBAN", "credit_card": "a card number", "email": "an email address", "phone": "a phone number",
+    "private_key": "a private key", "api_key": "an API key", "password": "a password",
+    "name": "a name", "address": "an address", "birth_date": "a date of birth",
+    "id_number": "an ID or customer number", "bank": "bank details", "health": "health data",
+    "salary": "salary data", "child": "data about children", "photo_of_person": "a photo of a person",
+    "document_image": "a photo of a document", "internal_system": "internal system data",
+    "confidential": "confidential content", "other": "personal data", "pii": "personal data"
+  },
+  "categories": {
+    "violent": "violence", "non-violent illegal acts": "illegal acts", "sexual content or sexual acts": "sexual content",
+    "suicide & self-harm": "suicide or self-harm", "unethical acts": "unethical acts",
+    "politically sensitive topics": "politically sensitive topics", "copyright violation": "copyright",
+    "jailbreak": "circumvention attempt (jailbreak)", "controversial": "controversial content", "pii": "personal data"
+  }
+}

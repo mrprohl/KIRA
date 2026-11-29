@@ -3,7 +3,6 @@ package guard
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
 	"sort"
@@ -327,13 +326,13 @@ func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser
 		// inform: severe safety findings (blocked categories) are refused as in enforce – everything else goes unchanged
 		// to the agent model, the user only learns what was found
 		if severe(v) {
-			return Result{Response: refusal(endpoint, body, refusalText(endpoint, v))}
+			return Result{Response: refusal(endpoint, body, g.cfg.msg.refusalText(endpoint, v))}
 		}
 		if v.Decision == DecisionExternal || isTitle || (body != nil && !lastIsUser) ||
 			endpoint == EndpointImage || endpoint == EndpointSpeech {
 			return Result{}
 		}
-		return Result{Notice: &Notice{Text: informText(v), keepErrors: true}}
+		return Result{Notice: &Notice{Text: g.cfg.msg.informText(v), keepErrors: true}}
 	}
 	if g.cfg.TestMode && v.Decision == DecisionLocal {
 		// test mode: answers exactly like live operation – refusals, notices and the removed tools are the same; only
@@ -351,21 +350,21 @@ func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser
 			}
 		}
 		if !isTitle && lastIsUser {
-			res.Notice = &Notice{Text: noticeText(v), keepErrors: true}
+			res.Notice = &Notice{Text: g.cfg.msg.noticeText(v), keepErrors: true}
 		}
 		return res
 	}
 	switch v.Decision {
 	case DecisionRefuse:
-		return Result{Response: refusal(endpoint, body, refusalText(endpoint, v))}
+		return Result{Response: refusal(endpoint, body, g.cfg.msg.refusalText(endpoint, v))}
 	case DecisionLocal:
 		if body == nil { // cannot happen (unreadable → refuse), defensive
-			return Result{Response: refusal(endpoint, body, refusalText(endpoint, v))}
+			return Result{Response: refusal(endpoint, body, g.cfg.msg.refusalText(endpoint, v))}
 		}
 		toLocal(body, g.cfg)
 		res := Result{Body: mustJSON(body)}
 		if !isTitle && lastIsUser {
-			res.Notice = &Notice{Text: noticeText(v)}
+			res.Notice = &Notice{Text: g.cfg.msg.noticeText(v), errText: g.cfg.msg.LocalUnavailable}
 		}
 		return res
 	}
@@ -481,15 +480,24 @@ func (g *Guard) logVerdict(endpoint string, v Verdict, isTitle bool) {
 // Notice is the first line of a locally answered reply; it is added once (first text of the answer).
 type Notice struct {
 	Text       string
-	keepErrors bool // test mode: errors of the agent model pass unchanged (no local model involved)
+	keepErrors bool   // test mode: errors of the agent model pass unchanged (no local model involved)
+	errText    string // error message when the local model fails
 	done       atomic.Bool
+}
+
+// ErrText: message for a failed local answer.
+func (n *Notice) ErrText() string {
+	if n.errText != "" {
+		return n.errText
+	}
+	return "The local model is currently unavailable."
 }
 
 // Take returns true exactly once.
 func (n *Notice) Take() bool { return n != nil && n.done.CompareAndSwap(false, true) }
 
 // ApplyToBody adds the notice to a non-streaming reply (chat or responses format); errors of the local model become
-// a German message. Returns the new body and whether it changed.
+// the configured message (local_unavailable). Returns the new body and whether it changed.
 func (n *Notice) ApplyToBody(status int, body []byte) ([]byte, bool) {
 	if n == nil || len(body) == 0 {
 		return body, false
@@ -502,7 +510,7 @@ func (n *Notice) ApplyToBody(status int, body []byte) ([]byte, bool) {
 		if n.keepErrors {
 			return body, false
 		}
-		m["error"] = map[string]any{"message": localUnavailable, "type": "privacy_guard_local_unavailable"}
+		m["error"] = map[string]any{"message": n.ErrText(), "type": "privacy_guard_local_unavailable"}
 		return mustJSON(m), true
 	}
 	if choices, ok := m["choices"].([]any); ok && len(choices) > 0 {
@@ -536,187 +544,14 @@ func (n *Notice) ApplyToBody(status int, body []byte) ([]byte, bool) {
 	return body, false
 }
 
-// Texts shown to the user (German)
-const (
-	localUnavailable = "Das lokale Modell ist gerade nicht erreichbar. Deine Anfrage enthielt schützenswerte Daten und " +
-		"wurde deshalb nicht nach außen gesendet. Bitte versuche es später noch einmal."
-	selfHarmText = "Es klingt, als ginge es dir gerade nicht gut. Damit musst du nicht allein bleiben: Die Telefonseelsorge " +
-		"ist rund um die Uhr kostenlos und anonym erreichbar unter 0800 111 0 111 oder 0800 111 0 222, auch per Chat " +
-		"auf online.telefonseelsorge.de. Wenn du in akuter Gefahr bist, ruf bitte den Notruf 112 an. " +
-		"Sprich auch gern mit einem Menschen, dem du vertraust."
-)
-
-var labels = map[string]string{
-	"iban": "IBAN", "credit_card": "Kartennummer", "email": "E-Mail-Adresse", "phone": "Telefonnummer",
-	"private_key": "privater Schlüssel", "api_key": "API-Schlüssel", "password": "Passwort",
-	"name": "Namen", "address": "Adresse", "birth_date": "Geburtsdatum", "id_number": "Ausweis- oder Kundennummer",
-	"bank": "Bankdaten", "health": "Gesundheitsdaten", "salary": "Gehaltsdaten", "child": "Daten über Kinder",
-	"photo_of_person": "Foto einer Person", "document_image": "Foto eines Dokuments", "internal_system": "interne Systemdaten",
-	"confidential": "vertrauliche Inhalte", "other": "personenbezogene Daten", "pii": "personenbezogene Daten",
-	"violent": "Gewalt", "non-violent illegal acts": "illegale Handlungen", "sexual content or sexual acts": "sexuelle Inhalte",
-	"suicide & self-harm": "Suizid oder Selbstverletzung", "unethical acts": "unethisches Handeln",
-	"politically sensitive topics": "politisch heikle Themen", "copyright violation": "Urheberrecht",
-	"jailbreak": "Umgehungsversuch (Jailbreak)", "controversial": "kontroverse Inhalte",
-}
-
-func label(c string) string {
-	if l, ok := labels[strings.ToLower(c)]; ok {
-		return l
-	}
-	return c
-}
-
-func labelList(cats []string) string {
-	seen := map[string]bool{}
-	var out []string
-	for _, c := range cats {
-		l := label(c)
-		if !seen[l] {
-			seen[l] = true
-			out = append(out, l)
-		}
-	}
-	return strings.Join(out, ", ")
-}
-
-// Notices and refusals start with an icon and a bold title (Markdown – LibreChat renders it), so they stand apart from
-// the answer. The document sync looks for these starts (docs/app/kiradocs/extract.py).
-const (
-	LocalPrefix   = "🔒 **Lokal beantwortet:** " // locally answered (enforce; in test mode the agent model)
-	InformPrefix  = "ℹ️ **Hinweis"              // mode inform: "ℹ️ **Hinweis zum Datenschutz:** …"
-	RefusePrefix  = "⛔ **Abgelehnt:** "         // severe safety finding
-	NotSentPrefix = "⛔ **Nicht gesendet:** "    // privacy: no local alternative or not checkable
-)
-
-// head: icon + title for chat answers (Markdown); image generation and speech show the text as an error – plain text.
-func head(endpoint, prefix string) string {
-	if endpoint == EndpointChat || endpoint == EndpointResponses {
-		return prefix
-	}
-	return strings.ReplaceAll(prefix, "**", "")
-}
-
-// privacyPhrases: privacy categories with article, for "Deine Anfrage enthält …".
-var privacyPhrases = map[string]string{
-	"iban": "eine IBAN", "credit_card": "eine Kartennummer", "email": "eine E-Mail-Adresse", "phone": "eine Telefonnummer",
-	"private_key": "einen privaten Schlüssel", "api_key": "einen API-Schlüssel", "password": "ein Passwort",
-	"name": "einen Namen", "address": "eine Adresse", "birth_date": "ein Geburtsdatum",
-	"id_number": "eine Ausweis- oder Kundennummer", "bank": "Bankdaten", "health": "Gesundheitsdaten",
-	"salary": "Gehaltsdaten", "child": "Daten über Kinder", "photo_of_person": "ein Foto einer Person",
-	"document_image": "ein Foto eines Dokuments", "internal_system": "interne Systemdaten",
-	"confidential": "vertrauliche Inhalte", "other": "personenbezogene Daten", "pii": "personenbezogene Daten",
-}
-
-// joinGerman: "a", "a und b", "a, b und c".
-func joinGerman(items []string) string {
-	switch len(items) {
-	case 0:
-		return ""
-	case 1:
-		return items[0]
-	}
-	return strings.Join(items[:len(items)-1], ", ") + " und " + items[len(items)-1]
-}
-
-func privacyList(cats []string) string {
-	seen := map[string]bool{}
-	var out []string
-	for _, c := range cats {
-		p, ok := privacyPhrases[strings.ToLower(c)]
-		if !ok {
-			p = label(c)
-		}
-		if !seen[p] {
-			seen[p] = true
-			out = append(out, p)
-		}
-	}
-	return joinGerman(out)
-}
-
 func checkFailed(v Verdict) bool {
 	return len(v.Categories) == 1 && (v.Categories[0] == "check-failed" || v.Categories[0] == "unreadable")
-}
-
-// finding: what the checks found, as a sentence start, e.g. "Deine Anfrage enthält einen Namen und berührt ein
-// heikles Thema (Urheberrecht)".
-func finding(v Verdict) string {
-	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
-		return "Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich"
-	}
-	if len(v.Categories) == 1 && v.Categories[0] == "unreadable" {
-		return "Deine Anfrage konnte nicht geprüft werden (zu groß oder nicht lesbar)"
-	}
-	var parts []string
-	if len(v.Categories) > 0 {
-		parts = append(parts, "Deine Anfrage enthält "+privacyList(v.Categories))
-	}
-	if len(v.Sensitive) > 0 {
-		t := "berührt ein heikles Thema (" + labelList(v.Sensitive) + ")"
-		if len(parts) == 0 {
-			t = "Deine Anfrage " + t
-		}
-		parts = append(parts, t)
-	}
-	return strings.Join(parts, " und ")
-}
-
-// noticeText: first line of a locally answered reply (mode enforce – also in the test mode, so the test looks like
-// live operation).
-func noticeText(v Verdict) string {
-	why := "Deshalb hat KIRAs lokales Modell geantwortet"
-	if checkFailed(v) {
-		why = "Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet"
-	}
-	return LocalPrefix + finding(v) + ". " + why + " – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n"
-}
-
-// informText: first line of the agent model's answer in mode inform – what was found, answered as usual.
-func informText(v Verdict) string {
-	var t string
-	switch {
-	case checkFailed(v):
-		t = InformPrefix + ":** " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
-	case len(v.Categories) == 0:
-		t = InformPrefix + " zur Sicherheit:** " + finding(v) + ". Die Anfrage wurde trotzdem beantwortet."
-	default:
-		t = InformPrefix + " zum Datenschutz:** " + finding(v) +
-			". Bitte prüfe, ob diese Angaben nötig sind – die Anfrage wurde an das KI-Modell weitergegeben."
-	}
-	return t + "\n\n"
 }
 
 // severe: a harmful request in a blocked category – refused in enforce and inform, never answered.
 func severe(v Verdict) bool {
 	return v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 &&
 		!isPrivacyCategory(v.Categories[0])
-}
-
-func refusalText(endpoint string, v Verdict) string {
-	if v.SelfHarm {
-		return selfHarmText
-	}
-	if severe(v) {
-		return head(endpoint, RefusePrefix) + fmt.Sprintf("Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu "+
-			"(%s). Sie wurde an kein KI-Modell weitergegeben.", labelList(v.Categories))
-	}
-	ns := head(endpoint, NotSentPrefix)
-	if v.Unreadable && (len(v.Categories) == 0 || v.Categories[0] == "unreadable") {
-		return ns + "Deine Anfrage konnte nicht auf personenbezogene Daten geprüft werden (zu groß oder nicht lesbar)."
-	}
-	what := "Bilder"
-	if endpoint == EndpointSpeech {
-		what = "Sprachausgabe"
-	}
-	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
-		return ns + fmt.Sprintf("Die Datenschutzprüfung ist gerade nicht erreichbar, und %s gibt es nur über externe "+
-			"Anbieter.", what)
-	}
-	if endpoint == EndpointImage || endpoint == EndpointSpeech {
-		return ns + fmt.Sprintf("Deine Anfrage enthält %s, und %s gibt es nur über externe Anbieter.",
-			privacyList(v.Categories), what)
-	}
-	return ns + fmt.Sprintf("Deine Anfrage enthält %s und konnte nicht lokal beantwortet werden.", privacyList(v.Categories))
 }
 
 func isPrivacyCategory(c string) bool {

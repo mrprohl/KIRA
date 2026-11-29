@@ -17,12 +17,12 @@ IMAGE_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
 TEXT_EXT = {".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm"}
 OFFICE_EXT = {".docx", ".xlsx", ".pptx", ".pdf"}
 SUPPORTED = IMAGE_EXT | TEXT_EXT | OFFICE_EXT
-# notices and refusals of the privacy guard (kira/PRIVACY-GUARD.md): answered locally or refused → not used as
-# transcription (older plain-text forms included)
-GUARD_NOTICES = ("🔒 **Lokal beantwortet", "🔒 Lokal beantwortet", "⚠️ Lokal beantwortet", "⛔ **Abgelehnt",
-                 "⛔ **Nicht gesendet", "Diese Anfrage kann ich nicht bearbeiten", "Es klingt, als ginge es dir")
-# notice of mode inform: the image model answered anyway – the notice is removed, the transcription kept
-GUARD_INFO = ("ℹ️ **Hinweis", "ℹ️ Hinweis", "ℹ️ Datenschutz- und Sicherheitsprüfung")
+# notices and refusals of the privacy guard (kira/PRIVACY-GUARD.md), recognised by their icon in every language:
+# answered locally or refused → not used as transcription (older plain-text forms included)
+GUARD_NOTICES = ("🔒", "⛔", "⚠️ Lokal beantwortet", "Diese Anfrage kann ich nicht bearbeiten",
+                 "Es klingt, als ginge es dir", "It sounds like you are not doing well")
+# notice of mode inform: the image model answered anyway – the notice (first paragraph) is removed, the text kept
+GUARD_INFO = ("ℹ️",)
 
 VISION_PROMPT = (
     "Übertrage den Text auf diesem Bild vollständig und wörtlich, auch Handschrift, in der ursprünglichen "

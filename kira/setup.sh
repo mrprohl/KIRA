@@ -351,6 +351,8 @@ if is_true PRIVACY_GUARD; then
   info "Modes: observe = only count, users notice nothing · inform = severe findings refused, otherwise the agent model answers"
   info "and users get a notice about the finding · enforce = refuse or answer locally$(is_true GUARD_TEST && printf ' (test mode: the agent model instead of the local one)')."
   ensure_optional GUARD_MODE "Mode: observe, inform or enforce (empty = observe – start with this)" '^(observe|inform|enforce)$' "observe, inform or enforce."
+  ensure_optional GUARD_LANGUAGE "Language of the notices and refusals the users see: de or en (empty = de)" '^(de|en)$' "de or en."
+  info "Own texts (optional): $KIRA/env/guard-messages.json replaces single texts – PRIVACY-GUARD.md, section \"Texts\"."
   ensure_yesno GUARD_SLACK "Privacy guard: weekly counts of the privacy and safety checks (no content) to Slack?"
 fi
 
@@ -813,6 +815,8 @@ GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
 GUARD_EMBEDDING_URL=$(setup_get GUARD_EMBEDDING_URL) GUARD_TIMEOUT=$(setup_get GUARD_TIMEOUT) \
 GUARD_BLOCK_CATEGORIES=$(setup_get GUARD_BLOCK_CATEGORIES) GUARD_LOG_CATEGORIES=$(setup_get GUARD_LOG_CATEGORIES) \
+GUARD_LANGUAGE=$(setup_get GUARD_LANGUAGE) GUARD_MESSAGES_FILE=$KIRA/env/guard-messages.json \
+GUARD_MESSAGES_DEFAULT=$BIFROST/plugins/privacy-guard/kiraguard/guard/messages/de.json \
 SEND_HEADERS=$(setup_get SEND_USER_HEADERS) LOG_CONTENT=$(setup_get LOG_CHAT_CONTENT) LOG_DAYS=${log_days:-90} \
 EXTRA_MODELS=$EXTRA_MODELS ORIGINS=$ORIGINS python3 -I - "$BIFROST_JSON" <<'PY'
 import json, os, re, sys
@@ -901,7 +905,25 @@ guard_common = {
     "block_categories": split(E["GUARD_BLOCK_CATEGORIES"],
         "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak"),
     # only counted, the agent model answers (default none: every finding below the blocked ones is answered locally)
-    "log_categories": split(E["GUARD_LOG_CATEGORIES"], "")}
+    "log_categories": split(E["GUARD_LOG_CATEGORIES"], ""),
+    # texts users see: language de/en (plugin file messages/<language>.json), own texts from env/guard-messages.json
+    "language": E["GUARD_LANGUAGE"] or "de"}
+if E["GUARD_ON"] == "true" and os.path.isfile(E["GUARD_MESSAGES_FILE"]):
+    try:
+        own = json.load(open(E["GUARD_MESSAGES_FILE"], encoding="utf-8"))
+    except ValueError as e:
+        sys.exit(f"ERROR: {E['GUARD_MESSAGES_FILE']} is not valid JSON: {e}")
+    if not isinstance(own, dict):
+        sys.exit(f"ERROR: {E['GUARD_MESSAGES_FILE']} must be an object of texts (see PRIVACY-GUARD.md, section \"Texts\").")
+    own = {k: v for k, v in own.items() if not k.startswith("_")}
+    known = json.load(open(E["GUARD_MESSAGES_DEFAULT"], encoding="utf-8"))
+    for k, v in own.items():
+        if k not in known:
+            sys.exit(f"ERROR: {E['GUARD_MESSAGES_FILE']}: unknown text \"{k}\" (keys as in {E['GUARD_MESSAGES_DEFAULT']}).")
+        if isinstance(known[k], dict) != isinstance(v, dict) or (isinstance(v, str) and not v.strip()):
+            sys.exit(f"ERROR: {E['GUARD_MESSAGES_FILE']}: \"{k}\" must be " +
+                     ("an object" if isinstance(known[k], dict) else "a non-empty text") + ".")
+    guard_common["messages"] = own
 # Test mode (GUARD_TEST): checks and answers by cloud models via Bifrost itself; own key vk-guard with budget, Azure
 # OpenAI as provider if a model is azure/<deployment>. Switched off: key, budgets and the Azure provider are removed.
 gov["virtual_keys"] = [v for v in gov.get("virtual_keys", []) if v.get("id") != "vk-guard"]

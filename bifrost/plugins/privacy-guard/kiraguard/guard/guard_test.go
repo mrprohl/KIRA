@@ -431,7 +431,7 @@ func TestNoticeOnceAndErrors(t *testing.T) {
 	if n.Take() {
 		t.Fatal("notice taken twice")
 	}
-	n2 := &Notice{Text: "x"}
+	n2 := &Notice{Text: "x", errText: "Das lokale Modell ist gerade nicht erreichbar."}
 	out, ok = n2.ApplyToBody(503, []byte(`{"error":{"message":"connection refused"}}`))
 	if !ok || !strings.Contains(string(out), "lokale Modell ist gerade nicht erreichbar") {
 		t.Fatalf("error not replaced: %s", out)
@@ -744,6 +744,11 @@ func TestBifrostAnswerShapes(t *testing.T) {
 }
 
 func TestNoticeWording(t *testing.T) {
+	m, err := LoadMessages("de", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noticeText, informText := m.noticeText, m.informText
 	v := Verdict{Decision: DecisionLocal, Categories: []string{"email", "name", "address"}}
 	if got := noticeText(v); !strings.Contains(got, "enthält eine E-Mail-Adresse, einen Namen und eine Adresse. Deshalb hat KIRAs lokales Modell geantwortet") {
 		t.Fatal(got)
@@ -758,5 +763,59 @@ func TestNoticeWording(t *testing.T) {
 	l := Verdict{Decision: DecisionLocal, Sensitive: []string{"Politically Sensitive Topics"}}
 	if got := informText(l); !strings.HasPrefix(got, "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema") {
 		t.Fatal(got)
+	}
+}
+
+func TestLanguagesAndOwnTexts(t *testing.T) {
+	en, err := LoadMessages("en", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := Verdict{Decision: DecisionLocal, Categories: []string{"email", "name"}, Sensitive: []string{"Copyright Violation"}}
+	if got := en.noticeText(v); got != "🔒 **Answered locally:** Your request contains an email address and a name and touches on a sensitive topic (copyright). That is why KIRA's local model answered – your request did not leave the KIRA environment.\n\n" {
+		t.Fatal(got)
+	}
+	sev := Verdict{Decision: DecisionRefuse, Safety: "Unsafe", Categories: []string{"Violent"}}
+	if got := en.refusalText(EndpointImage, sev); got != "⛔ Refused: KIRA's safety check does not allow this request (violence). It was not passed on to any AI model." {
+		t.Fatal(got)
+	}
+	// every key of de.json is in en.json and the other way round, none empty
+	for _, lang := range Languages {
+		raw, _ := messageFiles.ReadFile("messages/" + lang + ".json")
+		var a map[string]any
+		_ = json.Unmarshal(raw, &a)
+		for _, other := range Languages {
+			raw2, _ := messageFiles.ReadFile("messages/" + other + ".json")
+			var b map[string]any
+			_ = json.Unmarshal(raw2, &b)
+			for k, val := range a {
+				if _, ok := b[k]; !ok || val == "" {
+					t.Fatalf("%s: key %q missing in %s or empty", lang, k, other)
+				}
+			}
+		}
+	}
+	// own texts: single entries replaced, maps merged
+	own, err := LoadMessages("de", json.RawMessage(`{"inform_safety":"ℹ️ **Achtung:** {finding}.","categories":{"Violent":"Gewaltdarstellung"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := own.informText(Verdict{Decision: DecisionLocal, Sensitive: []string{"Violent"}}); got != "ℹ️ **Achtung:** Deine Anfrage berührt ein heikles Thema (Gewaltdarstellung).\n\n" {
+		t.Fatal(got)
+	}
+	if own.label("jailbreak") != "Umgehungsversuch (Jailbreak)" || own.Data["name"] != "einen Namen" {
+		t.Fatal("maps not merged")
+	}
+	if _, err := LoadMessages("fr", nil); err == nil {
+		t.Fatal("unknown language accepted")
+	}
+	if _, err := LoadMessages("de", json.RawMessage(`{"self_harm":""}`)); err == nil {
+		t.Fatal("empty text accepted")
+	}
+	// language from the configuration
+	raw, _ := json.Marshal(map[string]any{"privacy_url": "http://a", "safety_url": "http://b", "answer_model": "x", "language": "en"})
+	cfg, err := ParseConfig(raw, func(k string) string { return map[string]string{"VK_LIBRECHAT": "k"}[k] })
+	if err != nil || cfg.msg.And != "and" {
+		t.Fatalf("language not used: %v", err)
 	}
 }

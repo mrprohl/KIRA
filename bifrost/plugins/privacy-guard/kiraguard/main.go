@@ -40,8 +40,12 @@ func Init(config any) error {
 	if cfg.TestMode {
 		answers = "TEST MODE: answers like live operation, the agent model instead of the local one"
 	}
-	fmt.Fprintf(os.Stderr, "privacy-guard: active, mode=%s, privacy=%s %s, safety=%s %s, %s\n",
-		cfg.Mode, cfg.PrivacyBackend, cfg.PrivacyModel, cfg.SafetyBackend, cfg.SafetyModel, answers)
+	lang := cfg.Language
+	if lang == "" {
+		lang = "de"
+	}
+	fmt.Fprintf(os.Stderr, "privacy-guard: active, mode=%s, language=%s, privacy=%s %s, safety=%s %s, %s\n",
+		cfg.Mode, lang, cfg.PrivacyBackend, cfg.PrivacyModel, cfg.SafetyBackend, cfg.SafetyModel, answers)
 	return nil
 }
 
