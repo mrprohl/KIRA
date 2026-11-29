@@ -336,12 +336,24 @@ func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser
 		return Result{Notice: &Notice{Text: informText(v), keepErrors: true}}
 	}
 	if g.cfg.TestMode && v.Decision == DecisionLocal {
-		// test mode: answers exactly like live operation – refusals and notices are the same; only where live operation
-		// answers locally, the agent model answers instead (there is no local model yet)
-		if isTitle || !lastIsUser {
-			return Result{}
+		// test mode: answers exactly like live operation – refusals, notices and the removed tools are the same; only
+		// where live operation answers locally, the agent model answers instead (there is no local model yet)
+		var res Result
+		if body != nil {
+			orig := body["tools"]
+			if removeTools(body, g.cfg) {
+				if body["tools"] == nil && hasToolHistory(body) {
+					// no tool left, but earlier tool calls: keep the definitions, forbid every tool call
+					body["tools"] = orig
+					body["tool_choice"] = "none"
+				}
+				res.Body = mustJSON(body)
+			}
 		}
-		return Result{Notice: &Notice{Text: noticeText(v), keepErrors: true}}
+		if !isTitle && lastIsUser {
+			res.Notice = &Notice{Text: noticeText(v), keepErrors: true}
+		}
+		return res
 	}
 	switch v.Decision {
 	case DecisionRefuse:
@@ -365,7 +377,13 @@ func toLocal(body parsed, cfg *Config) {
 	body["model"] = cfg.AnswerModel
 	delete(body, "fallbacks")
 	delete(body, "cache_control") // Anthropic prompt caching (LibreChat addParams) – unknown to vLLM
+	removeTools(body, cfg)
+}
+
+// removeTools drops the tools that would send data outside (web search, image generation …); true = body changed.
+func removeTools(body parsed, cfg *Config) bool {
 	tools, _ := body["tools"].([]any)
+	changed := false
 	if tools != nil {
 		kept := make([]any, 0, len(tools))
 		removed := map[string]bool{}
@@ -373,6 +391,7 @@ func toLocal(body parsed, cfg *Config) {
 			name := toolName(t)
 			if cfg.removeTools[strings.ToLower(name)] {
 				removed[name] = true
+				changed = true
 				continue
 			}
 			kept = append(kept, t)
@@ -388,6 +407,28 @@ func toLocal(body parsed, cfg *Config) {
 			}
 		}
 	}
+	return changed
+}
+
+// hasToolHistory: earlier tool calls in the conversation (chat or responses format) – cloud providers such as
+// Anthropic reject such a request without tool definitions.
+func hasToolHistory(body parsed) bool {
+	for _, key := range []string{"messages", "input"} {
+		items, _ := body[key].([]any)
+		for _, it := range items {
+			m, _ := it.(map[string]any)
+			if m == nil {
+				continue
+			}
+			if _, ok := m["tool_calls"]; ok || m["role"] == "tool" {
+				return true
+			}
+			if t, _ := m["type"].(string); t == "function_call" || t == "function_call_output" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // toolName: chat format {"type":"function","function":{"name":…}}, responses format {"type":"function","name":…}

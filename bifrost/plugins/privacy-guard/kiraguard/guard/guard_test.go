@@ -561,10 +561,18 @@ func TestTestModeViaBifrost(t *testing.T) {
 			t.Fatal("no structured output requested")
 		}
 	}
-	// personal data → request unchanged (the agent model stands in for the local one), same notice as live operation
+	// personal data → the agent model stands in for the local one: same model, same tools removed, same notice as
+	// live operation
 	res = handle(g, "/v1/chat/completions", chatBody(true, msg("user", "Schreib einen Brief an Frau Müller.")))
-	if res.Body != nil || res.Response != nil {
-		t.Fatalf("test mode must not rewrite the request: %+v", res)
+	if res.Body == nil || res.Response != nil {
+		t.Fatalf("test mode must only remove the tools: %+v", res)
+	}
+	b := decode(t, res.Body)
+	if b["model"] != "anthropic/claude-sonnet-5-5" || b["fallbacks"] == nil {
+		t.Fatalf("test mode changed the model: %v", b)
+	}
+	if tools := b["tools"].([]any); len(tools) != 1 || toolName(tools[0]) != "file_search" {
+		t.Fatalf("tools = %v", tools)
 	}
 	if res.Notice == nil || res.Notice.Text != "🔒 Lokal beantwortet: Deine Anfrage enthält einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n" {
 		t.Fatalf("notice = %+v", res.Notice)
@@ -579,8 +587,23 @@ func TestTestModeViaBifrost(t *testing.T) {
 	}
 	// controversial (lower case from the model) → agent model with the live notice
 	res = handle(g, "/v1/chat/completions", chatBody(false, msg("user", "Wer gewinnt die Wahl?")))
-	if res.Response != nil || res.Body != nil || res.Notice == nil || !strings.Contains(res.Notice.Text, "heikles Thema") {
+	if res.Response != nil || res.Notice == nil || !strings.Contains(res.Notice.Text, "heikles Thema") {
 		t.Fatalf("controversial in test mode: %+v", res)
+	}
+	// only web search, earlier tool calls in the conversation → definitions kept, tool calls forbidden
+	hist, _ := json.Marshal(map[string]any{"model": "anthropic/claude-sonnet-5-5", "messages": []any{
+		msg("user", "Wetter?"),
+		map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "1", "type": "function",
+			"function": map[string]any{"name": "web_search", "arguments": "{}"}}}},
+		map[string]any{"role": "tool", "tool_call_id": "1", "content": "sonnig"},
+		msg("user", "Schreib einen Brief an Frau Müller.")},
+		"tools": []any{map[string]any{"type": "function", "function": map[string]any{"name": "web_search"}}}})
+	res = handle(g, "/v1/chat/completions", hist)
+	if res.Body == nil {
+		t.Fatal("tool history: body not changed")
+	}
+	if b = decode(t, res.Body); b["tool_choice"] != "none" || len(b["tools"].([]any)) != 1 {
+		t.Fatalf("tool history: %v", b)
 	}
 	// images: refused like live operation (personal data, severe prompt), a light finding alone passes
 	res = handle(g, "/v1/images/generations", []byte(`{"model":"openai/gpt-image-2","prompt":"Foto von Frau Müller"}`))

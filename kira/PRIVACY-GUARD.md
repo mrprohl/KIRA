@@ -36,7 +36,10 @@ answers instead (there is no local model yet).
 
 Local answers only in mode `enforce`; `inform` refuses severe findings as well, otherwise it only shows a notice and the agent model answers; `observe` only counts. To test what the users will see later, use mode
 `enforce`: the test then shows the same "🔒 Lokal beantwortet" notice as live operation. It is **not true in the test**
-(the agent model answered, the request left the house) – tell the testers. Only the Bifrost log (`mode=enforce-test`), the self-test and
+(the agent model answered, the request left the house) – tell the testers. As in live operation, the tools that
+send data outside (`remove_tools`: web search, image generation) are removed from such a request, so the answer is as
+limited as the local one later; with earlier tool calls in the chat and no tool left, the definitions stay and
+`tool_choice` is `none` (cloud providers reject tool calls in the history without definitions). Only the Bifrost log (`mode=enforce-test`), the self-test and
 `privacy-report.sh` show the test mode.
 
 - Check models as Bifrost IDs: `anthropic/<model>`, `openai/<model>` or `azure/<deployment name>`. For Azure `setup.sh`
