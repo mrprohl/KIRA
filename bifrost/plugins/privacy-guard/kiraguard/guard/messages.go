@@ -23,10 +23,11 @@ type Messages struct {
 	LocalNoticeCheckFailed string            `json:"local_notice_check_failed"`
 	InformPrivacy          string            `json:"inform_privacy"`
 	InformSafety           string            `json:"inform_safety"`
-	InformCheckFailed      string            `json:"inform_check_failed"`
 	RefusedSevere          string            `json:"refused_severe"`
 	NotSentUnreadable      string            `json:"not_sent_unreadable"`
 	NotSentCheckFailed     string            `json:"not_sent_check_failed"`
+	NotSentUnchecked       string            `json:"not_sent_unchecked"`
+	TitleUnchecked         string            `json:"title_unchecked"`
 	NotSentExternalOnly    string            `json:"not_sent_external_only"`
 	NotSentNoLocal         string            `json:"not_sent_no_local"`
 	LocalUnavailable       string            `json:"local_unavailable"`
@@ -71,7 +72,8 @@ func LoadMessages(lang string, override json.RawMessage) (*Messages, error) {
 		m.Data, m.Categories = data, cats
 	}
 	for name, s := range map[string]string{"local_notice": m.LocalNotice, "inform_privacy": m.InformPrivacy,
-		"refused_severe": m.RefusedSevere, "self_harm": m.SelfHarm, "finding_contains": m.FindingContains, "and": m.And} {
+		"refused_severe": m.RefusedSevere, "self_harm": m.SelfHarm, "not_sent_unchecked": m.NotSentUnchecked,
+		"title_unchecked": m.TitleUnchecked, "finding_contains": m.FindingContains, "and": m.And} {
 		if strings.TrimSpace(s) == "" {
 			return nil, fmt.Errorf("privacy-guard: text %q is empty", name)
 		}
@@ -169,10 +171,7 @@ func (m *Messages) noticeText(v Verdict) string {
 // informText: first line of the agent model's answer in mode inform – what was found, answered as usual.
 func (m *Messages) informText(v Verdict) string {
 	t := m.InformPrivacy
-	switch {
-	case checkFailed(v):
-		t = m.InformCheckFailed
-	case len(v.Categories) == 0:
+	if len(v.Categories) == 0 {
 		t = m.InformSafety
 	}
 	return fill(t, "{finding}", m.finding(v)) + "\n\n"
@@ -202,6 +201,9 @@ func (m *Messages) refusal(endpoint string, v Verdict) string {
 		what = m.WhatSpeech
 	}
 	if len(v.Categories) == 1 && v.Categories[0] == "check-failed" {
+		if endpoint == EndpointChat || endpoint == EndpointResponses {
+			return m.NotSentUnchecked
+		}
 		return fill(m.NotSentCheckFailed, "{what}", what)
 	}
 	if endpoint == EndpointImage || endpoint == EndpointSpeech {
