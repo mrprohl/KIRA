@@ -23,7 +23,8 @@ firewall=null
 if [ "$(setup_get LAN_BLOCK)" = "true" ]; then
   if "$KIRA_DIR/scripts/egress-firewall.sh" status >/dev/null 2>&1; then firewall=true; else firewall=false; fi
 fi
-keep_days=$(setup_get ADMIN_GUARD_DAYS); [[ $keep_days =~ ^[0-9]+$ ]] || keep_days=180
+keep_days=$(setup_get ADMIN_GUARD_DAYS); keep_days=${keep_days%d}      # "180d", like the other periods; a bare number works too
+[[ $keep_days =~ ^[1-9][0-9]{0,3}$ ]] || keep_days=180
 
 EXPECTED="${CONTAINERS[*]}" FIREWALL=$firewall BACKUP_DIR="${BACKUP_DIR:-/var/backups/kira}" KEEP_DAYS=$keep_days \
 DATA=$DATA KIRA_DIR=$KIRA_DIR python3 -I - <<'PY'

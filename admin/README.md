@@ -114,7 +114,7 @@ Good to know:
 - **State of the server:** the interface has no Docker socket. `scripts/admin-collect.sh` (cron, every 2 minutes) writes
   `/opt/admin/data/status.json`, the configuration the interface edits (`config.json`: agents, groups, model names) and
   the decisions of the privacy guard (`guard-events.jsonl`, kept for
-  `ADMIN_GUARD_DAYS` days, default 180); `admin-web` mounts the folder read-only. No secrets are written there.
+  `ADMIN_GUARD_DAYS`, default `180d`); `admin-web` mounts the folder read-only. No secrets are written there.
 - **Caddy** (`sites/admin.caddy`): allowed IPs (`ADMIN_ALLOWED_IPS`), then the login, then `admin-web`. The headers
   `X-Auth-Request-*` from the browser are removed; `admin-web` is reachable from Caddy only and checks the group again.
 - Pages are built on the server; the browser loads nothing from elsewhere (`Content-Security-Policy: default-src
@@ -130,7 +130,7 @@ Good to know:
 | `ADMIN_CLIENT_ID` | Keycloak client, default `kira-admin` |
 | `ADMIN_UI_GROUP` | not asked. Who may log in: default with agents per group `ADMIN_GROUP` from `agents/groups.env` (`kira-admins`), otherwise the client role `admin` |
 | `ADMIN_AUDITOR_GROUP` | not asked. Optional second group (or role) that may only read |
-| `ADMIN_GUARD_DAYS` | not asked. How long the decisions of the privacy guard are kept for the interface (default 180) |
+| `ADMIN_GUARD_DAYS` | not asked. How long the decisions of the privacy guard are kept for the interface, e.g. `90d` (default `180d`) |
 | `ADMIN_EDIT_PROTECTED` | not asked, and only to be set here on the server. `true` lets the interface change the protected settings as well (default: off) |
 
 ### Keycloak client `kira-admin`

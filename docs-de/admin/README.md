@@ -122,7 +122,7 @@ Gut zu wissen:
 - **Zustand des Servers:** Die Oberfläche hat keinen Docker-Socket. `scripts/admin-collect.sh` (cron, alle 2 Minuten)
   schreibt `/opt/admin/data/status.json`, die Konfiguration, die die Oberfläche bearbeitet (`config.json`: Agenten,
   Gruppen, Modellnamen), und die Entscheidungen des Privacy Guards (`guard-events.jsonl`, aufbewahrt
-  für `ADMIN_GUARD_DAYS` Tage, Standard 180); `admin-web` bindet den Ordner nur lesend ein. Geheimnisse stehen dort
+  für `ADMIN_GUARD_DAYS`, Standard `180d`); `admin-web` bindet den Ordner nur lesend ein. Geheimnisse stehen dort
   nicht.
 - **Caddy** (`sites/admin.caddy`): erlaubte IPs (`ADMIN_ALLOWED_IPS`), dann die Anmeldung, dann `admin-web`. Die Header
   `X-Auth-Request-*` aus dem Browser werden entfernt; `admin-web` ist nur von Caddy aus erreichbar und prüft die Gruppe
@@ -140,7 +140,7 @@ Gut zu wissen:
 | `ADMIN_CLIENT_ID` | Keycloak-Client, Standard `kira-admin` |
 | `ADMIN_UI_GROUP` | wird nicht gefragt. Wer sich anmelden darf: Standard mit Agenten je Gruppe `ADMIN_GROUP` aus `agents/groups.env` (`kira-admins`), sonst die Client-Rolle `admin` |
 | `ADMIN_AUDITOR_GROUP` | wird nicht gefragt. Optionale zweite Gruppe (oder Rolle), die nur lesen darf |
-| `ADMIN_GUARD_DAYS` | wird nicht gefragt. Wie lange die Entscheidungen des Privacy Guards für die Oberfläche aufbewahrt werden (Standard 180) |
+| `ADMIN_GUARD_DAYS` | wird nicht gefragt. Wie lange die Entscheidungen des Privacy Guards für die Oberfläche aufbewahrt werden, z. B. `90d` (Standard `180d`) |
 | `ADMIN_EDIT_PROTECTED` | wird nicht gefragt und nur hier auf dem Server gesetzt. `true` lässt die Oberfläche auch die geschützten Einstellungen ändern (Standard: aus) |
 
 ### Keycloak-Client `kira-admin`
