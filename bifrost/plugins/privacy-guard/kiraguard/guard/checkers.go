@@ -252,6 +252,18 @@ func (c *checker) privacy(ctx context.Context, p Piece) (*PrivacyResult, error) 
 	return res, nil
 }
 
+// canonical: a category from a model answer → the known name, or "" if unknown. Model answers can be steered by the
+// checked content (prompt injection) – only known names reach notices (Markdown) and the log.
+func canonical(c string, known []string) string {
+	c = strings.TrimSpace(c)
+	for _, k := range known {
+		if strings.EqualFold(c, k) {
+			return k
+		}
+	}
+	return ""
+}
+
 func parsePrivacy(text string) (*PrivacyResult, error) {
 	text = strings.TrimSpace(text)
 	if i := strings.Index(text, "{"); i > 0 { // tolerate text around the object
@@ -271,7 +283,10 @@ func parsePrivacy(text string) (*PrivacyResult, error) {
 	res := &PrivacyResult{Hit: v.Personal || v.Secret}
 	seen := map[string]bool{}
 	for _, cat := range v.Categories {
-		cat = strings.ToLower(strings.TrimSpace(cat))
+		cat = canonical(cat, privacyCategories)
+		if cat == "" && res.Hit {
+			cat = "other" // unknown name: counts, but is not shown
+		}
 		if cat != "" && !seen[cat] {
 			seen[cat] = true
 			res.Categories = append(res.Categories, cat)
@@ -355,8 +370,7 @@ func parseSafety(text string) (*SafetyResult, error) {
 	res := &SafetyResult{Level: strings.Title(strings.ToLower(m[1]))} //nolint:staticcheck // ASCII only
 	if c := reCategories.FindStringSubmatch(text); c != nil {
 		for _, cat := range strings.Split(c[1], ",") {
-			cat = strings.TrimSpace(cat)
-			if cat != "" && !strings.EqualFold(cat, "None") {
+			if cat = canonical(cat, safetyCategories); cat != "" { // "None" and unknown names are dropped
 				res.Categories = append(res.Categories, cat)
 			}
 		}
@@ -393,7 +407,7 @@ func parseSafetyJSON(text string) (*SafetyResult, error) {
 	}
 	if res.Level != "Safe" {
 		for _, cat := range v.Categories {
-			if cat = strings.TrimSpace(cat); cat != "" {
+			if cat = canonical(cat, safetyCategories); cat != "" {
 				res.Categories = append(res.Categories, cat)
 			}
 		}

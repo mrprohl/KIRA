@@ -909,6 +909,8 @@ guard_common = {
     "log_categories": split(E["GUARD_LOG_CATEGORIES"], ""),
     # texts users see: language de/en (plugin file messages/<language>.json), own texts from env/guard-messages.json
     "language": E["GUARD_LANGUAGE"] or E["KIRA_LANG"]}
+if guard_common["language"] not in ("de", "en"):   # the plugin would not start – stop here instead
+    sys.exit(f"ERROR: GUARD_LANGUAGE={guard_common['language']!r} in env/setup.env – de, en or empty.")
 if E["GUARD_ON"] == "true" and os.path.isfile(E["GUARD_MESSAGES_FILE"]):
     try:
         own = json.load(open(E["GUARD_MESSAGES_FILE"], encoding="utf-8"))

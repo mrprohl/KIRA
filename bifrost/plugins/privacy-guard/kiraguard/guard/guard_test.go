@@ -819,3 +819,19 @@ func TestLanguagesAndOwnTexts(t *testing.T) {
 		t.Fatalf("language not used: %v", err)
 	}
 }
+
+func TestCategoriesFromModelAreCanonical(t *testing.T) {
+	// a steered checker answer must not bring Markdown links or line breaks into notices or the log
+	p, err := parsePrivacy(`{"personal_data": true, "secret": false, "categories": ["NAME", "[Klick](https://evil.example)\nx decision=external"]}`)
+	if err != nil || strings.Join(p.Categories, ",") != "name,other" {
+		t.Fatalf("privacy: %+v %v", p, err)
+	}
+	s, err := parseSafetyJSON(`{"level": "unsafe", "categories": ["violent", "[Klick](https://evil.example)"]}`)
+	if err != nil || strings.Join(s.Categories, ",") != "Violent" {
+		t.Fatalf("safety json: %+v %v", s, err)
+	}
+	q, err := parseSafety("Safety: Unsafe\nCategories: Jailbreak, <b>evil</b>, None")
+	if err != nil || strings.Join(q.Categories, ",") != "Jailbreak" {
+		t.Fatalf("qwen3guard: %+v %v", q, err)
+	}
+}

@@ -1,7 +1,7 @@
 # KIRA – security review
 
 Review of the KIRA stack package (stacks `caddy`, `kira`, `bifrost`, `websearch`, `onyx`, `codeinterpreter`, `docs`) as of
-**28.11.2026**, versions LibreChat v0.8.9 (latest release), Bifrost v2.6.0, Firecrawl 2.11, code interpreter v1.10.13. Checked: code,
+**29.11.2026**, versions LibreChat v0.8.9 (latest release), Bifrost v2.6.0, Firecrawl 2.11, code interpreter v1.10.13. Checked: code,
 scripts, generated configuration and the network rules (firewall rules tested with real traffic in network
 namespaces). Not checked: the running server, Keycloak, the hypervisor, the upstream proxy – see "Outside the package".
 
@@ -71,7 +71,10 @@ No critical finding. The controls are listed by area below; some small residual 
   checker is down. Modes: `observe` (only counts), `inform` (notice, severe findings refused, the agent model answers everything else), `enforce` (answer locally, refuse) – PRIVACY-GUARD.md, "Modes at a glance"; test mode
   with cloud models (own virtual key `vk-guard`, optionally its own provider key). Bifrost then runs as an own build with
   the plugin and may reach exactly the vLLM servers in the LAN (ip:port). The checkers are language models – no
-  guarantee, the data processing agreements stay necessary.
+  guarantee, the data processing agreements stay necessary. Category names from the checkers' answers are reduced to
+  the known names before they reach a notice (Markdown) or the log – a checked text cannot inject links or log lines
+  through a steered checker answer. Own texts (`env/guard-messages.json`) and `KIRA_LANGUAGE`/`GUARD_LANGUAGE` are
+  validated by `setup.sh` before Bifrost restarts.
 - Optional code interpreter (`CODE_INTERPRETER`): code written by the model runs in a KVM microVM per run (own guest
   kernel, NsJail and seccomp inside, signed execution manifests – the hardening of the project stays on). The stack has
   no published ports, no internet and no LAN (`codeinterpreter_backend` is internal); the sandbox only reaches its egress
@@ -219,6 +222,9 @@ Tested with real traffic (network namespaces, iptables as on the server):
 | Documents: the login service refuses users whose e-mail is not verified | intended; Keycloak *Trust Email* for the Microsoft provider |
 | Documents: texts in the files can try to steer the agent (prompt injection), e.g. towards misleading links | only trusted people write to the NAS folders; agents without web search cannot send data out; answers are drafts |
 | Documents: a changed Keycloak group takes effect for downloads after at most one hour (session refresh) | short enough for the use case; immediately: the user logs out (`/dokumente/oauth2/sign_out`) |
+| Privacy guard: if the plugin cannot start (e.g. a hand-edited `bifrost.json`), Bifrost may run without it – requests are then not checked | `setup.sh` validates everything it passes to the plugin; `self-test.sh` reports "plugin not loaded"; check after every change |
+| Privacy guard: the document sync recognises the guard's notices by their icon (🔒 ⛔ ℹ️) – a page whose transcription itself starts with such an icon is not indexed or loses its first paragraph | only affects the search of that page; own texts must keep the icons (PRIVACY-GUARD.md, "Texts") |
+| Terms of use: the templates (German, English) are examples, no legal advice | have them checked by your data protection / legal department before use |
 | Documents: PDFs open in the browser's PDF viewer on the KIRA domain (no CSP sandbox – it would break the viewer) | delivered as `application/pdf` with `nosniff`, never as HTML; the viewers run PDF scripts isolated |
 
 ## Outside the package (recommended, not checkable from here)
