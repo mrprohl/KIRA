@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================================
 # monitor.sh – every 5 minutes via cron (/etc/cron.d/kira):
-#   1. health of all containers (and of the LAN block, if enabled) -> Uptime Kuma (push monitor "KIRA Container")
+#   1. health of all containers (and of the LAN block, if enabled) -> Uptime Kuma (push monitor "KIRA Container");
+#      without Uptime Kuma: to Slack when a problem starts, changes or ends (not every 5 minutes)
 #   2. budget usage of the virtual keys in Bifrost -> Slack, once per threshold and budget time window
 # ============================================================================
 set -euo pipefail
@@ -24,12 +25,21 @@ LAN_BLOCK=$(sed -n 's/^LAN_BLOCK=//p' "$KIRA_DIR/env/setup.env" | tail -1 | tr -
 if [ "$LAN_BLOCK" = "true" ] && ! "$KIRA_DIR/scripts/egress-firewall.sh" status -q >/dev/null 2>&1; then
   problems+=("LAN block missing (systemctl restart kira-egress-firewall)")
 fi
+HEALTH_STATE=$STATE_DIR/health
 if [ ${#problems[@]} -eq 0 ]; then
   kuma_push "${KUMA_PUSH_HEALTH:-}" up "OK (${#CONTAINERS[@]} containers)"
+  if [ -z "${KUMA_PUSH_HEALTH:-}" ] && [ -f "$HEALTH_STATE" ]; then
+    [ -z "${SLACK_WEBHOOK_URL:-}" ] || slack ":white_check_mark: *KIRA – $(tr_ "Container wieder in Ordnung" "containers OK again")* (${#CONTAINERS[@]})"
+    rm -f "$HEALTH_STATE"
+  fi
 else
   msg=$(IFS='; '; echo "${problems[*]}")
   kuma_push "${KUMA_PUSH_HEALTH:-}" down "$msg"
   echo "Container problems: $msg" >&2
+  if [ -z "${KUMA_PUSH_HEALTH:-}" ] && [ "$(cat "$HEALTH_STATE" 2>/dev/null)" != "$msg" ]; then
+    [ -z "${SLACK_WEBHOOK_URL:-}" ] || slack ":x: *KIRA – $(tr_ "Container-Probleme" "container problems"):* $msg (Details: docker ps -a)"
+    printf '%s' "$msg" > "$HEALTH_STATE"
+  fi
 fi
 
 # --- 2. Budget warnings (only with Slack; Slack messages in the language of KIRA) ---

@@ -179,6 +179,7 @@ restarts the affected services.
 | `UPLOAD_MAX_MB`, `UPLOAD_MAX_FILES` | largest file 1–50 MB (empty = 20), files per message 1–50 (empty = 10) |
 | `UPLOAD_OFFICE_ONLY` | only PDF, Word/Excel/PowerPoint, OpenDocument, RTF, text (incl. CSV, Markdown, code) and images; no ZIP, audio, video or program files |
 | `LAN_BLOCK` | LAN block for all containers with internet access |
+| `UPTIME_KUMA` | optional monitoring with Uptime Kuma: push monitors "KIRA Container" (every 5 min) and "KIRA Backup"; the push URLs are in `env/monitoring.env`. `false`: container problems go to Slack when they start, change or end, failed backups always go to Slack; without Slack only to syslog (`journalctl -t kira-monitor`, `-t kira-backup`) |
 | `UPSTREAM_PROXY_IP` | upstream reverse proxy: Caddy only trusts it for the client IP, certificates via HTTP-01 only |
 | `UPSTREAM_PROXY_CERTS` | `true` = the upstream proxy gets the certificates (Let's Encrypt there); Caddy uses an internal certificate (`local_certs`), needs no Let's Encrypt and no port 80 from the internet – the proxy connects with HTTPS; to check Caddy's certificate there, trust Caddy's root (`docker exec caddy cat /data/caddy/pki/authorities/local/root.crt`, nginx: `proxy_ssl_verify on; proxy_ssl_trusted_certificate …`) |
 | `KEYCLOAK_INTERNAL_IP` | Keycloak directly in the LAN (extra_hosts + exception in the LAN block); LibreChat then gets no internet, only Keycloak:443 and DNS |
@@ -480,9 +481,9 @@ Embeddings, images and speech can stay without replacement
 | Add an external service | add `VK_EXT_<NAME>=sk-bf-…` to `/opt/bifrost/env/bifrost.env` (`openssl rand -hex 24`), create a virtual key `vk-<name>` with budget in `bifrost.json` like the existing ones, `docker restart bifrost`; the service uses the LLM API with this key |
 | Change the terms of use | edit `config/terms-of-use.md`, `bash /opt/kira/setup.sh`, then `scripts/terms-reset.sh` – all users have to accept again (LibreChat does not remember a version) |
 | Costs per user/key | `/opt/kira/scripts/usage-report.sh current` (monthly to Slack automatically; Slack messages in the language of KIRA) |
-| Monitoring | cron every 5 min: container health → Uptime Kuma push "KIRA Container", budget warnings → Slack |
+| Monitoring | cron every 5 min: container health → Uptime Kuma push "KIRA Container" (with `UPTIME_KUMA=true`, otherwise problems → Slack), budget warnings → Slack |
 | Own agents (builder and model groups) | cron every 5 min `scripts/builder-sync.py` (only with `builder.…` in `agents/groups.env`); check `python3 /opt/kira/scripts/builder-sync.py --dry-run`, log `journalctl -t kira-builders` |
-| Backup | daily at 02:30 to `/var/backups/kira/<date>/` (Bifrost DB, MongoDB, RAG, Onyx DB, uploads, state of the document sync and download log, `/opt` stacks incl. secrets), 14 days; push "KIRA Backup" |
+| Backup | daily at 02:30 to `/var/backups/kira/<date>/` (Bifrost DB, MongoDB, RAG, Onyx DB, uploads, state of the document sync and download log, `/opt` stacks incl. secrets), 14 days; push "KIRA Backup" (with Uptime Kuma), errors → Slack |
 | Documents per agent | `docker logs -f docs-sync`, `docker exec docs-sync python -m kiradocs.sync --check`; template skills take effect after the nightly LibreChat restart or `scripts/templates-reload.sh` – [docs/README.md](../docs/README.md) |
 | Versions | edit `/opt/<stack>/env/versions.env`, redeploy the stack. Back up first. Pinned versions instead of `latest` where possible. With the privacy guard, Bifrost: change `BIFROST_TAG`, then `setup.sh` (builds the image with the plugin) |
 | Caddy | site blocks `/opt/caddy/config/sites/*.caddy` freely editable, `docker exec caddy caddy reload --config /etc/caddy/Caddyfile` |

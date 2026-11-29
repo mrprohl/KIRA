@@ -22,7 +22,7 @@ Have ready (do not paste into chats or tickets):
 - [ ] list of the external services using the LLM API (e.g. automation tools, own scripts); if they should keep their current Bifrost
       key, have that key (`sk-bf-…`) ready
 - [ ] budgets in USD: LibreChat per 5 hours / week / month, Onyx per day / month, each external service per day / month
-- [ ] Uptime Kuma: create the push monitors **"KIRA Container"** (interval 360 s) and **"KIRA Backup"** (90000 s), note the push URLs
+- [ ] optionally Uptime Kuma: create the push monitors **"KIRA Container"** (interval 360 s) and **"KIRA Backup"** (90000 s), note the push URLs
 - [ ] optionally a Slack incoming webhook for budget warnings
 - [ ] decisions: Onyx yes/no, images yes/no, speech yes/no, **user data and chat content in Bifrost yes/no**
       (only with the users' knowledge)
@@ -141,6 +141,7 @@ Answers for this server:
 | Name of the external service | one name per service (e.g. `automation`, `crm`), then its existing key; empty = done |
 | budgets | from step 1 |
 | Onyx API key | leave **empty** (comes in step 7) |
+| Monitoring with Uptime Kuma? | `yes` (or `no` – then container problems only to Slack) |
 | Uptime Kuma push URLs | from step 1, internal IP of Uptime Kuma |
 | Start the stacks now? | `yes` |
 
@@ -246,12 +247,12 @@ about one of your documents with a link to it.
 ## Step 8 – Check monitoring and external services
 
 ```bash
-/opt/kira/scripts/monitor.sh && echo ok                # push "KIRA Container" turns green
-/opt/kira/scripts/backup.sh                            # first backup, push "KIRA Backup" turns green
+/opt/kira/scripts/monitor.sh && echo ok                # with Uptime Kuma: push "KIRA Container" turns green
+/opt/kira/scripts/backup.sh                            # first backup; with Uptime Kuma: push "KIRA Backup" green
 /opt/kira/scripts/egress-firewall.sh status | head -3  # LAN block active
 ```
 
-Create the HTTP monitors in Uptime Kuma: **"KIRA Web"** `https://kira.example.com/health` (keyword `OK`) and
+With Uptime Kuma: create the HTTP monitors **"KIRA Web"** `https://kira.example.com/health` (keyword `OK`) and
 **"KIRA LLM API"** `https://llm.example.com/v1/models` (accepted status 403).
 Trigger one workflow per external service – it runs with its virtual key and is visible in the
 Bifrost web interface under Logs with the service's name.

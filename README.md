@@ -25,7 +25,7 @@ Optionally a privacy guard checks every request with own LLMs before it leaves t
   modes observe / inform / enforce, and a test mode with cloud models before the GPU servers exist
 - **Security:** only Caddy is published, egress firewall (no LAN access for the containers), secrets generated on the
   server – [security review](kira/SECURITY.md)
-- **Operation:** one `setup.sh` for everything, self-test, monitoring (Uptime Kuma), backups, Slack reports
+- **Operation:** one `setup.sh` for everything, self-test, monitoring (Uptime Kuma optional, otherwise Slack), backups, Slack reports
 
 ## Structure
 
