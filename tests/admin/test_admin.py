@@ -309,7 +309,14 @@ class ManageTests(unittest.TestCase):
         from kiraadmin import manage
         hint = dict((k, h) for k, _, h in manage.FLAGS)
         self.assertIn("Braucht Onyx", manage.flag_hint("INTRANET", hint["INTRANET"], {"DOCS_ENABLED": "false"}))
-        self.assertIn("nicht nötig", manage.flag_hint("INTRANET", hint["INTRANET"], {"DOCS_ENABLED": "true"}))
+        on, off = {"DOCS_ENABLED": "true"}, {"DOCS_ENABLED": "false"}
+        self.assertIn("erscheint dieser Agent nicht", manage.flag_hint("INTRANET", hint["INTRANET"], on))
+        # … and its switch is not shown at all – unless it alone would keep the agent out of KIRA
+        self.assertTrue(manage.flag_hidden("INTRANET", {"INTRANET": "true", "DOCS": "true"}, on))
+        self.assertTrue(manage.flag_hidden("INTRANET", {}, on))
+        self.assertFalse(manage.flag_hidden("INTRANET", {"INTRANET": "true", "DOCS": "false"}, on))
+        self.assertFalse(manage.flag_hidden("INTRANET", {"INTRANET": "true", "DOCS": "true"}, off))
+        self.assertFalse(manage.flag_hidden("DOCS", {"INTRANET": "true"}, on))
         self.assertIn("Wirkt erst", manage.flag_hint("DOCS", hint["DOCS"], {}))
         self.assertNotIn("Wirkt erst", manage.flag_hint("DOCS", hint["DOCS"], {"DOCS_ENABLED": "true"}))
         # auditors read, but cannot open the editor or send a change

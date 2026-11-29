@@ -94,16 +94,24 @@ def flag_hint(key, hint, settings):
     agent (DOCS_ENABLED): then Onyx also holds every agent's folder, and a search across all of Onyx is not offered."""
     per_agent = settings.get("DOCS_ENABLED") == "true"
     if key == "INTRANET" and per_agent:
-        return tr("Auf diesem Server nicht nötig: Hier hat jeder Agent seinen eigenen Dokumentenordner und sucht nur darin. "
-                  "Nutzen Sie dafür den nächsten Schalter und legen Sie die Intranet-Unterlagen in den Ordner des Agenten. "
-                  "Mit diesem Haken allein erscheint der Agent nicht.",
-                  "Not needed on this server: here every agent has a document folder of its own and searches only that. "
-                  "Use the next switch for it and put the intranet documents into the folder of the agent. With this tick "
-                  "alone the agent does not appear.")
+        return tr("So erscheint dieser Agent nicht in KIRA: Auf diesem Server sucht jeder Agent nur in seinem eigenen "
+                  "Dokumentenordner. Haken Sie den nächsten Schalter an und legen Sie die Intranet-Unterlagen in den Ordner "
+                  "des Agenten – oder entfernen Sie diesen Haken.",
+                  "Like this the agent does not appear in KIRA: on this server every agent searches its own document "
+                  "folder only. Tick the next switch and put the intranet documents into the folder of the agent – or "
+                  "remove this tick.")
     if key == "DOCS" and not per_agent:
         return tr(*hint) + " " + tr("Wirkt erst, wenn in den Einstellungen „Dokumente je Agent“ eingeschaltet ist.",
                                     "Only takes effect once \"documents per agent\" is switched on in the settings.")
     return tr(*hint)
+
+
+def flag_hidden(key, env, settings):
+    """A switch that has no effect on this server is not shown (its value stays in the agent file): with documents
+    per agent the search across all of Onyx. Kept visible where it alone would keep the agent out of KIRA – an agent
+    with that search and no folder of its own."""
+    return (key == "INTRANET" and settings.get("DOCS_ENABLED") == "true"
+            and not (env.get("INTRANET") == "true" and env.get("DOCS") != "true"))
 
 
 AGENT_ORDER = ["NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
@@ -390,7 +398,8 @@ def page_agents(ctx):
     for a in cfg.get("agents", []):
         env = a["env"]
         name = env.get("NAME", "")
-        on = [tr(*label) for key, label, _ in FLAGS if env.get(key) == "true" and key not in ("ENABLED", "DEFAULT")]
+        on = [tr(*label) for key, label, _ in FLAGS if env.get(key) == "true" and key not in ("ENABLED", "DEFAULT")
+              and not flag_hidden(key, env, cfg.get("settings") or {})]
         seen = [g for g, agents in groups["groups"].items() if name in agents]
         hidden = env.get("ENABLED") == "false"
         title = e(env.get("TITLE") or name)
@@ -445,9 +454,12 @@ def agent_form(ctx, cfg, agent, values=None):
                    f"When the change is applied, the model {icon_model or '?'} draws an icon in the style of the supplied ones: coloured tile, white "
                    "pictogram. You see the result here and in the list afterwards; if you do not like it, create it again or revert the change. "
                    "Costs one short request. To change the model: Settings → Functions.")
-    flags = "".join(f'<div class="flag"><label class="radio"><input type="checkbox" name="{key}" value="true" aria-describedby="h_{key}"'
+    settings = cfg.get("settings") or {}
+    # a hidden switch keeps its value: it applies again when the server changes (flag_hidden)
+    flags = "".join(f'<input type="hidden" name="{key}" value="{e(env.get(key, ""))}">' if flag_hidden(key, env, settings) else
+                    f'<div class="flag"><label class="radio"><input type="checkbox" name="{key}" value="true" aria-describedby="h_{key}"'
                     f'{" checked" if env.get(key) == "true" else ""}> {e(tr(*label))}</label>'
-                    f'<p class="hint" id="h_{key}">{e(flag_hint(key, hint, cfg.get("settings") or {}))}</p></div>' for key, label, hint in FLAGS)
+                    f'<p class="hint" id="h_{key}">{e(flag_hint(key, hint, settings))}</p></div>' for key, label, hint in FLAGS)
     ident = (_field(tr("Reihenfolge (00–99)", "Order (00–99)"), "_number", number, attrs='inputmode="numeric" pattern="[0-9]{2}" required size="3"')
              + _field(tr("Technischer Name", "Technical name"), "NAME", env.get("NAME", ""),
                       tr("Nur a–z, 0–9 und Bindestrich. Lässt sich später nicht ändern – Gruppen und Dokumentenordner hängen daran.",
