@@ -58,6 +58,10 @@ TEXTS = {
                       "Code-Ausführung."),
         "welcome": "Willkommen bei KIRA – wie kann ich helfen?",
         "terms_title": "Nutzungsbedingungen für KIRA",
+        # title of a chat: LibreChat's own prompt is English, small models then often answer in English
+        "title_prompt": "Gib diesem Gespräch einen kurzen Titel. Schreibe den Titel in der Sprache, in der der Nutzer "
+                        "schreibt – im Zweifel auf Deutsch. Höchstens fünf Wörter, ohne Satzzeichen und ohne "
+                        "Anführungszeichen.\n\n{convo}",
     },
     "en": {
         "code": ("Code execution and documents: for calculations, analyses of uploaded files and charts, use the code "
@@ -78,6 +82,8 @@ TEXTS = {
                       "code execution."),
         "welcome": "Welcome to KIRA – how can I help?",
         "terms_title": "Terms of use for KIRA",
+        "title_prompt": "Give this conversation a short title. Write the title in the language the user writes in – "
+                        "if in doubt in English. Five words at most, no punctuation and no quotation marks.\n\n{convo}",
     },
 }
 
@@ -805,6 +811,7 @@ def main():
         # privacy guard: titles ask for an alias – the guard sends them to TITLE_MODEL or, with personal data, to the
         # local model, and adds no notice to titles (kira/PRIVACY-GUARD.md)
         "titleModel": TITLE_ALIAS if setup["PRIVACY_GUARD"] else TITLE_MODEL,
+        "titlePrompt": T("title_prompt"),
         "modelDisplayLabel": "KIRA",
         # prompt caching for Claude: top-level cache_control = automatic caching at Anthropic (Bifrost passes it
         # through). Repeated parts (history, search results) then cost about 1/10. Only on Claude endpoints.
