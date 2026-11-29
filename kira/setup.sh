@@ -586,6 +586,20 @@ if is_true DOCS_ENABLED && is_true DOCS_VISION && [ -z "$(env_get "$BIFROST/env/
   info "Virtual key VK_DOCS (document sync) added to bifrost/env/bifrost.env."
 fi
 VK_DOCS=$(env_get "$BIFROST/env/bifrost.env" VK_DOCS)
+# agents without the privacy check (GUARD_EXEMPT=true in the agent file, only for GUARD_EXEMPT_GROUP in groups.env):
+# their requests use an own virtual key that the guard does not check (vk-librechat-exempt, own budget)
+EXEMPT_ON=false
+if is_true PRIVACY_GUARD; then
+  for f in "$KIRA"/agents/*.env; do
+    [ "$(basename "$f")" = groups.env ] && continue
+    [ "$(env_get "$f" GUARD_EXEMPT)" = true ] && [ "$(env_get "$f" ENABLED)" != false ] && EXEMPT_ON=true
+  done
+fi
+if [ "$EXEMPT_ON" = true ] && [ -z "$(env_get "$BIFROST/env/bifrost.env" VK_LIBRECHAT_EXEMPT)" ]; then
+  env_set "$BIFROST/env/bifrost.env" VK_LIBRECHAT_EXEMPT "sk-bf-$(random_hex 24)"
+  info "Virtual key VK_LIBRECHAT_EXEMPT (agents without the privacy check) added to bifrost/env/bifrost.env."
+fi
+VK_EXEMPT=$(env_get "$BIFROST/env/bifrost.env" VK_LIBRECHAT_EXEMPT)
 # Azure OpenAI (optional): endpoint, deployments and key – asked once, kept in setup.env / bifrost.env
 ensure_optional AZURE_ENDPOINT "Azure OpenAI endpoint (e.g. https://my-resource.openai.azure.com; empty = no Azure OpenAI)" '^https://[A-Za-z0-9.-]+/?$' "Form https://<resource>.openai.azure.com"
 if [ -n "$(setup_get AZURE_ENDPOINT)" ]; then
@@ -903,6 +917,14 @@ if is_true ONYX_ENABLED; then
     ask_number ONYX_B1M "Onyx: budget per month"
   fi
 fi
+EX_B5H=""; EX_B1W=""; EX_B1M=""
+if [ "$EXEMPT_ON" = true ] && ! grep -q '"vk-librechat-exempt"' "$BIFROST_JSON"; then
+  info "Agents without the privacy check (GUARD_EXEMPT=true) use an own virtual key with an own budget:"
+  ask_number EX_B5H "Agents without privacy check: budget per 5 hours"
+  ask_number EX_B1W "Agents without privacy check: budget per week"
+  ask_number EX_B1M "Agents without privacy check: budget per month"
+fi
+EXEMPT_ON=$EXEMPT_ON EX_B5H=$EX_B5H EX_B1W=$EX_B1W EX_B1M=$EX_B1M \
 ONYX_VK_ON=$ONYX_VK_ON ONYX_B1D=$ONYX_B1D ONYX_B1M=$ONYX_B1M \
 DOCS_VK_ON=$DOCS_VK_ON DOCS_B1D=$(setup_get DOCS_BUDGET_1D) DOCS_B1M=$(setup_get DOCS_BUDGET_1M) \
 DOCS_VISION_MODEL=$(setup_get DOCS_VISION_MODEL) DOCS_VISION_LOCAL_MODEL=$(setup_get DOCS_VISION_LOCAL_MODEL) \
@@ -1237,6 +1259,25 @@ if guard_provs:   # replacement rules (provider without main key) must not catch
         sp = re.match(r'provider == "([a-z]+)"', r.get("cel_expression", ""))
         if str(r.get("id", "")).startswith("rp-") and sp and sp.group(1) in guard_provs:
             r["cel_expression"] += ' && virtual_key_id != "vk-guard"'
+# agents without the privacy check (GUARD_EXEMPT): vk-librechat-exempt – the same providers and models as vk-librechat
+# (copied on every run), but not in the guard's checked keys; own budgets. Off: key and budgets are removed.
+vks = gov.setdefault("virtual_keys", [])
+old_ex = next((v for v in vks if v.get("id") == "vk-librechat-exempt"), None)
+gov["virtual_keys"] = vks = [v for v in vks if v.get("id") != "vk-librechat-exempt"]
+if E["EXEMPT_ON"] == "true":
+    lc_vk = next((v for v in vks if v.get("id") == "vk-librechat"), None)
+    if lc_vk:
+        ex = json.loads(json.dumps(lc_vk))
+        ex.update({"id": "vk-librechat-exempt", "name": "librechat-exempt", "value": "env.VK_LIBRECHAT_EXEMPT",
+                   "description": "KIRA agents without the privacy check (GUARD_EXEMPT=true, one Keycloak group only)"})
+        vks.append(ex)
+    if not old_ex:
+        gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != "vk-librechat-exempt"] + [
+            {"id": "budget-librechat-exempt-5h", "max_limit": float(E["EX_B5H"] or 5), "reset_duration": "5h", "virtual_key_id": "vk-librechat-exempt"},
+            {"id": "budget-librechat-exempt-1w", "max_limit": float(E["EX_B1W"] or 20), "reset_duration": "1w", "virtual_key_id": "vk-librechat-exempt"},
+            {"id": "budget-librechat-exempt-1M", "max_limit": float(E["EX_B1M"] or 50), "reset_duration": "1M", "virtual_key_id": "vk-librechat-exempt"}]
+else:
+    gov["budgets"] = [b for b in gov.get("budgets", []) if b.get("virtual_key_id") != "vk-librechat-exempt"]
 if json.dumps(c, sort_keys=True) != before:
     with open(p, "w", encoding="utf-8") as fh:
         json.dump(c, fh, indent=2, ensure_ascii=False)
@@ -1429,6 +1470,9 @@ if is_true DOCS_ENABLED && [ -z "$(env_get "$LC_ENV" DOCS_SEARCH_KEY)" ]; then
   env_set "$LC_ENV" DOCS_SEARCH_KEY "$(random_hex 32)"
 fi
 env_set "$LC_ENV" DEPLOYMENT_SKILLS_DIR /app/kira-skills/live
+# agents without the privacy check: their endpoints use the key that the guard does not check
+if [ "$EXEMPT_ON" = true ]; then env_set "$LC_ENV" BIFROST_EXEMPT_API_KEY "$VK_EXEMPT"
+else sed -i '/^BIFROST_EXEMPT_API_KEY=/d' "$LC_ENV"; fi
 
 ISSUER=$(env_get "$LC_ENV" OPENID_ISSUER)
 KC_HOST=$(printf '%s' "$ISSUER" | sed -E 's#^https://([^/:]+).*#\1#')

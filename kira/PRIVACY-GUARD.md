@@ -187,6 +187,31 @@ indicator as well.
 **Titles:** LibreChat asks for the alias `kira/title`; the guard sends clean titles to Claude Haiku and titles of chats
 with a hit to the local model – without notice.
 
+## Agents without the privacy check
+
+Some agents can be exempt from the guard – e.g. for a small team that works with data the guard would otherwise answer
+locally. Fixed in the agent file, not by the user:
+
+1. `GUARD_EXEMPT=true` in `agents/NN-name.env`.
+2. In `agents/groups.env`: `GUARD_EXEMPT_GROUP=kira-users-guard-exempt` (name freely chosen) and a line
+   `kira-users-guard-exempt=<all agents of these users, incl. the exempt ones>`. Create the group in Keycloak.
+3. `bash /opt/kira/setup.sh` – on the first time it asks for the budget per 5 hours, week and month.
+
+How it works:
+- The agent runs on its own endpoint (`Bifrost Direkt …`) with an own virtual key `vk-librechat-exempt`
+  (`VK_LIBRECHAT_EXEMPT` in `/opt/bifrost/env/bifrost.env`) that is not among the keys the guard checks – its
+  chats go to the agent's model without check, notice or refusal. Same providers, models, fallbacks and replacement
+  models as `vk-librechat`, but an own budget (costs separately in the Bifrost interface).
+- Only for `GUARD_EXEMPT_GROUP`: `setup.sh` stops if another group lists such an agent, needs agents per group
+  (`AGENT_GROUPS=true`), and removes the endpoints of these agents from all other groups – so also a hand-made request
+  of another user cannot use the key. Admins (`ADMIN_GROUP`) see all agents, these as well.
+- Still checked: image generation, speech output (they use the normal key) and the titles of other agents. The search
+  in uploaded files stays as it is (embeddings local with the guard).
+- The settings `observe` / `inform` / `enforce` do not apply to these agents. Who uses them is responsible for the
+  data – clarify the purpose with your data protection officer.
+- Not possible with `CONFIDENTIAL=true` (always local anyway) or for the image agent. Without the privacy guard
+  `GUARD_EXEMPT` has no effect.
+
 ## Other requests
 
 | Request | Handling |

@@ -301,6 +301,12 @@ Once in Keycloak (realm `kira`):
    hand (default groups do not apply retroactively).
 4. Check: *Client scopes* → *Evaluate* → test user → *Generated ID token*: `"groups": ["kira-users-default"]`.
 
+**Agents without the privacy check** (`GUARD_EXEMPT=true` in the agent file, only with the privacy guard): allowed in
+exactly one group, `GUARD_EXEMPT_GROUP=` in `groups.env` (e.g. `kira-users-guard-exempt`) – `setup.sh` stops if another
+group lists such an agent, and the other groups do not even get its endpoints. List all agents of these users in that
+group (one group per user, see above). Details: [PRIVACY-GUARD.md](PRIVACY-GUARD.md), section "Agents without the
+privacy check".
+
 To change: edit `agents/groups.env`, `bash /opt/kira/setup.sh` (or just `scripts/agent-groups.sh`); the script
 deletes removed groups in LibreChat. To switch off: `AGENT_GROUPS=false`, `setup.sh` – login via the roles
 `user`/`admin` applies again (admins via the client role `admin`) and everyone sees all agents.

@@ -25,6 +25,11 @@ ENDPOINT = "Bifrost"               # name of the custom endpoint (invisible to u
 PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "vllm": "Lokal", "azure": "Azure"}
 # CONFIDENTIAL=true: answers and titles from the local answer model of the privacy guard (vLLM, kira/PRIVACY-GUARD.md)
 LOCAL_MODEL = "vllm/kira-answer"
+# GUARD_EXEMPT=true: the agent's requests use the virtual key that the privacy guard does not check
+# (BIFROST_EXEMPT_API_KEY = vk-librechat-exempt) on own endpoints "Bifrost Direkt …" – only for the group
+# GUARD_EXEMPT_GROUP in groups.env (all other groups get these endpoints removed)
+EXEMPT_LABEL = "Direkt"
+EXEMPT_AGENTS, EXEMPT_MODELS = [], []
 BIFROST_JSON = os.environ.get("BIFROST_JSON", "/opt/bifrost/config/bifrost.json")
 TITLE_MODEL = "anthropic/claude-haiku-5-5"
 TITLE_ALIAS = "kira/title"                          # with the privacy guard (title_alias in bifrost.json)
@@ -366,6 +371,15 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         want_docs = is_yes(a.get("DOCS", "false"), "DOCS", where)
         want_templates = is_yes(a.get("TEMPLATES", "false"), "TEMPLATES", where)
         confidential = is_yes(a.get("CONFIDENTIAL", "false"), "CONFIDENTIAL", where)
+        exempt = is_yes(a.get("GUARD_EXEMPT", "false"), "GUARD_EXEMPT", where)
+        if exempt and not setup["PRIVACY_GUARD"]:
+            notes.append(f"{where}: GUARD_EXEMPT=true without effect – the privacy guard is off")
+            exempt = False
+        if exempt and confidential:
+            fail(f"{where}: GUARD_EXEMPT=true and CONFIDENTIAL=true contradict each other – a confidential agent "
+                 "always answers with the local model.")
+        if exempt and is_yes(a.get("IMAGES"), "IMAGES", where):
+            fail(f"{where}: GUARD_EXEMPT=true is not possible for the image agent (stored agent, its own endpoint).")
         # code interpreter (also documents): only if switched on in setup.sh, otherwise silently without
         with_code = is_yes(a.get("CODE", "false"), "CODE", where) and setup.get("_code_ready", False)
         if with_code:
@@ -441,9 +455,16 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         if uses_docs or uses_templates:
             docs[name] = {"label": title, "docs": uses_docs, "templates": uses_templates,
                           "confidential": confidential}
-        if model not in models:
+        if exempt:
+            # own endpoint with the key the guard does not check – the model is not added to the checked endpoints
+            EXEMPT_AGENTS.append(name)
+            if model not in EXEMPT_MODELS:
+                EXEMPT_MODELS.append(model)
+            notes.append(f"{where}: GUARD_EXEMPT – requests without the privacy check (image generation, speech and "
+                         "titles stay as they are)")
+        elif model not in models:
             models.append(model)
-        preset = {"endpoint": fixed_endpoint_name(model), "model": model}
+        preset = {"endpoint": exempt_endpoint_name(model) if exempt else fixed_endpoint_name(model), "model": model}
         if a.get("TEMPERATURE"):
             try:
                 temp = float(a["TEMPERATURE"].replace(",", "."))
@@ -506,6 +527,7 @@ def load_groups(specs, notes):
     raw = read_env(path)
     admin_group = raw.pop("ADMIN_GROUP", "")
     builder_group = raw.pop("BUILDER_GROUP", "")
+    exempt_group = raw.pop("GUARD_EXEMPT_GROUP", "")
     if not GROUP_RE.match(admin_group):
         fail(f"{where}: ADMIN_GROUP={admin_group!r} – name of the admins' Keycloak group (e.g. kira-admins).")
     known = all_agent_names(agents_dir)
@@ -548,8 +570,35 @@ def load_groups(specs, notes):
         fail(f"{where}: no group defined.")
     if admin_group.lower() in seen:
         fail(f"{where}: ADMIN_GROUP={admin_group!r} must not also be listed as a group with agents.")
+    # agents without the privacy check (GUARD_EXEMPT=true): only in the group GUARD_EXEMPT_GROUP (and for the admins)
+    hidden_endpoints = {}
+    if EXEMPT_AGENTS:
+        if not exempt_group:
+            fail(f"{where}: agents with GUARD_EXEMPT=true ({', '.join(EXEMPT_AGENTS)}) need GUARD_EXEMPT_GROUP=<the only "
+                 "Keycloak group that may use them> (e.g. kira-users-guard-exempt).")
+        if exempt_group not in groups:
+            fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} must also be listed as a group with its agents "
+                 f"({exempt_group}=…).")
+        for g, lst in groups.items():
+            wrong = [i["name"] for i in lst if i["name"] in EXEMPT_AGENTS]
+            if g != exempt_group and wrong:
+                fail(f"{where}: group {g!r} lists {', '.join(wrong)} – agents with GUARD_EXEMPT=true are only allowed in "
+                     f"GUARD_EXEMPT_GROUP ({exempt_group}).")
+        if not any(i["name"] in EXEMPT_AGENTS for i in groups[exempt_group]):
+            notes.append(f"{where}: {exempt_group} lists none of the agents with GUARD_EXEMPT=true")
+        names = sorted({exempt_endpoint_name(m) for m in EXEMPT_MODELS})
+        # the other groups do not even get these endpoints (also not via a hand-made request)
+        hidden_endpoints = {g: names for g in groups if g != exempt_group}
+    elif exempt_group and exempt_group not in groups:
+        fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} is not listed as a group with agents.")
+    if exempt_group and not GROUP_RE.match(exempt_group):
+        fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} – allowed are letters, digits, . _ - (max. 64 characters).")
     # users in several groups get the group with the most agents (tie: order in the file)
     priority = sorted(order, key=lambda g: (-size[g], order.index(g)))
+    if EXEMPT_AGENTS and priority.index(exempt_group) > 0:
+        bigger = [g for g in priority[:priority.index(exempt_group)]]
+        notes.append(f"{where}: members of {exempt_group} who are also in {', '.join(bigger)} get that group "
+                     f"(more agents) – and no agent without the privacy check; list all their agents in {exempt_group}")
     # own agents: BUILDER_GROUP = may build (yes/no), builder.<model group>=<models> = which models
     if builder_raw and not builder_group:
         fail(f"{where}: builder.… lines need BUILDER_GROUP=<Keycloak group of the users who may build agents> "
@@ -597,7 +646,8 @@ def load_groups(specs, notes):
                 mods.append(model)
     # without one of these groups (or ADMIN_GROUP) in the token: no login, and the role USER sees no agent
     return {"enabled": True, "priority": priority, "admin_group": admin_group, "builder_group": builder_group,
-            "roles": groups, "endpoint": ENDPOINT, "builders": builders, "builder_endpoints": builder_endpoints}
+            "roles": groups, "endpoint": ENDPOINT, "builders": builders, "builder_endpoints": builder_endpoints,
+            "exempt_group": exempt_group if EXEMPT_AGENTS else "", "hidden_endpoints": hidden_endpoints}
 
 
 def provider_of(model):
@@ -631,6 +681,13 @@ def fixed_endpoint_name(model):
     """Endpoint of a fixed agent: "Bifrost" for Claude, "Bifrost OpenAI" etc. for other providers (no cache_control)."""
     prov = eff_provider(model)
     return ENDPOINT if prov == "anthropic" else f"{ENDPOINT} {PROVIDER_LABELS.get(prov, prov.capitalize())}"
+
+
+def exempt_endpoint_name(model):
+    """Endpoint of an agent without the privacy check: "Bifrost Direkt", "Bifrost Direkt OpenAI" …"""
+    prov = eff_provider(model)
+    base = f"{ENDPOINT} {EXEMPT_LABEL}"
+    return base if prov == "anthropic" else f"{base} {PROVIDER_LABELS.get(prov, prov.capitalize())}"
 
 
 _ALLOWED = None
@@ -745,6 +802,11 @@ def main():
             "X-LibreChat-User-Id": "{{LIBRECHAT_USER_ID}}",
         }
 
+    if EXEMPT_AGENTS and not setup["AGENT_GROUPS"]:
+        fail(f"GUARD_EXEMPT=true ({', '.join(EXEMPT_AGENTS)}) needs agents per group (AGENT_GROUPS=true) – otherwise "
+             "every user would see these agents. GUARD_EXEMPT_GROUP in agents/groups.env names the only group.")
+    if EXEMPT_AGENTS and not lc.get("BIFROST_EXEMPT_API_KEY"):
+        fail("GUARD_EXEMPT=true, but BIFROST_EXEMPT_API_KEY is missing in env/librechat.env – run setup.sh.")
     plan = load_groups(specs, notes) if setup["AGENT_GROUPS"] else {"enabled": False}
     image_agent_id = setup.get("_image_agent_id")
     custom = [endpoint]
@@ -764,6 +826,15 @@ def main():
         ep = variant(fixed_endpoint_name(ep_models[0]), ep_models)
         if prov == "vllm":
             ep["titleModel"] = LOCAL_MODEL         # CONFIDENTIAL agents: titles local as well
+        custom.append(ep)
+    # agents without the privacy check: the same endpoints with the key the guard does not check; titles directly from
+    # TITLE_MODEL (the alias kira/title is resolved by the guard, which these requests bypass)
+    for prov in sorted({eff_provider(m) for m in EXEMPT_MODELS}):
+        ep_models = [m for m in EXEMPT_MODELS if eff_provider(m) == prov]
+        ep = variant(exempt_endpoint_name(ep_models[0]), ep_models)
+        ep["apiKey"] = "${BIFROST_EXEMPT_API_KEY}"
+        ep["titleModel"] = TITLE_MODEL
+        ep["modelDisplayLabel"] = "KIRA"
         custom.append(ep)
     extra_endpoints = []          # (name, models) – image agent and builder providers
     if setup["IMAGE_GENERATION"]:
@@ -1035,6 +1106,9 @@ def main():
         for g in plan["priority"]:
             print(f"  Group {g}: {', '.join(labels[i['name']] for i in plan['roles'][g])}")
         print(f"  Group {plan['admin_group']} (admins): all agents")
+        if plan.get("exempt_group"):
+            print(f"  Without the privacy check (GUARD_EXEMPT): {', '.join(labels[n] for n in EXEMPT_AGENTS)} – only "
+                  f"{plan['exempt_group']} (and the admins)")
         print("  without one of these groups: no login, no agent")
         print(f"  Own agents: members of {plan['builder_group']} (plus {plan['admin_group']}) with the models of "
               "their model groups:")
