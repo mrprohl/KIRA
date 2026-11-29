@@ -660,6 +660,51 @@ done
 REPL=$(printf '%s\n' $REPL | sed '/^$/d' | sort -u | tr '\n' ' ' | sed 's/ $//')
 setup_set MODEL_REPLACEMENTS "$REPL"
 [ -n "$REPL" ] && info "Replacement models (Bifrost routing): $REPL"
+# Fallback per chat model (Bifrost rules fb-…, generated on every run by scripts/model-fallbacks.py): the same model at
+# the other OpenAI provider (OpenAI ↔ Azure OpenAI), then Claude ↔ GPT. Models without such a default (e.g. an Azure
+# deployment with its own name) are asked once – MODEL_FALLBACKS in env/setup.env, "=none" = no fallback.
+CHAT_MODELS=""
+for m in "${!USED_BY[@]}"; do
+  [[ ${USED_BY[$m]} =~ agent|model\ groups|titles|document\ sync ]] && CHAT_MODELS="$CHAT_MODELS $m"
+done
+fallback_env() {
+  MODELS="$CHAT_MODELS" HAVE_PROVIDERS="$HAVE_PROVIDERS" AZURE_DEPLOYMENTS="$(setup_get AZURE_DEPLOYMENTS)" \
+  IMAGE_MODELS="$(is_true IMAGE_GENERATION && image_id)" MODEL_REPLACEMENTS="$(setup_get MODEL_REPLACEMENTS)" \
+  AZURE_FALLBACK_OUT="$(is_true AZURE_FALLBACK_OUT && echo true || echo false)" \
+  MODEL_FALLBACKS="$FB" python3 -I "$KIRA/scripts/model-fallbacks.py" "$1"
+}
+if [[ " $HAVE_PROVIDERS " == *" azure "* ]]; then
+  ensure_yesno AZURE_FALLBACK_OUT "Fallback from Azure OpenAI to OpenAI or Claude when Azure fails? (no = Azure models fall back only to other Azure deployments – data stays in the Azure region)"
+fi
+FB=" $(setup_get MODEL_FALLBACKS) "
+for m in $(fallback_env missing); do
+  info "Model $m (${USED_BY[$m]:-replacement model}) has no fallback if its provider fails."
+  # example: a model of another provider (outages hit a whole provider)
+  ex=""
+  for p in $HAVE_PROVIDERS; do
+    [ "$p" = "${m%%/*}" ] && continue
+    case $p in
+      anthropic) ex="anthropic/claude-sonnet-5-5" ;;
+      openai) ex="openai/gpt-6.1-sol" ;;
+      azure) d=$(setup_get AZURE_DEPLOYMENTS); ex="azure/${d%%,*}" ;;
+    esac
+    break
+  done
+  while :; do
+    ask_optional val "Fallback model for $m (available: $HAVE_PROVIDERS${ex:+ – e.g. $ex}; empty = none)"
+    if [ -z "$val" ]; then FB="$FB$m=none "; break; fi
+    if [[ $val =~ $GUARD_MODEL_RE ]] && [[ " $HAVE_PROVIDERS " == *" ${val%%/*} "* ]] && [ "$val" != "$m" ]; then
+      if [[ ${val%%/*} == azure ]] && [[ ",$(setup_get AZURE_DEPLOYMENTS)," != *",${val#azure/},"* ]]; then
+        echo "  azure/${val#azure/}: no such deployment (AZURE_DEPLOYMENTS: $(setup_get AZURE_DEPLOYMENTS))." >&2; continue
+      fi
+      FB="$FB$m=$val "; break
+    fi
+    echo "  Form provider/model with an available provider ($HAVE_PROVIDERS), not the model itself." >&2
+  done
+done
+FB=$(printf '%s\n' $FB | sed '/^$/d' | sort -u | tr '\n' ' ' | sed 's/ $//')
+setup_set MODEL_FALLBACKS "$FB"
+FALLBACK_CHAINS=$(fallback_env chains) || die "fallback chains could not be computed (scripts/model-fallbacks.py)."
 if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
   # test mode: the checks go through Bifrost with an own virtual key that the guard does not check
   [ -n "$(env_get "$BIFROST/env/bifrost.env" VK_GUARD)" ] || env_set "$BIFROST/env/bifrost.env" VK_GUARD "sk-bf-$(random_hex 24)"
@@ -704,10 +749,6 @@ import json, os, sys
 b = lambda k: float(os.environ[k])
 claude = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
 gpt = ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"]
-def fallback(rid, name, prio, provider, model, target):
-    return {"id": rid, "name": name, "enabled": True, "scope": "global", "priority": prio,
-            "cel_expression": f'provider == "{provider}" && model.endsWith("{model}")',
-            "targets": [{"weight": 1}], "fallbacks": [target]}
 def vk(vid, name, desc, env, configs, rate=None):
     d = {"id": vid, "name": name, "description": desc, "value": f"env.{env}", "is_active": True,
          "calendar_aligned": True, "provider_configs": configs}
@@ -737,15 +778,7 @@ cfg = {
       {"id": "budget-librechat-1M", "max_limit": b("B_LC_1M"), "reset_duration": "1M", "virtual_key_id": "vk-librechat"},
     ],
     "rate_limits": [],
-    "routing_rules": [
-      fallback("fb-claude-sonnet", "Fallback Claude Sonnet → GPT-6.1 Sol", 110, "anthropic", "claude-sonnet-5-5", "openai/gpt-6.1-sol"),
-      fallback("fb-claude-opus", "Fallback Claude Opus → GPT-6 Astra", 120, "anthropic", "claude-opus-5-5", "openai/gpt-6-astra"),
-      fallback("fb-claude-haiku", "Fallback Claude Haiku → GPT-6 Luna", 130, "anthropic", "claude-haiku-5-5", "openai/gpt-6-luna"),
-      fallback("fb-gpt-astra", "Fallback GPT-6 Astra → Claude Opus", 140, "openai", "gpt-6-astra", "anthropic/claude-opus-5-5"),
-      fallback("fb-gpt-sol", "Fallback GPT-6.1 Sol → Claude Sonnet", 150, "openai", "gpt-6.1-sol", "anthropic/claude-sonnet-5-5"),
-      fallback("fb-gpt-terra", "Fallback GPT-6.1 Terra → Claude Sonnet", 160, "openai", "gpt-6.1-terra", "anthropic/claude-sonnet-5-5"),
-      fallback("fb-gpt-luna", "Fallback GPT-6 Luna → Claude Haiku", 170, "openai", "gpt-6-luna", "anthropic/claude-haiku-5-5")
-    ],
+    "routing_rules": [],   # fallback (fb-…) and replacement (rp-…) rules: generated on every run below
     "virtual_keys": [
       vk("vk-librechat", "librechat", "KIRA (LibreChat) incl. document search, images, speech", "VK_LIBRECHAT",
          [pc("anthropic", list(claude)), pc("openai", list(gpt))])
@@ -811,7 +844,7 @@ GUARD_TEST_ON=$GUARD_TEST_ON GUARD_TEST_PRIVACY_MODEL=$(setup_get GUARD_TEST_PRI
 GUARD_TEST_SAFETY_MODEL=$(setup_get GUARD_TEST_SAFETY_MODEL) \
 GUARD_TEST_B1D=$(setup_get GUARD_TEST_BUDGET_1D) GUARD_TEST_B1M=$(setup_get GUARD_TEST_BUDGET_1M) \
 GUARD_KEY_PROVIDERS=$GUARD_KEY_PROVIDERS \
-HAVE_PROVIDERS=$HAVE_PROVIDERS MODEL_REPLACEMENTS=$(setup_get MODEL_REPLACEMENTS) \
+HAVE_PROVIDERS=$HAVE_PROVIDERS MODEL_REPLACEMENTS=$(setup_get MODEL_REPLACEMENTS) FALLBACK_CHAINS=$FALLBACK_CHAINS \
 AZURE_DEPLOYMENTS=$(setup_get AZURE_DEPLOYMENTS) IMAGE_ID=$(is_true IMAGE_GENERATION && image_id) \
 GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_get GUARD_PRIVACY_URL) \
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
@@ -1012,8 +1045,9 @@ else:
     c.pop("plugins", None)
 # Model providers that are not set up (no key): removed; their models go to the replacement models from setup.env
 # (MODEL_REPLACEMENTS "provider/model=provider/model …") – one routing rule per model, the virtual keys may use the
-# replacement instead. The fallback rules between Claude and OpenAI stay only while both are set up.
+# replacement instead.
 repl = dict(x.split("=", 1) for x in E["MODEL_REPLACEMENTS"].split() if "=" in x)
+chains = json.loads(E.get("FALLBACK_CHAINS") or "{}")   # {"<model>": ["<fallback>", …]}
 for prov in ("anthropic", "openai"):
     if prov not in have:
         provs.pop(prov, None)
@@ -1042,7 +1076,8 @@ for v in gov.get("virtual_keys", []):
         allow(v, target)
     if not v["provider_configs"]:
         print(f"WARNING: virtual key {v.get('id')} has no model left (provider missing, no replacement).")
-rules = [r for r in gov.get("routing_rules", []) if not str(r.get("id", "")).startswith("rp-")]
+# fb-… and rp-… are generated here on every run; own rules (other ids) stay
+rules = [r for r in gov.get("routing_rules", []) if not str(r.get("id", "")).startswith(("rp-", "fb-"))]
 def rule_ok(r):
     provs_in = set(re.findall(r'provider == "([a-z]+)"', r.get("cel_expression", "")))
     provs_in |= {f.split("/", 1)[0] for f in r.get("fallbacks", []) if isinstance(f, str)}
@@ -1053,10 +1088,39 @@ for i, (src, dst) in enumerate(sorted(repl.items())):
     dp, dm = dst.split("/", 1)
     if not missing(sp) or missing(dp):
         continue
-    rules.append({"id": f"rp-{i + 1}", "name": f"Replacement {src} → {dst}", "enabled": True, "scope": "global",
-                  "priority": 10 + i, "cel_expression": f'provider == "{sp}" && model.endsWith("{sm}")',
-                  "targets": [{"provider": dp, "model": dm, "weight": 1}]})
+    rule = {"id": f"rp-{i + 1}", "name": f"Replacement {src} → {dst}", "enabled": True, "scope": "global",
+            "priority": 10 + i, "cel_expression": f'provider == "{sp}" && model.endsWith("{sm}")',
+            "targets": [{"provider": dp, "model": dm, "weight": 1}]}
+    if chains.get(dst):                # the replacement falls back like the model itself
+        rule["fallbacks"] = chains[dst]
+    rules.append(rule)
+# Fallback per chat model in use (scripts/model-fallbacks.py): on any error of the provider (outage, overload, rate
+# limit, unknown model) Bifrost tries the chain in order. Not for the checks of the privacy guard (vk-guard): they stay
+# with the provider chosen for them.
+for i, (m, chain) in enumerate(sorted(chains.items())):
+    mp, mm = m.split("/", 1)
+    if not chain or missing(mp):
+        continue
+    rules.append({"id": f"fb-{i + 1}", "name": f"Fallback {m} → {', '.join(chain)}", "enabled": True,
+                  "scope": "global", "priority": 100 + i,
+                  "cel_expression": f'provider == "{mp}" && (model == "{mm}" || model.endsWith("/{mm}"))'
+                                    ' && virtual_key_id != "vk-guard"',
+                  "targets": [{"weight": 1}], "fallbacks": chain})
 gov["routing_rules"] = rules
+# fallback targets: known to their provider and allowed for every virtual key that may use the model
+targets = {t for chain in chains.values() for t in chain}
+for t in targets:
+    tp, tm = t.split("/", 1)
+    keys = provs.get(tp, {}).get("keys") or []
+    if tp != "azure" and keys and keys[0].get("models") and tm not in keys[0]["models"]:
+        keys[0]["models"].append(tm)
+for v in gov.get("virtual_keys", []):
+    if v.get("id") == "vk-guard":
+        continue
+    may = {f"{pc.get('provider')}/{n}" for pc in v.get("provider_configs", []) for n in pc.get("allowed_models", [])}
+    for m in sorted(may):
+        for t in chains.get(m, []):
+            allow(v, t)
 # Own provider key for the checks (GUARD_KEY_PROVIDERS): key <provider>-guard next to <provider>-main, vk-guard may use
 # only that key, all other virtual keys only the main key – so the checks show up separately at the provider.
 # Switched off: the -guard keys are removed and the virtual keys may use all keys again.

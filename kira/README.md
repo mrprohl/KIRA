@@ -446,9 +446,29 @@ agents, titles and summaries, embeddings, images, speech, image transcription of
 privacy guard – and asks for a **replacement model** of an available provider. The agent files stay unchanged: Bifrost
 redirects the request with a routing rule (`rp-…` in `bifrost.json`, e.g. `openai/gpt-6.1-terra` → `azure/gpt-mini`),
 the virtual keys may use the replacement, and LibreChat puts the agent on the endpoint of the replacement (no Claude
-prompt caching for other providers). The fallback rules between Claude and OpenAI (`fb-…`) stay only while both are set
-up. The answers are stored in `MODEL_REPLACEMENTS` in `env/setup.env` (`provider/model=provider/model …`) – to change
-one, edit or delete it there and run `setup.sh` again. Embeddings, images and speech can stay without replacement
+prompt caching for other providers). The answers are stored in `MODEL_REPLACEMENTS` in `env/setup.env`
+(`provider/model=provider/model …`) – to change one, edit or delete it there and run `setup.sh` again.
+
+**Fallbacks:** `setup.sh` generates one fallback rule per chat model in use on every run (`fb-…` in `bifrost.json`,
+computed by `scripts/model-fallbacks.py`; replacement rules `rp-…` get the fallbacks of their target). On any error of
+the provider – outage, overload, rate limit, unknown model – Bifrost tries the chain in order:
+
+1. the same model at the other OpenAI provider: `openai/<model>` → `azure/<model>` if Azure OpenAI has a deployment of
+   that name, `azure/<model>` → `openai/<model>` if the deployment is named like an OpenAI model (also for the image
+   model, e.g. `azure/gpt-image-2` ↔ `openai/gpt-image-2`);
+2. the other provider family: Claude Sonnet ↔ GPT-6.1 Sol, Opus ↔ GPT-6 Astra, Haiku ↔ GPT-6 Luna, GPT-6.1 Terra →
+   Claude Sonnet.
+
+A model without such a default (e.g. an Azure deployment with its own name, a new model in an agent) is asked once;
+the answer is stored in `MODEL_FALLBACKS` (`provider/model=provider/model[,provider/model] …`, `=none` = no fallback).
+With Azure OpenAI, `setup.sh` asks whether Azure models may fall back to OpenAI or Claude (`AZURE_FALLBACK_OUT`) –
+`no` keeps them on other Azure deployments, so the data stays in the Azure region (e.g. an EU data zone); a fallback to
+another provider changes where the request is processed. Fallback targets are allowed for every virtual key that may
+use the model. Not for the checks of the privacy guard
+(`vk-guard`), the local model (`vllm`) and an exhausted budget (HTTP 402). Own rules with other ids in the Bifrost web
+interface stay untouched; `fb-…` and `rp-…` are replaced on every run.
+
+Embeddings, images and speech can stay without replacement
 (Anthropic has none of them) – these functions then do not work.
 
 ## Operations
