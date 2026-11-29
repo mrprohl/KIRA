@@ -27,7 +27,8 @@ FLAGS = [("WEB_SEARCH", ("Websuche", "Web search")), ("FILE_SEARCH", ("Suche in 
          ("INTRANET", ("Intranet-Suche (Onyx)", "Intranet search (Onyx)")), ("DOCS", ("Eigener Dokumentenordner (NAS)", "Own document folder (NAS)")),
          ("TEMPLATES", ("Vorlagen für Dokumente", "Templates for documents")), ("CODE", ("Code-Ausführung und Dokumente", "Code execution and documents")),
          ("CONFIDENTIAL", ("Vertraulich: nur das lokale Modell", "Confidential: local model only")),
-         ("GUARD_EXEMPT", ("Ohne Prüfung durch den Privacy Guard", "Not checked by the privacy guard")),
+         ("GUARD_EXEMPT", ("Ohne Prüfung durch den Privacy Guard (nur für die Gruppe, die ungeprüfte Agenten sehen darf)",
+                           "Not checked by the privacy guard (only for the group that may see unchecked agents)")),
          ("DEFAULT", ("Vorausgewählt", "Preselected")), ("ENABLED", ("Sichtbar", "Visible"))]
 AGENT_ORDER = ["NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
                "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "IMAGES", "DOCS", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT",
@@ -460,6 +461,18 @@ def page_groups(ctx, values=None):
               f'<tbody>{"".join(rows)}</tbody></table></div><input type="hidden" name="rows" value="{len(names)}">')
     model_groups = "\n".join(f"{name}={','.join(models)}" for name, models in g["model_groups"].items())
     disabled = "" if ctx.role == "admin" else " disabled"
+    unchecked = [a["env"].get("TITLE") or a["env"].get("NAME", "") for a in cfg.get("agents", []) if a["env"].get("GUARD_EXEMPT") == "true"]
+    which = (tr("Zurzeit: ", "At present: ") + ", ".join(unchecked) + ".") if unchecked \
+        else tr("Zurzeit ist das bei keinem Agenten eingeschaltet.", "At present no agent has it switched on.")
+    exempt_help = tr(
+        "Die Gruppe schaltet keine Prüfung ab. Ungeprüft laufen nur die Agenten, bei denen unter „Agenten“ der Schalter "
+        "„Ohne Prüfung durch den Privacy Guard“ an ist – und nur diese Gruppe (und die Admins) sieht sie. " + which + " Alle anderen Agenten "
+        "prüft der Privacy Guard auch für diese Gruppe. Die Gruppe muss oben als Zeile stehen. Das erste Einschalten braucht einmal "
+        "setup.sh auf dem Server: Es fragt nach einem eigenen Budget für diese Agenten.",
+        "The group switches no check off. Only the agents with the switch \"Not checked by the privacy guard\" under \"Agents\" run "
+        "unchecked – and only this group (and the admins) sees them. " + which + " The privacy guard checks all other agents for this "
+        "group as well. The group must be a row above. Switching it on for the first time needs setup.sh on the server once: it asks "
+        "for a budget of their own for these agents.")
     body = f"""<form class="form form-wide" method="post" action="/groups/save">{ctx.csrf_field()}
 {ui.section(tr("Wer sieht welchen Agenten", "Who sees which agent"), matrix,
             tr("Eine Zeile je Keycloak-Gruppe; eine Zeile mit leerem Namen wird entfernt. Wer in mehreren Gruppen ist, bekommt die mit "
@@ -468,9 +481,8 @@ def page_groups(ctx, values=None):
                "agents. Admins see all agents."))}
 {ui.section(tr("Besondere Gruppen", "Special groups"),
             _field(tr("Gruppe der Admins", "Group of the admins"), "admin", g["admin"], attrs="required")
-            + _field(tr("Gruppe für Agenten ohne Privacy-Guard-Prüfung (leer = keine)", "Group for agents without the privacy guard check (empty = none)"), "exempt", g["exempt"],
-                     tr("Agenten mit „Ohne Prüfung durch den Privacy Guard“ sieht nur diese Gruppe; sie muss oben als Zeile stehen.",
-                        "Agents with \"Not checked by the privacy guard\" are shown to this group only; it must be a row above.")))}
+            + _field(tr("Gruppe, die ungeprüfte Agenten sehen darf (leer = niemand)", "Group that may see unchecked agents (empty = nobody)"), "exempt", g["exempt"],
+                     exempt_help))}
 {ui.section(tr("Eigene Agenten (Modellsteuerung)", "Own agents (model control)"),
             _field(tr("Gruppe, die eigene Agenten bauen darf (leer = niemand)", "Group that may build own agents (empty = nobody)"), "builder", g["builder"])
             + f'<label for="model_groups">{e(tr("Modellgruppen: Gruppe=Modell,Modell", "Model groups: group=model,model"))}</label>'
