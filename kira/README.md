@@ -124,12 +124,48 @@ With Keycloak in the LAN (`KEYCLOAK_INTERNAL_IP`) LibreChat gets no internet at 
 
 MongoDB, Meilisearch, pgvector, the RAG API and all databases have no internet access.
 
+## System requirements
+
+### KIRA server
+
+The base is always installed; each optional module adds to it. The values are guide values for a few dozen users,
+derived from the memory limits of the containers and the module guides – check them in operation
+(`docker stats`, `df -h`).
+
+| Module | vCPU | RAM | Disk | Further requirements |
+|---|---|---|---|---|
+| **Base** (LibreChat, Bifrost, web search, Caddy) – always | 4 | 8 GB | 60 GB | Ubuntu Server (24.04 LTS recommended), Docker with Compose ≥ 2.20, `python3`, `curl`, `openssl`; ports 80 and 443 free; as a VM CPU type `host` (AVX for MongoDB); Keycloak realm with a client for KIRA; API key for at least one provider (Anthropic, OpenAI, Azure OpenAI) |
+| Onyx (intranet search, `ONYX_ENABLED`) | + 4 | + 16 GB | + 90 GB | `vm.max_map_count=262144` (OpenSearch); SharePoint app registration for the connector |
+| Documents per agent (`DOCS_ENABLED`) | – | + 1 GB (sync up to 2 GB) | about 1 GB per agent (copy) + index in Onyx | **needs Onyx**; NAS share with SMB 2/3 and a read-only account, port 445 from the KIRA server; Keycloak client `kira-docs`; for scans, photos and handwriting an image model: cloud (budget) or local (vLLM server `kira-vision`, GPU server below) |
+| Code interpreter (`CODE_INTERPRETER`) | – (more parallel runs need more cores) | + 2 GB per parallel run + 2 GB (default 4 runs → + 10 GB) | + 30 GB | hardware virtualisation `/dev/kvm` (bare metal or a VM with nested virtualisation, **not** an LXC container), Compose ≥ 2.24, `git`, internet for the build (GitHub, Docker Hub, package mirrors) |
+| Templates (`TEMPLATES=true` on an agent) | – | – | – | documents per agent **and** code interpreter |
+| Images, speech (`IMAGE_GENERATION`, `SPEECH`) | – | – | – | only provider costs (image and speech models at OpenAI or Azure OpenAI) |
+| Privacy guard (`PRIVACY_GUARD`) | – | – | a few GB for the Bifrost image built on the server | GPU servers in the LAN (below) – or the test mode with cloud models, then no GPU; internet for the image build (GitHub, Go modules, Docker Hub) |
+| Agents per group (`AGENT_GROUPS`) | – | – | – | Keycloak groups and the mapper `groups` |
+| Monitoring (`UPTIME_KUMA`), Slack | – | – | – | an existing Uptime Kuma instance (push monitors) or a Slack incoming webhook – both optional |
+
+Examples: base only 4 vCPU, 8 GB RAM, 60 GB; with Onyx and documents 8 vCPU, 25 GB RAM, 150 GB + 1 GB per agent;
+everything (Onyx, documents, code interpreter with 4 runs) 8 vCPU, 35 GB RAM, 180 GB + 1 GB per agent. Backups
+(`/var/backups/kira`, 14 days) need extra disk on top – depending on uploads and the Onyx database.
+
+### GPU servers (only privacy guard or local image model)
+
+Separate servers in the LAN, never the KIRA server – each with an NVIDIA driver, the NVIDIA Container Toolkit and Docker
+with Compose ≥ 2.20 ([vllm/README.md](../vllm/README.md)). GPU memory per instance (weights plus room for the cache):
+
+| Instance | Model (proposal) | GPU memory |
+|---|---|---|
+| `kira-privacy` | `Qwen/Qwen3.5-35B-A3B` | BF16 (weights about 70 GB): one GPU with 80 GB alone; FP8 variant (about 35 GB): from 48 GB |
+| `kira-safety` | `Qwen/Qwen3Guard-Gen-8B` | weights about 16 GB: from 24 GB |
+| `kira-embedding` | `Qwen/Qwen3-Embedding-0.6B` (better search: `-8B`) | 0.6B (about 1.2 GB): from 8 GB; 8B (about 16 GB): from 24 GB |
+| `kira-answer` | `Qwen/Qwen3.8-Flash-Next-FP8` | weights about 173 GiB: several GPUs with tensor parallelism (e.g. 4 × 80 GB); fallback `Qwen/Qwen3.8-27B` with fewer GPUs |
+| `kira-vision` (documents, `DOCS_VISION_MODE=local`, optional) | a vision model, e.g. from the Qwen-VL series | depends on the model; can share a GPU with another instance |
+
+The privacy guard needs the first four; without them use the test mode (`GUARD_TEST=true`, PRIVACY-GUARD.md).
+
 ## Installation
 
-Requirements: Ubuntu Server (24.04 LTS recommended), Docker with Compose ≥ 2.20, `python3`, `curl`, `openssl`; about
-8 GB RAM without Onyx, 24 GB with Onyx. With the code interpreter additionally: hardware virtualisation (`/dev/kvm` –
-bare metal or a VM with nested virtualisation, **not** an LXC container), Compose ≥ 2.24, `git`, about 2 GB RAM per
-parallel code run (`CODE_PARALLEL`, default 4) and 30 GB disk for its images. Ports 80 and 443 must be free. The certificates live in the volume `caddy_data` and survive a reinstall.
+Requirements: section "System requirements". The certificates live in the volume `caddy_data` and survive a reinstall.
 
 ```bash
 unzip -o kira-stack.zip -d /opt          # creates /opt/caddy, bifrost, kira, websearch, onyx, codeinterpreter, docs – on the server

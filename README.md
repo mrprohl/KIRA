@@ -44,7 +44,7 @@ The folders are extracted to `/opt` on the server, one Docker Compose stack each
 
 ## Documentation
 
-- [kira/README.md](kira/README.md) – overview, settings, agents, groups, troubleshooting
+- [kira/README.md](kira/README.md) – overview, system requirements per module, settings, agents, groups, troubleshooting
 - [kira/INSTALL.md](kira/INSTALL.md) – installation step by step
 - [kira/NETWORK.md](kira/NETWORK.md) – networks and containers
 - [kira/SECURITY.md](kira/SECURITY.md) – security review

@@ -34,8 +34,8 @@ Have ready (do not paste into chats or tickets):
       running first (step 1b)
 - [ ] decision: code interpreter yes/no – Python in a KVM sandbox, documents (Word, Excel, PowerPoint, PDF) directly
       in the chat (`codeinterpreter/README.md`)
-- [ ] **server:** Ubuntu Server 24.04 LTS, fixed address <KIRA-IP>, 4 vCPU, 8 GB RAM, 60 GB disk (Onyx and code
-      interpreter: see below). As a VM: CPU type `host` (AVX for MongoDB) and, for the code interpreter, **nested
+- [ ] **server:** Ubuntu Server 24.04 LTS, fixed address <KIRA-IP>, 4 vCPU, 8 GB RAM, 60 GB disk (more per optional
+      module: `/opt/kira/README.md`, section "System requirements"). As a VM: CPU type `host` (AVX for MongoDB) and, for the code interpreter, **nested
       virtualisation** on the hypervisor – check on the server: `ls -l /dev/kvm` exists
 
 Only if Onyx is used:
