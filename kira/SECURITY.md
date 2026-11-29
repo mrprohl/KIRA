@@ -94,7 +94,9 @@ No critical finding. The controls are listed by area below; some small residual 
   only after an unlock with a reason, every access in a chained audit log. Changes (agents, groups, models) are
   requests in a queue: a script on the host checks them against a fixed list of files and forms, runs `setup.sh` and
   puts the files back if it refuses – a compromised interface can at most request what an admin could, never
-  write a secret, a script or a switch such as the LAN block – [admin/README.md](../admin/README.md).
+  read a secret, write a script, or change a protected setting (allowed IPs, LAN block, privacy guard, logging –
+  only with `ADMIN_EDIT_PROTECTED=true`, set on the server). The first installation in the browser
+  (`setup.sh --web`) listens on 127.0.0.1 only and asks for a one-time code – [admin/README.md](../admin/README.md).
 - LAN block (`kira-egress-firewall`): containers with internet cannot reach the LAN or the host. Exceptions:
   DNS servers of the host (port 53), Keycloak on port 443 – **only for LibreChat, Onyx and the documents' login
   service** – and the NAS on port 445 **only for the document sync** (which gets nothing else).

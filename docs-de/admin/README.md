@@ -4,8 +4,8 @@ Eine Weboberfläche für alle, die KIRA betreiben: Läuft alles, was kostet es, 
 gefunden – und, nur nach einer Freischaltung mit Begründung, was in einem Chat stand. Eigene Domain, nur für erlaubte
 IPs, Anmeldung über Keycloak. Schalter: `ADMIN_ENABLED` in `/opt/kira/env/setup.env` (fragt `setup.sh`).
 
-**Diese Fassung liest alles und ändert Agenten, Gruppen und Modelle.** Die übrigen Einstellungen und ein
-Installationsassistent im Browser folgen in der nächsten Stufe – bis dahin bleibt dafür `setup.sh` der Weg.
+Sie liest alles und ändert Agenten, Gruppen, Modelle und Einstellungen; auch die Erstinstallation kann im Browser
+laufen (`bash /opt/kira/setup.sh --web`, [Installation](../kira/INSTALL.md), Schritt 3).
 
 | Seite | Zeigt | Quelle |
 |---|---|---|
@@ -20,6 +20,7 @@ Installationsassistent im Browser folgen in der nächsten Stufe – bis dahin bl
 | Agenten | alle Agenten mit Modell, Fähigkeiten, Gruppen; bearbeiten, anlegen, ausblenden, löschen | Dateien des Servers |
 | Gruppen | welche Keycloak-Gruppe welchen Agenten sieht (Matrix), Admin-Gruppe, Gruppe für Agenten ohne Privacy Guard, Builder-Gruppe und Modellgruppen | `agents/groups.env` |
 | Modelle | Modelle der Anbieter, kleines Modell, Modellmapping (Ersatzmodelle, Fallbacks), Preise | `models.env`, `env/setup.env` |
+| Einstellungen | jeder Schalter und Wert, nach dem `setup.sh` fragt, in zehn Abschnitten; Schlüssel der Anbieter, von Slack und Uptime Kuma (nur schreibend) | `env/setup.env` |
 | Änderungen | Aufträge, die auf den Server warten, das Ergebnis jeder Änderung mit der Ausgabe des Servers, Zurücknehmen | der Server |
 
 ## Personenbezogene Daten: Pseudonyme und Freischaltungen
@@ -63,7 +64,8 @@ Eine Änderung geht diesen Weg:
    | `kira/agents/NN-name.env`, `.md`, `.en.md`, Symbole (PNG, JPEG, WebP) | jede andere Datei, jeder Pfad außerhalb von `kira/agents` |
    | `kira/agents/groups.env` | Geheimnisse (`env/*.env`), `setup.sh`, Skripte, Compose-Dateien |
    | `kira/env/models.env` (die Modellnamen aus `models.env`) | andere Schlüssel |
-   | in `kira/env/setup.env`: `MODEL_FALLBACKS`, `MODEL_REPLACEMENTS`, `AZURE_FALLBACK_OUT` | jeder andere Schalter (Domains, IPs, LAN-Sperre, Privacy Guard …) |
+   | in `kira/env/setup.env`: die in `admin/app/kiraadmin/settings.json` beschriebenen Einstellungen, jede in ihrer festen Form, und das Modellmapping | jeder andere Schlüssel; **geschützte Einstellungen** (unten), solange der Server es nicht erlaubt |
+   | dort benannte Schlüssel und Geheimnisse – an `setup.sh` übergeben, Anbieter-Schlüssel sowie Slack- und Uptime-Kuma-URLs zusätzlich in ihre env-Datei geschrieben | ein Geheimnis lesen; jedes andere Geheimnis |
 
    Nichts aus einem Auftrag wird ausgeführt. Das Skript sichert die bisherigen Dateien, schreibt die neuen und startet
    `bash /opt/kira/setup.sh --apply` – dieselben Prüfungen wie auf der Konsole (Agenten, Gruppen, Modelle gegen
@@ -73,13 +75,31 @@ Eine Änderung geht diesen Weg:
    „Zurücknehmen“ stellt die Dateien einer Änderung als neue, geprüfte Änderung wieder her (der Server bewahrt die
    letzten 50 auf).
 
+**Geschützte Einstellungen.** Einige Einstellungen entscheiden, wer was erreicht oder was aufgezeichnet wird: die
+erlaubten IPs von Admin-Oberfläche, Bifrost, Onyx und LLM-API, die Admin-Oberfläche selbst (an/aus, Domain,
+Prüfer-Gruppe), die LAN-Sperre, der Privacy Guard (an/aus, Testbetrieb, Modus) und ob Nutzer und Chat-Inhalte in
+Bifrost protokolliert werden. Die Oberfläche zeigt sie, kann sie aber nicht ändern – eine gestohlene Admin-Sitzung
+oder ein Fehler in der Oberfläche darf den Server nicht öffnen. Geändert werden sie in `env/setup.env` auf dem
+Server; oder man erlaubt es der Oberfläche dort mit `ADMIN_EDIT_PROTECTED=true` (eine Entscheidung, die nur auf dem
+Server getroffen werden kann).
+
+**Schlüssel und Geheimnisse** lassen sich eintragen, nie lesen: Die Seite zeigt nur, ob einer gespeichert ist. Ein
+neuer Wert reist im Auftrag (eine Datei, die nur die Oberfläche und root lesen können, nach höchstens einer Minute
+weg), erreicht `setup.sh` als Antwort und steht nie im Ergebnis oder im Protokoll. Anbieter-Schlüssel (Anthropic,
+OpenAI, Azure), der Slack-Webhook und die Uptime-Kuma-URLs lassen sich jederzeit ersetzen; die übrigen Geheimnisse
+(Keycloak-Client-Secrets, NAS-Kennwort, Onyx-Schlüssel, vLLM-Schlüssel) werden nur beim ersten Einschalten ihrer
+Funktion verwendet – später ändern: auf dem Server.
+
+Nicht in der Oberfläche: Budgets (Bifrost-Oberfläche), externe Dienste mit eigenem Schlüssel, Versionen
+(`versions.env`, [Aktualisieren](../kira/UPDATING.md)) und der Keycloak-Client von KIRA.
+
 Gut zu wissen:
 
 - Das Anwenden dauert etwa eine Minute und startet LibreChat kurz neu – laufende Antworten brechen ab. Änderungen
   sammeln, statt in der Arbeitszeit viele einzelne zu schicken.
 - `setup.sh --apply` fragt nichts. Ein Modell ohne bekannten Fallback bekommt keinen (Warnung in der Ausgabe – unter
-  Modelle einen setzen); eine Änderung, die eine Antwort braucht, die nur der Server geben kann (z. B. ein
-  Anbieter-Schlüssel für einen neuen Anbieter), bricht mit diesem Hinweis ab und wird zurückgenommen.
+  Modelle einen setzen); eine Änderung, der noch eine Antwort fehlt (z. B. eine Funktion ohne ihr Geheimnis
+  eingeschaltet), bricht mit der Frage in der Ausgabe ab und wird zurückgenommen – Feld ausfüllen und erneut senden.
 - Eine in der Oberfläche bearbeitete Datei wird in fester Reihenfolge geschrieben, ohne die Kommentare der
   mitgelieferten Datei.
 - Neue Agenten bekommen eines der vorhandenen Symbole; eigene Symboldateien werden auf dem Server nach
@@ -121,6 +141,7 @@ Gut zu wissen:
 | `ADMIN_UI_GROUP` | wird nicht gefragt. Wer sich anmelden darf: Standard mit Agenten je Gruppe `ADMIN_GROUP` aus `agents/groups.env` (`kira-admins`), sonst die Client-Rolle `admin` |
 | `ADMIN_AUDITOR_GROUP` | wird nicht gefragt. Optionale zweite Gruppe (oder Rolle), die nur lesen darf |
 | `ADMIN_GUARD_DAYS` | wird nicht gefragt. Wie lange die Entscheidungen des Privacy Guards für die Oberfläche aufbewahrt werden (Standard 180) |
+| `ADMIN_EDIT_PROTECTED` | wird nicht gefragt und nur hier auf dem Server gesetzt. `true` lässt die Oberfläche auch die geschützten Einstellungen ändern (Standard: aus) |
 
 ### Keycloak-Client `kira-admin`
 

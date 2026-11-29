@@ -16,15 +16,19 @@ trap 'echo "Error: setup.sh line $LINENO – command: $BASH_COMMAND" >&2' ERR
 
 # --update: pull newer images for the tags in env/versions.env (also the ones without a fixed version, e.g. latest).
 # Without it, images are only pulled when they are missing (a changed tag) – a run never updates anything by the way.
-# --apply: run without questions (used by scripts/admin-apply.py for changes made in the admin interface): the stacks are
-# started, a model without a fallback gets none, and any other question stops the run – it needs an answer on the server.
+# --apply: run without questions (used by scripts/admin-apply.py for changes made in the admin interface and by the
+# installation in the browser): the stacks are started, a model without a fallback gets none, and any other question
+# stops the run – it needs an answer on the server. Answers to questions that are not stored in env/setup.env (keys,
+# secrets, budgets) can be handed over in a file KIRA_ANSWERS (lines NAME=value, NAME = the variable of the question).
+# --web: the first installation in the browser instead of the questions here (scripts/install-wizard.py).
 UPDATE=false
 APPLY=false
 for arg in "$@"; do
   case $arg in
     --update) UPDATE=true ;;
     --apply) APPLY=true ;;
-    -h|--help) echo "Usage: bash /opt/kira/setup.sh [--update] [--apply]   (--update: pull newer images for the tags in env/versions.env; --apply: no questions, start the stacks)"; exit 0 ;;
+    --web) exec python3 -I "$(dirname "$0")/scripts/install-wizard.py" ;;
+    -h|--help) echo "Usage: bash /opt/kira/setup.sh [--update] [--apply] [--web]   (--update: pull newer images for the tags in env/versions.env; --apply: no questions, start the stacks; --web: first installation in the browser)"; exit 0 ;;
     *) echo "Error: unknown option $arg (bash /opt/kira/setup.sh --help)" >&2; exit 2 ;;
   esac
 done
@@ -55,13 +59,35 @@ SAFE_RE='^[][A-Za-z0-9 ._:/@,+=?&%~-]*$'
 unattended() {   # unattended <prompt> – with --apply: the answer "empty" where that is harmless, otherwise stop
   case $1 in
     "Fallback model for "*) warn "no fallback set for ${1#Fallback model for } – choose one under Models in the admin interface."; return 0 ;;
+    "Replacement model for "*"empty = none"*) return 0 ;;          # optional function of a missing provider: stays off
+    "Name of the external service"*) return 0 ;;                 # external services are added on the console
   esac
   die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $1"
+}
+# answers handed over with --apply (KIRA_ANSWERS): NAME=value per line, NAME = the variable of the question
+declare -A ANSWERS=() ANSWER_USED=()
+load_answers() {
+  local k v
+  [ "$APPLY" = true ] && [ -n "${KIRA_ANSWERS:-}" ] && [ -f "$KIRA_ANSWERS" ] || return 0
+  while IFS='=' read -r k v; do
+    [[ $k =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && ANSWERS[$k]=$v
+  done < "$KIRA_ANSWERS"
+}
+answered() {   # answered <variable> <prompt> – sets ANSWER; false if there is none. An answer is used once: a question
+  local v      # that comes again did not accept it
+  [[ -v ANSWERS[$1] ]] || return 1
+  [ -z "${ANSWER_USED[$1]:-}" ] || die "the answer given for this question is not valid: $2"
+  v=${ANSWERS[$1]}
+  [[ $v =~ $SAFE_RE ]] || die "the answer given for this question contains characters that are not allowed: $2"
+  ANSWER_USED[$1]=1; ANSWER=$v
 }
 
 ask() {   # ask <variable> <prompt> [secret] – required, no default
   local __var=$1 __prompt=$2 __secret=${3:-} __val=""
-  [ "$APPLY" = true ] && die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $__prompt"
+  if [ "$APPLY" = true ]; then
+    if answered "$__var" "$__prompt" && [ -n "$ANSWER" ]; then printf -v "$__var" '%s' "$ANSWER"; return 0; fi
+    die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $__prompt"
+  fi
   while [ -z "$__val" ]; do
     if [ -n "$__secret" ]; then read -rsp "$__prompt: " __val; echo; else read -rp "$__prompt: " __val; fi
     __val=$(printf '%s' "$__val" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
@@ -74,7 +100,10 @@ ask() {   # ask <variable> <prompt> [secret] – required, no default
 
 ask_optional() {   # ask_optional <variable> <prompt> [secret] – empty input allowed
   local __var=$1 __prompt=$2 __secret=${3:-} __val=""
-  if [ "$APPLY" = true ]; then unattended "$__prompt"; printf -v "$__var" '%s' ""; return 0; fi
+  if [ "$APPLY" = true ]; then
+    if answered "$__var" "$__prompt"; then printf -v "$__var" '%s' "$ANSWER"; return 0; fi
+    unattended "$__prompt"; printf -v "$__var" '%s' ""; return 0
+  fi
   while :; do
     if [ -n "$__secret" ]; then read -rsp "$__prompt: " __val; echo; else read -rp "$__prompt: " __val; fi
     __val=$(printf '%s' "$__val" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
@@ -87,8 +116,13 @@ ask_optional() {   # ask_optional <variable> <prompt> [secret] – empty input a
 ask_yesno() {   # ask_yesno <variable> <prompt> – sets true/false
   local __var=$1 __prompt=$2 __val=""
   if [ "$APPLY" = true ]; then
-    [ "$__var" = START ] || die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $__prompt"
-    printf -v "$__var" 'true'; return 0
+    if [ "$__var" = START ]; then
+      # KIRA_NO_START=1: write everything, start nothing (tests)
+      if [ "${KIRA_NO_START:-}" = 1 ]; then printf -v "$__var" 'false'; else printf -v "$__var" 'true'; fi
+      return 0
+    fi
+    if answered "$__var" "$__prompt" && [[ $ANSWER =~ ^(true|false)$ ]]; then printf -v "$__var" '%s' "$ANSWER"; return 0; fi
+    die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $__prompt"
   fi
   while :; do
     read -rp "$__prompt (yes/no): " __val
@@ -101,6 +135,12 @@ ask_yesno() {   # ask_yesno <variable> <prompt> – sets true/false
 
 ask_number() {   # ask_number <variable> <prompt>
   local __v=""
+  if [ "$APPLY" = true ]; then
+    answered "$1" "$2" || die "this change needs an answer that only the server can give – run bash /opt/kira/setup.sh there once. Question: $2"
+    __v=${ANSWER/,/.}
+    [[ $__v =~ ^[0-9]+([.][0-9]+)?$ ]] || die "the answer given for this question is not a number: $2"
+    printf -v "$1" '%s' "$__v"; return 0
+  fi
   while :; do
     ask __v "$2"
     __v=${__v/,/.}
@@ -142,6 +182,7 @@ setup_has() { grep -q "^$1=" "$SETUP_ENV" 2>/dev/null; }
 setup_get() { env_get "$SETUP_ENV" "$1"; }
 setup_set() { env_set "$SETUP_ENV" "$1" "$2"; }
 is_true() { [ "$(setup_get "$1")" = "true" ]; }
+load_answers
 
 ensure_text() {     # ensure_text <KEY> <prompt> [regex] [hint]
   local key=$1 prompt=$2 re=${3:-} hint=${4:-} val
@@ -1768,7 +1809,8 @@ if is_true DOCS_ENABLED; then
   CLIENT_SECRET=$(env_get "$LOGIN_ENV" OAUTH2_PROXY_CLIENT_SECRET)
   if [ -z "$CLIENT_SECRET" ]; then
     info "Keycloak client $(setup_get DOCS_CLIENT_ID) for the downloads (docs/README.md, section Keycloak) – tab Credentials."
-    ask CLIENT_SECRET "Keycloak: client secret of the client $(setup_get DOCS_CLIENT_ID) (downloads of the documents), tab Credentials" secret
+    ask DOCS_CLIENT_SECRET "Keycloak: client secret of the client $(setup_get DOCS_CLIENT_ID) (downloads of the documents), tab Credentials" secret
+    CLIENT_SECRET=$DOCS_CLIENT_SECRET
   fi
   COOKIE_SECRET=$(env_get "$LOGIN_ENV" OAUTH2_PROXY_COOKIE_SECRET); COOKIE_SECRET=${COOKIE_SECRET:-$(random_hex 16)}
   exclude="_archiv"; [ -n "$(setup_get DOCS_EXCLUDE)" ] && exclude="$exclude,$(setup_get DOCS_EXCLUDE)"

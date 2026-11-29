@@ -153,6 +153,18 @@ config = {"time": now.isoformat(timespec="seconds"), "agents": agents,
           "mapping": env_file(os.path.join(KIRA, "env", "setup.env"),
                               {"MODEL_FALLBACKS", "MODEL_REPLACEMENTS", "AZURE_FALLBACK_OUT"}.__contains__),
           "allowed_models": sorted(allowed)}
+# all settings of the schema (admin/app/kiraadmin/settings.json) with their current values – no secrets: of those
+# only whether one is stored
+try:
+    schema = json.load(open("/opt/admin/app/kiraadmin/settings.json", encoding="utf-8"))
+    keys = {f["key"] for s in schema["sections"] for f in s["fields"]}
+    config["settings"] = env_file(os.path.join(KIRA, "env", "setup.env"), keys.__contains__)
+    config["protected_editable"] = env_file(os.path.join(KIRA, "env", "setup.env"),
+                                            "ADMIN_EDIT_PROTECTED".__eq__).get("ADMIN_EDIT_PROTECTED") == "true"
+    config["secrets_set"] = sorted(s["id"] for s in schema["secrets"] if s.get("file")
+                                   and env_file(os.path.join("/opt", s["file"]), s["key"].__eq__).get(s["key"]))
+except (OSError, ValueError, KeyError):
+    pass
 write(os.path.join(DATA, "config.json"), json.dumps(config, ensure_ascii=False))
 
 # privacy guard: new decisions since the last run. Docker prefixes every line with its time, always in the form

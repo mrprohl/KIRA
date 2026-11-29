@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "admin", "app"))
 os.environ.setdefault("KIRA_LANGUAGE", "de")
 TMP = tempfile.mkdtemp(prefix="kiraadmin-")
 
-from kiraadmin import audit, common, demo, sources, web  # noqa: E402
+from kiraadmin import audit, common, demo, settings, sources, web  # noqa: E402
 
 UTC = datetime.timezone.utc
 
@@ -336,6 +336,49 @@ class ManageTests(unittest.TestCase):
         self.assertIn("Modell=Wert", self.post("/models/save", dict(models, MODEL_PRICES="claude=teuer"))[2])
         unchanged = dict(models, ANTHROPIC_MODELS="claude-sonnet-5-5 claude-opus-5-5 claude-haiku-5-5", MODEL_FALLBACKS="")
         self.assertIn("nichts geändert", self.post("/models/save", unchanged)[2])
+
+
+class SettingsTests(unittest.TestCase):
+    """The settings page: one description for the form, the checks and the host side."""
+
+    @classmethod
+    def setUpClass(cls):
+        ManageTests.setUpClass.__func__(cls)
+
+    post, confirm = ManageTests.post, ManageTests.confirm
+
+    def test_every_section_renders_and_protected_fields_are_locked(self):
+        schema = settings.load()
+        keys = [f["key"] for s in schema["sections"] for f in s["fields"]]
+        self.assertEqual(len(keys), len(set(keys)))
+        for s in schema["sections"]:
+            status, _, page = self.site.request("GET", f"/settings?s={s['id']}", user=self.admin)
+            self.assertEqual(status, 200, s["id"])
+            for f in s["fields"]:
+                self.assertIn(f'name="{f["key"]}"', page)
+        page = self.site.request("GET", "/settings?s=privacy", user=self.admin)[2]
+        self.assertRegex(page, r'name="LAN_BLOCK" value="true" checked disabled')
+        self.assertNotIn("sk-ant", page)
+
+    def test_change_becomes_a_request_the_host_accepts(self):
+        base = {"_section": "use", "LOGIN_DURATION": "12h", "AGENT_GROUPS": "true", "MESSAGE_LIMIT": "30", "CHAT_RETENTION": "90d"}
+        page = self.post("/settings/save", dict(base, MESSAGE_LIMIT="viele", PRIVACY_URL="intranet/datenschutz"))[2]
+        self.assertIn("eine Zahl von 0 bis 1000", page)
+        self.assertIn("eine Adresse mit https://", page)
+        self.assertIn('value="12h"', page)                                                    # the input is kept
+        req = self.confirm(self.post("/settings/save", base)[2])
+        self.assertEqual(req["ops"], [{"op": "settings", "values": {"LOGIN_DURATION": "12h", "MESSAGE_LIMIT": "30"}}])   # only what changed
+        # a switch with its fields and a key; the key is not shown and not in the audit log
+        page = self.post("/settings/save", {"_section": "monitoring", "SLACK": "true", "UPTIME_KUMA": "true",
+                                            "secret_KUMA_HEALTH": "https://kuma.example.org/api/push/abc123", "secret_SLACK_URL": ""})[2]
+        self.assertNotIn("abc123", page.replace(re.search(r'name="payload" value="([^"]+)"', page).group(1), ""))
+        req = self.confirm(page)
+        self.assertEqual(req["ops"], [{"op": "settings", "values": {"UPTIME_KUMA": "true"}},
+                                      {"op": "secret", "id": "KUMA_HEALTH", "value": "https://kuma.example.org/api/push/abc123"}])
+        self.assertNotIn("abc123", open(self.site.app.audit.path, encoding="utf-8").read())
+        # protected fields are ignored even if a form sends them
+        page = self.post("/settings/save", {"_section": "privacy", "LAN_BLOCK": "", "SEND_USER_HEADERS": "", "LOG_CHAT_CONTENT": "true"})[2]
+        self.assertIn("nichts geändert", page)
 
 
 class ChatSourceTests(unittest.TestCase):

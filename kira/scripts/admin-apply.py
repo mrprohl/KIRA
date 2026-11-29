@@ -16,7 +16,13 @@
 # Operations:  {"op": "write", "path": …, "text": …}      text file (agent settings, instruction, groups, models)
 #              {"op": "image", "path": …, "data": <base64>}   agent icon (PNG, JPEG, WebP)
 #              {"op": "delete", "path": …}
-#              {"op": "setenv", "values": {KEY: value}}        some keys of kira/env/setup.env (SETUP_KEYS)
+#              {"op": "setenv", "values": {KEY: value}}        model mapping in kira/env/setup.env (SETUP_KEYS)
+#              {"op": "settings", "values": {KEY: value}}      settings of kira/env/setup.env, each in the form of
+#                                                              admin/app/kiraadmin/settings.json; protected ones (allowed
+#                                                              IPs, LAN block, privacy guard …) only with
+#                                                              ADMIN_EDIT_PROTECTED=true in env/setup.env
+#              {"op": "secret", "id": …, "value": …}           a key or secret of that schema: handed to setup.sh as an
+#                                                              answer and, where it is stored in a file, written there
 #              {"op": "revert", "id": <request id>}            put the files of an earlier change back
 #
 #   admin-apply.py            process the queue once
@@ -37,6 +43,11 @@ import sys
 import time
 
 ROOT = os.path.realpath(os.environ.get("KIRA_ROOT", "/opt"))   # tests use a copy
+# the description of the settings is part of the package (root-owned), shared with the interface
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "admin", "app"))
+from kiraadmin import settings as schema_mod  # noqa: E402
+
+SCHEMA = schema_mod.load()
 ADMIN = os.path.join(ROOT, "admin")
 PENDING = os.path.join(ADMIN, "queue", "pending")
 DATA = os.path.join(ADMIN, "data")
@@ -142,6 +153,32 @@ def validate(req):
                 if key not in SETUP_KEYS or not isinstance(value, str) or not re.match(SETUP_KEYS[key], value):
                     raise Rejected(f"setup.env: {key} cannot be set this way")
             plan.append(("setenv", "kira/env/setup.env", dict(values)))
+        elif kind == "settings":
+            values = op.get("values")
+            if not isinstance(values, dict) or not values:
+                raise Rejected("settings without values")
+            for key, value in values.items():
+                field = SCHEMA["fields"].get(key)
+                try:
+                    ok = field is not None and isinstance(value, str) and schema_mod.check(field, value) == value
+                except schema_mod.Invalid:
+                    ok = False
+                if not ok:
+                    raise Rejected(f"setup.env: {str(key)[:40]} is unknown or its value has the wrong form")
+                if field.get("protected") and not protected_allowed():
+                    raise Rejected(f"setup.env: {key} is protected – it can only be changed on the server "
+                                   "(or set ADMIN_EDIT_PROTECTED=true in env/setup.env)")
+            plan.append(("setenv", "kira/env/setup.env", dict(values)))
+        elif kind == "secret":
+            secret = SCHEMA["secret_ids"].get(op.get("id"))
+            value = op.get("value")
+            try:
+                ok = secret is not None and isinstance(value, str) and schema_mod.check_secret(secret, value) == value
+            except schema_mod.Invalid:
+                ok = False
+            if not ok or (not value and not secret.get("optional")):
+                raise Rejected("secret: unknown name or a value in the wrong form")
+            plan.append(("secret", secret["id"], value))
         elif kind == "revert":
             if len(ops) != 1 or not ID_RE.match(str(op.get("id", ""))):
                 raise Rejected("revert stands alone and names a request id")
@@ -149,6 +186,15 @@ def validate(req):
         else:
             raise Rejected(f"unknown operation {str(kind)[:30]!r}")
     return plan
+
+
+def protected_allowed():
+    """ADMIN_EDIT_PROTECTED=true in env/setup.env – a decision made on the server, never through the interface."""
+    try:
+        with open(os.path.join(ROOT, "kira", "env", "setup.env"), encoding="utf-8") as fh:
+            return any(re.fullmatch(r'ADMIN_EDIT_PROTECTED="?true"?', line.strip()) for line in fh)
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------- files
@@ -224,8 +270,24 @@ def restore(folder):
     return sorted(manifest)
 
 
+def secret_file(secret_id):
+    """Relative path of the env file a secret is stored in, if it has one and the file exists."""
+    secret = SCHEMA["secret_ids"][secret_id]
+    if secret.get("file") and os.path.isfile(os.path.join(ROOT, secret["file"])):
+        return secret["file"]
+    return None
+
+
 def apply_plan(plan):
+    """Write the files; returns the answers for setup.sh (keys and secrets it asks for when they are missing)."""
+    answers = {}
     for kind, path, content in plan:
+        if kind == "secret":
+            answers[path] = content
+            target = secret_file(path)
+            if target:
+                set_env(inside(target), {SCHEMA["secret_ids"][path]["key"]: content})
+            continue
         full = inside(path)
         if kind == "write":
             write_file(full, content, 0o600 if path.startswith("kira/env/") else 0o644)
@@ -234,16 +296,36 @@ def apply_plan(plan):
                 os.unlink(full)
         elif kind == "setenv":
             set_env(full, content)
+    return answers
 
 
-def run(cmd, timeout):
-    """Run a fixed command; (exit code, last lines of its output)."""
+def run(cmd, timeout, answers=None):
+    """Run a fixed command; (exit code, last lines of its output). answers: {name: value} for setup.sh's questions,
+    handed over in a file only root can read and removed afterwards."""
+    env, answers_file = dict(os.environ), None
+    if answers is not None:
+        # a question setup.sh may ask for an optional key gets the answer "empty" unless the request brought one
+        answers = dict({s["id"]: "" for s in SCHEMA["secrets"] if s.get("optional")}, **answers)
+        answers_file = os.path.join(ADMIN, f".answers-{os.getpid()}")
+        fd = os.open(answers_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.writelines(f"{k}={v}\n" for k, v in answers.items())
+        env["KIRA_ANSWERS"] = answers_file
     try:
-        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                              timeout=timeout, check=False)        # cmd is a constant of this script, never from a request
         out, code = res.stdout.decode("utf-8", "replace"), res.returncode
     except subprocess.TimeoutExpired as err:
         out, code = (err.stdout or b"").decode("utf-8", "replace") + "\n(timeout)", 124
+    finally:
+        if answers_file:
+            try:
+                os.unlink(answers_file)
+            except OSError:
+                pass
+    for value in (answers or {}).values():                # a secret never reaches the result the interface shows
+        if len(value) >= 8:
+            out = out.replace(value, "…")
     lines = [ln for ln in out.splitlines() if ln.strip()]
     return code, "\n".join(lines[-40:])[-6000:]
 
@@ -261,6 +343,7 @@ def process(req_file):
     started = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     entry = {"id": os.path.basename(req_file)[:-5][:16], "actor": "?", "title": "?", "time": started, "files": []}
     try:
+        answers = {}
         req = read_request(req_file)
         entry.update(id=str(req.get("id", entry["id"]))[:16], actor=str(req.get("actor", "?"))[:300],
                      title=str(req.get("title", "?"))[:300], requested=str(req.get("time", ""))[:40])
@@ -274,17 +357,18 @@ def process(req_file):
             folder = backup(entry["id"], paths)
             restore(source)
         else:
-            paths = sorted({p for _, p, _ in plan})
+            paths = sorted({p for k, p, _ in plan if k != "secret"} | {secret_file(p) for k, p, _ in plan
+                                                                         if k == "secret" and secret_file(p)})
             folder = backup(entry["id"], paths)
-            apply_plan(plan)
-        entry["files"] = paths
+            answers = apply_plan(plan)
+        entry["files"] = paths + [f"({p})" for k, p, _ in plan if k == "secret"]
     except Rejected as err:
         entry.update(status="rejected", log=str(err))
         return entry
     except OSError as err:
         entry.update(status="rejected", log=f"file error: {err.strerror}")
         return entry
-    code, log = run(SETUP_CMD, 3600)
+    code, log = run(SETUP_CMD, 3600, answers)
     if code == 0:
         entry.update(status="ok", log=log)
     else:

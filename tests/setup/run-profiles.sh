@@ -112,5 +112,19 @@ if [ $# -eq 0 ]; then
   out=$(timeout 60 bash /opt/kira/setup.sh --apply < /dev/null 2>&1); rc=$?
   if [ $rc -eq 1 ] && grep -q "needs an answer that only the server can give" <<<"$out"; then printf '%-14s %s\n' "--apply" "ok"
   else printf '%-14s %s\n' "--apply" "FAILED (exit $rc – expected a stop at the first question)"; failed=1; fi
+  # the installation in the browser (setup.sh --web): every step like a person, then setup.sh --apply without starting
+  reset_opt; fake_images
+  log=$OUT/setup-web.log; result=ok
+  timeout 600 python3 "$ROOT/tests/setup/wizard_test.py" > "$log" 2>&1 || result="FAILED ($(tail -1 "$log" | cut -c1-200))"
+  if [ "$result" = ok ] && [ -d "$ROOT/tests/librechat/node_modules" ]; then
+    node "$ROOT/tests/librechat/validate.js" /opt/kira/config/librechat.yaml >> "$log" 2>&1 || result="FAILED (librechat.yaml rejected by LibreChat's schema)"
+  fi
+  if [ "$result" = ok ]; then
+    for s in caddy bifrost kira websearch onyx docs admin; do
+      docker compose -f "/opt/$s/docker-compose.yml" config -q >> "$log" 2>&1 || result="FAILED (docker compose config of /opt/$s)"
+    done
+  fi
+  [ "$result" = ok ] || failed=1
+  printf '%-14s %s\n' "--web" "$result"
 fi
 [ $failed -eq 0 ] || { echo "At least one profile failed – logs in $OUT." >&2; exit 1; }

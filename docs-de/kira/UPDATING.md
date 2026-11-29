@@ -145,6 +145,10 @@ die Datenbanken von Bifrost und LibreChat direkt – deren Updates wiegen schwer
       `ADMIN_TEST_PG_DSN`).
 - [ ] **Nach einem LibreChat-Update:** Seiten Nutzung und Chats – Personen, Unterhaltungen je Agent (Feld `spec` der
       Unterhaltungen), Nachrichten (Felder `text` / `content`). Eine Unterhaltung nach einer Freischaltung öffnen.
+- [ ] **Eine neue oder geänderte Frage in `setup.sh`:** in `admin/app/kiraadmin/settings.json` nachtragen (Form,
+      Abschnitt, Schalter, von dem sie abhängt) – sonst zeigt die Seite Einstellungen sie nicht, und die Installation
+      im Browser bleibt an dieser Frage stehen. Die Setup-Profile fahren die Installation im Browser von Anfang bis
+      Ende durch (`--web`).
 - [ ] **Nach einer Änderung der Logzeile des Privacy Guards** (`guard.go`): `scripts/admin-collect.sh` wertet sie aus;
       die Setup-Profile testen das mit Beispielzeilen (`tests/setup/stub/docker`).
 

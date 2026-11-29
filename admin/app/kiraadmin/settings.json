@@ -1,0 +1,1259 @@
+{
+ "sections": [
+  {
+   "id": "basics",
+   "title": {
+    "de": "Grundlagen",
+    "en": "Basics"
+   },
+   "fields": [
+    {
+     "key": "KIRA_DOMAIN",
+     "type": "domain",
+     "label": {
+      "de": "Domain von KIRA",
+      "en": "Domain of KIRA"
+     },
+     "help": {
+      "de": "Nur der Hostname, ohne https://, z. B. kira.example.com.",
+      "en": "Host name only, without https://, e.g. kira.example.com."
+     },
+     "required": true
+    },
+    {
+     "key": "KIRA_LANGUAGE",
+     "type": "choice",
+     "label": {
+      "de": "Sprache von KIRA",
+      "en": "Language of KIRA"
+     },
+     "help": {
+      "de": "Texte für Nutzer, Anweisungen an die Modelle und Meldungen an Admins.",
+      "en": "Texts for users, instructions to the models and messages to admins."
+     },
+     "choices": [
+      "de",
+      "en"
+     ],
+     "default": "de"
+    },
+    {
+     "key": "KIRA_TIMEZONE",
+     "type": "text",
+     "label": {
+      "de": "Zeitzone",
+      "en": "Time zone"
+     },
+     "help": {
+      "de": "Leer = die Zeitzone des Servers, z. B. Europe/Berlin.",
+      "en": "Empty = the server's time zone, e.g. Europe/Berlin."
+     },
+     "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$"
+    },
+    {
+     "key": "UPSTREAM_PROXY_IP",
+     "type": "ipv4",
+     "label": {
+      "de": "IP eines vorgeschalteten Reverse Proxys",
+      "en": "IP of an upstream reverse proxy"
+     },
+     "help": {
+      "de": "Leer = keiner; KIRA ist dann direkt aus dem Internet erreichbar.",
+      "en": "Empty = none; KIRA is then reachable directly from the internet."
+     }
+    },
+    {
+     "key": "UPSTREAM_PROXY_CERTS",
+     "type": "bool",
+     "label": {
+      "de": "Der vorgeschaltete Proxy holt die Zertifikate",
+      "en": "The upstream proxy gets the certificates"
+     },
+     "when": "UPSTREAM_PROXY_IP!"
+    },
+    {
+     "key": "ACME_EMAIL",
+     "type": "email",
+     "label": {
+      "de": "E-Mail-Adresse für Let's Encrypt",
+      "en": "E-mail address for Let's Encrypt"
+     },
+     "required": true,
+     "unless": "UPSTREAM_PROXY_CERTS"
+    },
+    {
+     "key": "KEYCLOAK_INTERNAL_IP",
+     "type": "ipv4",
+     "label": {
+      "de": "Interne IP des Keycloak-Servers",
+      "en": "Internal IP of the Keycloak server"
+     },
+     "help": {
+      "de": "Leer = normaler DNS. Mit IP erreicht KIRA Keycloak direkt im LAN und bekommt sonst kein Internet.",
+      "en": "Empty = normal DNS. With an IP KIRA reaches Keycloak directly in the LAN and gets no internet otherwise."
+     }
+    }
+   ]
+  },
+  {
+   "id": "use",
+   "title": {
+    "de": "Anmeldung und Nutzung",
+    "en": "Login and use"
+   },
+   "fields": [
+    {
+     "key": "LOGIN_DURATION",
+     "type": "duration",
+     "label": {
+      "de": "Dauer einer Anmeldung",
+      "en": "Duration of a login"
+     },
+     "help": {
+      "de": "8h bis 365d, z. B. 12h oder 90d.",
+      "en": "8h to 365d, e.g. 12h or 90d."
+     },
+     "min": 8,
+     "max": 8760,
+     "default": "30d"
+    },
+    {
+     "key": "AGENT_GROUPS",
+     "type": "bool",
+     "label": {
+      "de": "Agenten je Keycloak-Gruppe",
+      "en": "Agents per Keycloak group"
+     },
+     "help": {
+      "de": "Wer welchen Agenten sieht, steht unter Gruppen. Braucht den Claim „groups“ in Keycloak.",
+      "en": "Who sees which agent is under Groups. Needs the claim \"groups\" in Keycloak."
+     }
+    },
+    {
+     "key": "MESSAGE_LIMIT",
+     "type": "number",
+     "label": {
+      "de": "Nachrichten je Nutzer und Minute",
+      "en": "Messages per user and minute"
+     },
+     "help": {
+      "de": "0 = keine Grenze.",
+      "en": "0 = no limit."
+     },
+     "min": 0,
+     "max": 1000,
+     "default": "20"
+    },
+    {
+     "key": "TERMS_ENABLED",
+     "type": "bool",
+     "label": {
+      "de": "Nutzungsbedingungen bei der ersten Anmeldung",
+      "en": "Terms of use at first login"
+     }
+    },
+    {
+     "key": "PRIVACY_URL",
+     "type": "url",
+     "label": {
+      "de": "Link zur Datenschutzerklärung",
+      "en": "Link to the privacy policy"
+     }
+    },
+    {
+     "key": "HELP_URL",
+     "type": "url",
+     "label": {
+      "de": "Link zur Hilfeseite im Nutzermenü",
+      "en": "Link to the help page in the user menu"
+     }
+    },
+    {
+     "key": "UI_HIDE_EXTRAS",
+     "type": "bool",
+     "label": {
+      "de": "Expertenelemente der Oberfläche ausblenden",
+      "en": "Hide expert elements of the interface"
+     }
+    },
+    {
+     "key": "CHAT_RETENTION",
+     "type": "duration",
+     "label": {
+      "de": "Chats automatisch löschen nach",
+      "en": "Delete chats automatically after"
+     },
+     "help": {
+      "de": "1d bis 365d ab Beginn des Chats; leer = nie.",
+      "en": "1d to 365d from the start of the chat; empty = never."
+     },
+     "min": 24,
+     "max": 8760
+    },
+    {
+     "key": "TEMP_CHAT_RETENTION",
+     "type": "duration",
+     "label": {
+      "de": "Temporäre Chats löschen nach",
+      "en": "Delete temporary chats after"
+     },
+     "min": 1,
+     "max": 8760,
+     "default": "24h"
+    },
+    {
+     "key": "CONTEXT_USAGE",
+     "type": "bool",
+     "label": {
+      "de": "Anzeige „Kontextfenster“ für alle",
+      "en": "Panel \"context window\" for everyone"
+     }
+    },
+    {
+     "key": "COMPACT_AT",
+     "type": "number",
+     "label": {
+      "de": "Lange Chats zusammenfassen ab … Token",
+      "en": "Summarise long chats from … tokens"
+     },
+     "help": {
+      "de": "0 = erst an der Grenze des Modells; sonst mindestens 20000.",
+      "en": "0 = only at the model's limit; otherwise at least 20000."
+     },
+     "min": 0,
+     "max": 1000000,
+     "default": "100000"
+    },
+    {
+     "key": "UPLOAD_MAX_MB",
+     "type": "number",
+     "label": {
+      "de": "Größte Datei in MB",
+      "en": "Largest file in MB"
+     },
+     "min": 1,
+     "max": 50,
+     "default": "20"
+    },
+    {
+     "key": "UPLOAD_MAX_FILES",
+     "type": "number",
+     "label": {
+      "de": "Dateien je Nachricht",
+      "en": "Files per message"
+     },
+     "min": 1,
+     "max": 50,
+     "default": "10"
+    },
+    {
+     "key": "UPLOAD_OFFICE_ONLY",
+     "type": "bool",
+     "label": {
+      "de": "Nur Büro-Dateitypen zulassen",
+      "en": "Allow office file types only"
+     }
+    }
+   ]
+  },
+  {
+   "id": "features",
+   "title": {
+    "de": "Funktionen",
+    "en": "Features"
+   },
+   "fields": [
+    {
+     "key": "IMAGE_GENERATION",
+     "type": "bool",
+     "label": {
+      "de": "Bilder erzeugen",
+      "en": "Image generation"
+     }
+    },
+    {
+     "key": "IMAGE_MODEL",
+     "type": "text",
+     "label": {
+      "de": "Bildmodell in Bifrost",
+      "en": "Image model in Bifrost"
+     },
+     "help": {
+      "de": "openai/<Modell> oder azure/<Deployment>.",
+      "en": "openai/<model> or azure/<deployment>."
+     },
+     "pattern": "^((openai|azure)/)?[A-Za-z0-9][A-Za-z0-9._-]*$",
+     "when": "IMAGE_GENERATION",
+     "required": true
+    },
+    {
+     "key": "SPEECH",
+     "type": "bool",
+     "label": {
+      "de": "Spracheingabe und Sprachausgabe",
+      "en": "Speech input and output"
+     }
+    },
+    {
+     "key": "STT_MODEL",
+     "type": "mname",
+     "label": {
+      "de": "OpenAI-Modell für Spracheingabe",
+      "en": "OpenAI model for speech input"
+     },
+     "when": "SPEECH",
+     "required": true
+    },
+    {
+     "key": "TTS_MODEL",
+     "type": "mname",
+     "label": {
+      "de": "OpenAI-Modell für Sprachausgabe",
+      "en": "OpenAI model for speech output"
+     },
+     "help": {
+      "de": "Leer = keine Sprachausgabe.",
+      "en": "Empty = no speech output."
+     },
+     "when": "SPEECH"
+    },
+    {
+     "key": "TTS_VOICE",
+     "type": "choice",
+     "label": {
+      "de": "Standardstimme",
+      "en": "Default voice"
+     },
+     "when": "SPEECH",
+     "choices": [
+      "",
+      "alloy",
+      "ash",
+      "coral",
+      "echo",
+      "fable",
+      "nova",
+      "onyx",
+      "sage",
+      "shimmer"
+     ]
+    },
+    {
+     "key": "CODE_INTERPRETER",
+     "type": "bool",
+     "label": {
+      "de": "Code-Interpreter",
+      "en": "Code interpreter"
+     },
+     "help": {
+      "de": "KIRA führt Python in einer Sandbox aus. Braucht /dev/kvm; der erste Aufbau dauert 30 Minuten oder länger.",
+      "en": "KIRA runs Python in a sandbox. Needs /dev/kvm; the first build takes 30 minutes or more."
+     }
+    },
+    {
+     "key": "CODE_PARALLEL",
+     "type": "number",
+     "label": {
+      "de": "Gleichzeitige Code-Läufe",
+      "en": "Parallel code runs"
+     },
+     "min": 1,
+     "max": 16,
+     "default": "4",
+     "when": "CODE_INTERPRETER"
+    }
+   ]
+  },
+  {
+   "id": "providers",
+   "title": {
+    "de": "KI-Anbieter und Bifrost",
+    "en": "AI providers and Bifrost"
+   },
+   "fields": [
+    {
+     "key": "AZURE_ENDPOINT",
+     "type": "https_host",
+     "label": {
+      "de": "Azure-OpenAI-Endpunkt",
+      "en": "Azure OpenAI endpoint"
+     },
+     "help": {
+      "de": "Leer = kein Azure OpenAI.",
+      "en": "Empty = no Azure OpenAI."
+     }
+    },
+    {
+     "key": "AZURE_DEPLOYMENTS",
+     "type": "text",
+     "label": {
+      "de": "Azure-Deployments, durch Komma getrennt",
+      "en": "Azure deployments, comma-separated"
+     },
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$",
+     "when": "AZURE_ENDPOINT!",
+     "required": true
+    },
+    {
+     "key": "AZURE_FALLBACK_OUT",
+     "type": "bool",
+     "label": {
+      "de": "Azure-Modelle dürfen auf OpenAI oder Claude ausweichen",
+      "en": "Azure models may fall back to OpenAI or Claude"
+     },
+     "help": {
+      "de": "Aus = die Daten bleiben in der Azure-Region.",
+      "en": "Off = the data stays in the Azure region."
+     },
+     "when": "AZURE_ENDPOINT!"
+    },
+    {
+     "key": "BIFROST_UI_DOMAIN",
+     "type": "domain",
+     "label": {
+      "de": "Domain der Bifrost-Oberfläche",
+      "en": "Domain of the Bifrost web interface"
+     },
+     "required": true
+    },
+    {
+     "key": "BIFROST_UI_ALLOWED_IPS",
+     "type": "iplist",
+     "label": {
+      "de": "Erlaubte IPs der Bifrost-Oberfläche",
+      "en": "Allowed IPs of the Bifrost web interface"
+     },
+     "required": true,
+     "protected": true
+    },
+    {
+     "key": "BIFROST_LOG_RETENTION",
+     "type": "days",
+     "label": {
+      "de": "Bifrost-Logs aufbewahren",
+      "en": "Keep Bifrost logs"
+     },
+     "min": 1,
+     "max": 3650,
+     "default": "90d"
+    },
+    {
+     "key": "LLM_API_DOMAIN",
+     "type": "domain",
+     "label": {
+      "de": "Domain der LLM-API für externe Dienste",
+      "en": "Domain of the LLM API for external services"
+     },
+     "help": {
+      "de": "Leer = keine.",
+      "en": "Empty = none."
+     }
+    },
+    {
+     "key": "LLM_API_ALLOWED_IPS",
+     "type": "iplist",
+     "label": {
+      "de": "Erlaubte IPs der LLM-API",
+      "en": "Allowed IPs of the LLM API"
+     },
+     "when": "LLM_API_DOMAIN!",
+     "required": true,
+     "protected": true
+    }
+   ]
+  },
+  {
+   "id": "privacy",
+   "title": {
+    "de": "Datenschutz und Netz",
+    "en": "Privacy and network"
+   },
+   "fields": [
+    {
+     "key": "SEND_USER_HEADERS",
+     "type": "bool",
+     "label": {
+      "de": "Nutzer (E-Mail, Name) in Bifrost sichtbar",
+      "en": "Users (e-mail, name) visible in Bifrost"
+     },
+     "help": {
+      "de": "Voraussetzung für Kosten je Person. Nur mit Wissen der Nutzer.",
+      "en": "Needed for costs per person. Only with the users' knowledge."
+     },
+     "protected": true
+    },
+    {
+     "key": "LOG_CHAT_CONTENT",
+     "type": "bool",
+     "label": {
+      "de": "Chat-Inhalte in Bifrost protokollieren",
+      "en": "Log chat content in Bifrost"
+     },
+     "help": {
+      "de": "Nur mit Wissen der Nutzer.",
+      "en": "Only with the users' knowledge."
+     },
+     "protected": true
+    },
+    {
+     "key": "LAN_BLOCK",
+     "type": "bool",
+     "label": {
+      "de": "LAN-Sperre",
+      "en": "LAN block"
+     },
+     "help": {
+      "de": "Container mit Internet erreichen weder LAN noch Host – empfohlen.",
+      "en": "Containers with internet reach neither LAN nor host – recommended."
+     },
+     "protected": true
+    }
+   ]
+  },
+  {
+   "id": "guard",
+   "title": {
+    "de": "Privacy Guard",
+    "en": "Privacy guard"
+   },
+   "fields": [
+    {
+     "key": "PRIVACY_GUARD",
+     "type": "bool",
+     "label": {
+      "de": "Privacy Guard",
+      "en": "Privacy guard"
+     },
+     "help": {
+      "de": "Prüft jede Anfrage mit eigenen Modellen (vLLM).",
+      "en": "Checks every request with own models (vLLM)."
+     },
+     "protected": true
+    },
+    {
+     "key": "GUARD_TEST",
+     "type": "bool",
+     "label": {
+      "de": "Testbetrieb ohne eigene GPU-Server",
+      "en": "Test mode without own GPU servers"
+     },
+     "help": {
+      "de": "Die Prüfungen laufen über Cloud-Modelle – die Anfragen verlassen dabei das Haus.",
+      "en": "The checks run on cloud models – the requests leave the house."
+     },
+     "when": "PRIVACY_GUARD",
+     "protected": true
+    },
+    {
+     "key": "GUARD_TEST_PRIVACY_MODEL",
+     "type": "gmodel",
+     "label": {
+      "de": "Testbetrieb: Modell der Datenschutzprüfung",
+      "en": "Test mode: model of the privacy check"
+     },
+     "when": "GUARD_TEST"
+    },
+    {
+     "key": "GUARD_TEST_SAFETY_MODEL",
+     "type": "gmodel",
+     "label": {
+      "de": "Testbetrieb: Modell der Sicherheitsprüfung",
+      "en": "Test mode: model of the safety check"
+     },
+     "when": "GUARD_TEST"
+    },
+    {
+     "key": "GUARD_TEST_BUDGET_1D",
+     "type": "money",
+     "label": {
+      "de": "Testbetrieb: Budget der Prüfungen je Tag (USD)",
+      "en": "Test mode: budget of the checks per day (USD)"
+     },
+     "when": "GUARD_TEST",
+     "required": true
+    },
+    {
+     "key": "GUARD_TEST_BUDGET_1M",
+     "type": "money",
+     "label": {
+      "de": "Testbetrieb: Budget der Prüfungen je Monat (USD)",
+      "en": "Test mode: budget of the checks per month (USD)"
+     },
+     "when": "GUARD_TEST",
+     "required": true
+    },
+    {
+     "key": "GUARD_PRIVACY_URL",
+     "type": "vllm_url",
+     "label": {
+      "de": "vLLM-Adresse der Datenschutzprüfung",
+      "en": "vLLM address of the privacy checker"
+     },
+     "when": "PRIVACY_GUARD",
+     "unless": "GUARD_TEST",
+     "required": true
+    },
+    {
+     "key": "GUARD_SAFETY_URL",
+     "type": "vllm_url",
+     "label": {
+      "de": "vLLM-Adresse der Sicherheitsprüfung",
+      "en": "vLLM address of the safety checker"
+     },
+     "when": "PRIVACY_GUARD",
+     "unless": "GUARD_TEST",
+     "required": true
+    },
+    {
+     "key": "GUARD_EMBEDDING_URL",
+     "type": "vllm_url",
+     "label": {
+      "de": "vLLM-Adresse des Embedding-Modells",
+      "en": "vLLM address of the embedding model"
+     },
+     "when": "PRIVACY_GUARD",
+     "unless": "GUARD_TEST",
+     "required": true
+    },
+    {
+     "key": "GUARD_ANSWER_URL",
+     "type": "vllm_url",
+     "label": {
+      "de": "vLLM-Adresse des lokalen Antwortmodells",
+      "en": "vLLM address of the local answer model"
+     },
+     "when": "PRIVACY_GUARD",
+     "unless": "GUARD_TEST",
+     "required": true
+    },
+    {
+     "key": "GUARD_MODE",
+     "type": "choice",
+     "label": {
+      "de": "Modus",
+      "en": "Mode"
+     },
+     "help": {
+      "de": "observe = nur zählen · inform = ablehnen, was die Strenge ablehnt, sonst Hinweis · enforce = ablehnen oder lokal beantworten.",
+      "en": "observe = only count · inform = refuse what the strictness refuses, otherwise a notice · enforce = refuse or answer locally."
+     },
+     "choices": [
+      "observe",
+      "inform",
+      "enforce"
+     ],
+     "default": "observe",
+     "when": "PRIVACY_GUARD",
+     "protected": true
+    },
+    {
+     "key": "GUARD_PRIVACY_LEVEL",
+     "type": "level",
+     "label": {
+      "de": "Strenge der Datenschutzprüfung (1–10)",
+      "en": "Strictness of the privacy check (1–10)"
+     },
+     "default": "5",
+     "when": "PRIVACY_GUARD"
+    },
+    {
+     "key": "GUARD_SAFETY_LEVEL",
+     "type": "level",
+     "label": {
+      "de": "Strenge der Sicherheitsprüfung (1–10)",
+      "en": "Strictness of the safety check (1–10)"
+     },
+     "default": "5",
+     "when": "PRIVACY_GUARD"
+    },
+    {
+     "key": "GUARD_SLACK",
+     "type": "bool",
+     "label": {
+      "de": "Wöchentliche Zahlen an Slack",
+      "en": "Weekly counts to Slack"
+     },
+     "when": "PRIVACY_GUARD"
+    }
+   ]
+  },
+  {
+   "id": "onyx",
+   "title": {
+    "de": "Intranet-Suche (Onyx)",
+    "en": "Intranet search (Onyx)"
+   },
+   "fields": [
+    {
+     "key": "ONYX_ENABLED",
+     "type": "bool",
+     "label": {
+      "de": "Onyx",
+      "en": "Onyx"
+     },
+     "help": {
+      "de": "Braucht etwa 16 GB zusätzlichen Arbeitsspeicher.",
+      "en": "Needs about 16 GB of additional memory."
+     }
+    },
+    {
+     "key": "ONYX_DOMAIN",
+     "type": "domain",
+     "label": {
+      "de": "Domain der Onyx-Oberfläche",
+      "en": "Domain of the Onyx web interface"
+     },
+     "when": "ONYX_ENABLED",
+     "required": true
+    },
+    {
+     "key": "ONYX_ALLOWED_IPS",
+     "type": "iplist",
+     "label": {
+      "de": "Erlaubte IPs der Onyx-Oberfläche",
+      "en": "Allowed IPs of the Onyx web interface"
+     },
+     "when": "ONYX_ENABLED",
+     "required": true,
+     "protected": true
+    }
+   ]
+  },
+  {
+   "id": "docs",
+   "title": {
+    "de": "Dokumente je Agent",
+    "en": "Documents per agent"
+   },
+   "fields": [
+    {
+     "key": "DOCS_ENABLED",
+     "type": "bool",
+     "label": {
+      "de": "Dokumente vom NAS",
+      "en": "Documents from the NAS"
+     },
+     "help": {
+      "de": "Jeder Agent mit eigenem Ordner durchsucht ihn; braucht Onyx.",
+      "en": "Every agent with a folder of its own searches it; needs Onyx."
+     },
+     "when": "ONYX_ENABLED"
+    },
+    {
+     "key": "DOCS_NAS_HOST",
+     "type": "text",
+     "label": {
+      "de": "NAS-Adresse (Name oder IP)",
+      "en": "NAS address (name or IP)"
+     },
+     "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$",
+     "when": "DOCS_ENABLED",
+     "required": true
+    },
+    {
+     "key": "DOCS_NAS_SHARE",
+     "type": "text",
+     "label": {
+      "de": "Name der Freigabe",
+      "en": "Share name"
+     },
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$",
+     "when": "DOCS_ENABLED",
+     "required": true
+    },
+    {
+     "key": "DOCS_NAS_DOMAIN",
+     "type": "text",
+     "label": {
+      "de": "Windows-Domäne des Kontos",
+      "en": "Windows domain of the account"
+     },
+     "help": {
+      "de": "Leer = lokales NAS-Konto.",
+      "en": "Empty = local NAS account."
+     },
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$",
+     "when": "DOCS_ENABLED"
+    },
+    {
+     "key": "DOCS_NAS_USER",
+     "type": "text",
+     "label": {
+      "de": "Konto mit Leserecht",
+      "en": "Account with read access"
+     },
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$",
+     "when": "DOCS_ENABLED",
+     "required": true
+    },
+    {
+     "key": "DOCS_EXCLUDE",
+     "type": "text",
+     "label": {
+      "de": "Weitere Unterordner auslassen (Komma)",
+      "en": "More sub-folders to skip (comma)"
+     },
+     "pattern": "^[^,\"$`\\\\]+(,[^,\"$`\\\\]+)*$",
+     "when": "DOCS_ENABLED"
+    },
+    {
+     "key": "DOCS_VISION",
+     "type": "bool",
+     "label": {
+      "de": "Scans und Handschrift mit einem Bildmodell lesen",
+      "en": "Read scans and handwriting with an image model"
+     },
+     "when": "DOCS_ENABLED"
+    },
+    {
+     "key": "DOCS_VISION_MODE",
+     "type": "choice",
+     "label": {
+      "de": "Bildmodell",
+      "en": "Image model"
+     },
+     "help": {
+      "de": "cloud = über Bifrost, die Bilder gehen zum Anbieter · local = eigener vLLM-Server.",
+      "en": "cloud = via Bifrost, the images go to the provider · local = own vLLM server."
+     },
+     "choices": [
+      "cloud",
+      "local"
+     ],
+     "default": "cloud",
+     "when": "DOCS_VISION"
+    },
+    {
+     "key": "DOCS_VISION_URL",
+     "type": "vllm_url",
+     "label": {
+      "de": "vLLM-Adresse des lokalen Bildmodells",
+      "en": "vLLM address of the local image model"
+     },
+     "when": "DOCS_VISION_MODE=local",
+     "required": true
+    },
+    {
+     "key": "DOCS_BUDGET_1D",
+     "type": "money",
+     "label": {
+      "de": "Budget des Bildmodells je Tag (USD)",
+      "en": "Budget of the image model per day (USD)"
+     },
+     "when": "DOCS_VISION",
+     "unless": "DOCS_VISION_MODE=local",
+     "required": true
+    },
+    {
+     "key": "DOCS_BUDGET_1M",
+     "type": "money",
+     "label": {
+      "de": "Budget des Bildmodells je Monat (USD)",
+      "en": "Budget of the image model per month (USD)"
+     },
+     "when": "DOCS_VISION",
+     "unless": "DOCS_VISION_MODE=local",
+     "required": true
+    },
+    {
+     "key": "DOCS_DOWNLOAD_LOG",
+     "type": "bool",
+     "label": {
+      "de": "Downloads der Originale protokollieren",
+      "en": "Log downloads of the originals"
+     },
+     "when": "DOCS_ENABLED"
+    },
+    {
+     "key": "DOCS_DOWNLOAD_LOG_DAYS",
+     "type": "days",
+     "label": {
+      "de": "Download-Protokoll aufbewahren",
+      "en": "Keep the download log"
+     },
+     "min": 1,
+     "max": 3650,
+     "default": "90d",
+     "when": "DOCS_DOWNLOAD_LOG"
+    }
+   ]
+  },
+  {
+   "id": "admin",
+   "title": {
+    "de": "Admin-Oberfläche",
+    "en": "Admin interface"
+   },
+   "fields": [
+    {
+     "key": "ADMIN_ENABLED",
+     "type": "bool",
+     "label": {
+      "de": "Admin-Oberfläche",
+      "en": "Admin interface"
+     },
+     "protected": true
+    },
+    {
+     "key": "ADMIN_DOMAIN",
+     "type": "domain",
+     "label": {
+      "de": "Domain der Admin-Oberfläche",
+      "en": "Domain of the admin interface"
+     },
+     "when": "ADMIN_ENABLED",
+     "required": true,
+     "protected": true
+    },
+    {
+     "key": "ADMIN_ALLOWED_IPS",
+     "type": "iplist",
+     "label": {
+      "de": "Erlaubte IPs der Admin-Oberfläche",
+      "en": "Allowed IPs of the admin interface"
+     },
+     "when": "ADMIN_ENABLED",
+     "required": true,
+     "protected": true
+    },
+    {
+     "key": "ADMIN_AUDITOR_GROUP",
+     "type": "text",
+     "label": {
+      "de": "Gruppe der Prüfer (nur lesen)",
+      "en": "Group of the auditors (read only)"
+     },
+     "help": {
+      "de": "Leer = keine.",
+      "en": "Empty = none."
+     },
+     "pattern": "^[A-Za-z0-9._-]{1,64}$",
+     "when": "ADMIN_ENABLED",
+     "protected": true
+    },
+    {
+     "key": "ADMIN_GUARD_DAYS",
+     "type": "number",
+     "label": {
+      "de": "Befunde des Privacy Guards aufbewahren (Tage)",
+      "en": "Keep the privacy guard's findings (days)"
+     },
+     "min": 1,
+     "max": 3650,
+     "default": "180",
+     "when": "ADMIN_ENABLED"
+    }
+   ]
+  },
+  {
+   "id": "monitoring",
+   "title": {
+    "de": "Überwachung und Meldungen",
+    "en": "Monitoring and messages"
+   },
+   "fields": [
+    {
+     "key": "SLACK",
+     "type": "bool",
+     "label": {
+      "de": "Meldungen an Slack",
+      "en": "Messages to Slack"
+     }
+    },
+    {
+     "key": "UPTIME_KUMA",
+     "type": "bool",
+     "label": {
+      "de": "Überwachung mit Uptime Kuma",
+      "en": "Monitoring with Uptime Kuma"
+     }
+    }
+   ]
+  }
+ ],
+ "secrets": [
+  {
+   "id": "ANTHROPIC",
+   "section": "providers",
+   "label": {
+    "de": "Anthropic-API-Schlüssel",
+    "en": "Anthropic API key"
+   },
+   "file": "bifrost/env/bifrost.env",
+   "key": "ANTHROPIC_API_KEY",
+   "optional": true,
+   "help": {
+    "de": "Leer = kein Claude.",
+    "en": "Empty = no Claude."
+   }
+  },
+  {
+   "id": "OPENAI",
+   "section": "providers",
+   "label": {
+    "de": "OpenAI-API-Schlüssel",
+    "en": "OpenAI API key"
+   },
+   "file": "bifrost/env/bifrost.env",
+   "key": "OPENAI_API_KEY",
+   "optional": true,
+   "help": {
+    "de": "Leer = kein OpenAI.",
+    "en": "Empty = no OpenAI."
+   }
+  },
+  {
+   "id": "AZURE_KEY",
+   "section": "providers",
+   "label": {
+    "de": "Azure-OpenAI-API-Schlüssel",
+    "en": "Azure OpenAI API key"
+   },
+   "file": "bifrost/env/bifrost.env",
+   "key": "AZURE_API_KEY",
+   "when": "AZURE_ENDPOINT!"
+  },
+  {
+   "id": "ISSUER",
+   "section": "keycloak",
+   "label": {
+    "de": "Keycloak-Issuer (https://…/realms/<Realm>)",
+    "en": "Keycloak issuer (https://…/realms/<realm>)"
+   },
+   "first": true,
+   "plain": true
+  },
+  {
+   "id": "CLIENT_ID",
+   "section": "keycloak",
+   "label": {
+    "de": "Keycloak-Client-ID von KIRA",
+    "en": "Keycloak client ID of KIRA"
+   },
+   "first": true,
+   "plain": true
+  },
+  {
+   "id": "CLIENT_SECRET",
+   "section": "keycloak",
+   "label": {
+    "de": "Keycloak-Client-Secret von KIRA",
+    "en": "Keycloak client secret of KIRA"
+   },
+   "first": true
+  },
+  {
+   "id": "KC_SYNC_ID",
+   "section": "keycloak",
+   "label": {
+    "de": "Client-ID des Dienstkontos für eigene Agenten",
+    "en": "Client ID of the service account for own agents"
+   },
+   "first": true,
+   "plain": true,
+   "optional": true,
+   "help": {
+    "de": "Nur mit Builder-Gruppe in groups.env; leer = kira-sync.",
+    "en": "Only with a builder group in groups.env; empty = kira-sync."
+   }
+  },
+  {
+   "id": "KC_SYNC_SECRET",
+   "section": "keycloak",
+   "label": {
+    "de": "Client-Secret dieses Dienstkontos",
+    "en": "Client secret of this service account"
+   },
+   "first": true,
+   "optional": true
+  },
+  {
+   "id": "A_CLIENT_SECRET",
+   "section": "admin",
+   "label": {
+    "de": "Keycloak-Client-Secret des Clients kira-admin",
+    "en": "Keycloak client secret of the client kira-admin"
+   },
+   "when": "ADMIN_ENABLED",
+   "first": true
+  },
+  {
+   "id": "ONYX_KEY",
+   "section": "onyx",
+   "label": {
+    "de": "Onyx-Schlüssel für KIRA",
+    "en": "Onyx key for KIRA"
+   },
+   "when": "ONYX_ENABLED",
+   "first": true,
+   "optional": true,
+   "help": {
+    "de": "Leer = später; Onyx muss dafür erst laufen.",
+    "en": "Empty = later; Onyx has to run first."
+   }
+  },
+  {
+   "id": "NAS_PW",
+   "section": "docs",
+   "label": {
+    "de": "Kennwort des NAS-Kontos",
+    "en": "Password of the NAS account"
+   },
+   "when": "DOCS_ENABLED",
+   "first": true
+  },
+  {
+   "id": "ONYX_ADMIN",
+   "section": "docs",
+   "label": {
+    "de": "Onyx-Schlüssel mit Admin-Rechten für den Dokumenten-Sync",
+    "en": "Onyx key with admin rights for the document sync"
+   },
+   "when": "DOCS_ENABLED",
+   "first": true,
+   "optional": true
+  },
+  {
+   "id": "ONYX_SEARCH",
+   "section": "docs",
+   "label": {
+    "de": "Onyx-Schlüssel für die Dokumentensuche",
+    "en": "Onyx key for the document search"
+   },
+   "when": "DOCS_ENABLED",
+   "first": true,
+   "optional": true,
+   "help": {
+    "de": "Leer = der Onyx-Schlüssel für KIRA.",
+    "en": "Empty = the Onyx key for KIRA."
+   }
+  },
+  {
+   "id": "DOCS_CLIENT_SECRET",
+   "section": "docs",
+   "label": {
+    "de": "Keycloak-Client-Secret des Clients kira-docs",
+    "en": "Keycloak client secret of the client kira-docs"
+   },
+   "when": "DOCS_ENABLED",
+   "first": true
+  },
+  {
+   "id": "VLLM_KEY",
+   "section": "guard",
+   "label": {
+    "de": "vLLM-API-Schlüssel",
+    "en": "vLLM API key"
+   },
+   "when": "PRIVACY_GUARD",
+   "first": true,
+   "optional": true,
+   "help": {
+    "de": "Leer = jetzt einen erzeugen.",
+    "en": "Empty = generate one now."
+   }
+  },
+  {
+   "id": "SLACK_URL",
+   "section": "monitoring",
+   "label": {
+    "de": "Slack-Webhook-URL",
+    "en": "Slack webhook URL"
+   },
+   "file": "kira/env/monitoring.env",
+   "key": "SLACK_WEBHOOK_URL",
+   "when": "SLACK",
+   "pattern": "^https://hooks\\.slack\\.com/[A-Za-z0-9/_-]+$"
+  },
+  {
+   "id": "KUMA_HEALTH",
+   "section": "monitoring",
+   "label": {
+    "de": "Uptime-Kuma-Push-URL „KIRA Container“",
+    "en": "Uptime Kuma push URL \"KIRA Container\""
+   },
+   "file": "kira/env/monitoring.env",
+   "key": "KUMA_PUSH_HEALTH",
+   "when": "UPTIME_KUMA",
+   "optional": true,
+   "pattern": "^https://[A-Za-z0-9.:-]+/api/push/[A-Za-z0-9]+$"
+  },
+  {
+   "id": "KUMA_BACKUP",
+   "section": "monitoring",
+   "label": {
+    "de": "Uptime-Kuma-Push-URL „KIRA Backup“",
+    "en": "Uptime Kuma push URL \"KIRA Backup\""
+   },
+   "file": "kira/env/monitoring.env",
+   "key": "KUMA_PUSH_BACKUP",
+   "when": "UPTIME_KUMA",
+   "optional": true,
+   "pattern": "^https://[A-Za-z0-9.:-]+/api/push/[A-Za-z0-9]+$"
+  },
+  {
+   "id": "KUMA_IP",
+   "section": "monitoring",
+   "label": {
+    "de": "Interne IP von Uptime Kuma",
+    "en": "Internal IP of Uptime Kuma"
+   },
+   "when": "UPTIME_KUMA",
+   "first": true,
+   "plain": true,
+   "optional": true,
+   "help": {
+    "de": "Leer = normaler DNS.",
+    "en": "Empty = normal DNS."
+   }
+  }
+ ],
+ "budgets": [
+  {
+   "id": "B_LC_5H",
+   "label": {
+    "de": "KIRA (alle Nutzer zusammen): Budget je 5 Stunden (USD)",
+    "en": "KIRA (all users together): budget per 5 hours (USD)"
+   }
+  },
+  {
+   "id": "B_LC_1W",
+   "label": {
+    "de": "KIRA: Budget je Woche (USD)",
+    "en": "KIRA: budget per week (USD)"
+   }
+  },
+  {
+   "id": "B_LC_1M",
+   "label": {
+    "de": "KIRA: Budget je Monat (USD)",
+    "en": "KIRA: budget per month (USD)"
+   }
+  },
+  {
+   "id": "ONYX_B1D",
+   "label": {
+    "de": "Onyx: Budget je Tag (USD)",
+    "en": "Onyx: budget per day (USD)"
+   },
+   "when": "ONYX_ENABLED"
+  },
+  {
+   "id": "ONYX_B1M",
+   "label": {
+    "de": "Onyx: Budget je Monat (USD)",
+    "en": "Onyx: budget per month (USD)"
+   },
+   "when": "ONYX_ENABLED"
+  }
+ ],
+ "extra_sections": [
+  {
+   "id": "keycloak",
+   "title": {
+    "de": "Keycloak",
+    "en": "Keycloak"
+   }
+  }
+ ]
+}

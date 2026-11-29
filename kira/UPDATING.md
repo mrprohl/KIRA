@@ -134,6 +134,9 @@ reads the databases of Bifrost and LibreChat directly – their updates matter m
       as "–" or empty tokens – adapt the query, `tests/run-checks.sh admin` (with `ADMIN_TEST_PG_DSN`).
 - [ ] **After a LibreChat update:** pages Usage and Chats – people, conversations per agent (field `spec` of the
       conversations), messages (fields `text` / `content`). Open one conversation after an unlock.
+- [ ] **A new or changed question in `setup.sh`:** add it to `admin/app/kiraadmin/settings.json` (form, section,
+      switch it depends on) – otherwise the settings page does not show it and the installation in the browser stops
+      at that question. The setup profiles run the installation in the browser from start to end (`--web`).
 - [ ] **After a change of the privacy guard's log line** (`guard.go`): `scripts/admin-collect.sh` parses it; the setup
       profiles test it with sample lines (`tests/setup/stub/docker`).
 

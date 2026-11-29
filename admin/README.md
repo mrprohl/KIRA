@@ -4,8 +4,8 @@ A web interface for the people who run KIRA: is everything running, what does it
 privacy guard find – and, only after an unlock with a reason, what was written in a chat. Own domain, allowed IPs only,
 login via Keycloak. Switch: `ADMIN_ENABLED` in `/opt/kira/env/setup.env` (asked by `setup.sh`).
 
-**This version reads everything and changes agents, groups and models.** The remaining settings and an installation
-assistant in the browser come in the next stage – until then `setup.sh` stays the way to change them.
+It reads everything and changes agents, groups, models and settings; the first installation can run in the browser
+as well (`bash /opt/kira/setup.sh --web`, [INSTALL.md](../kira/INSTALL.md), step 3).
 
 | Page | Shows | Source |
 |---|---|---|
@@ -20,6 +20,7 @@ assistant in the browser come in the next stage – until then `setup.sh` stays 
 | Agents | all agents with model, abilities, groups; edit, create, hide, delete | files of the server |
 | Groups | which Keycloak group sees which agent (matrix), admin group, group for agents without the privacy guard, builder group and model groups | `agents/groups.env` |
 | Models | models of the providers, small model, model mapping (replacement models, fallbacks), prices | `models.env`, `env/setup.env` |
+| Settings | every switch and value `setup.sh` asks for, in ten sections; keys of the providers, Slack and Uptime Kuma (write only) | `env/setup.env` |
 | Changes | requests waiting for the server, the result of every change with the server's output, revert | the server |
 
 ## Personal data: pseudonyms and unlocks
@@ -61,7 +62,8 @@ goes this way:
    | `kira/agents/NN-name.env`, `.md`, `.en.md`, icons (PNG, JPEG, WebP) | any other file, any path outside `kira/agents` |
    | `kira/agents/groups.env` | secrets (`env/*.env`), `setup.sh`, scripts, compose files |
    | `kira/env/models.env` (the model names of `models.env`) | other keys |
-   | in `kira/env/setup.env`: `MODEL_FALLBACKS`, `MODEL_REPLACEMENTS`, `AZURE_FALLBACK_OUT` | every other switch (domains, IPs, LAN block, privacy guard …) |
+   | in `kira/env/setup.env`: the settings described in `admin/app/kiraadmin/settings.json`, each in its fixed form, and the model mapping | any other key; **protected settings** (below) unless the server allows it |
+   | keys and secrets named in that file – handed to `setup.sh`, the provider keys, Slack and Uptime Kuma URLs also written to their env file | reading a secret; any other secret |
 
    Nothing from a request is executed. The script keeps the previous files, writes the new ones and runs
    `bash /opt/kira/setup.sh --apply` – the same checks as on the console (agents, groups, models against Bifrost), then
@@ -70,13 +72,29 @@ goes this way:
 4. **Result.** The page "Changes" shows applied / refused with the last lines of the server's output. "Revert" puts
    the files of a change back as a new, checked change (the server keeps the last 50).
 
+**Protected settings.** Some settings decide who reaches what or what is recorded: the allowed IPs of the admin
+interface, Bifrost, Onyx and the LLM API, the admin interface itself (on/off, domain, auditor group), the LAN block,
+the privacy guard (on/off, test mode, mode), and whether users and chat content are logged in Bifrost. The interface
+shows them but cannot change them – a stolen admin session or a flaw in the interface must not open the server.
+Change them in `env/setup.env` on the server; or allow the interface to do it with `ADMIN_EDIT_PROTECTED=true` there
+(a decision that can only be made on the server).
+
+**Keys and secrets** can be entered, never read: the page shows only whether one is stored. A new value travels in
+the request (a file only the interface and root can read, gone within a minute), reaches `setup.sh` as an answer and
+is never written to the result or the audit log. Provider keys (Anthropic, OpenAI, Azure), the Slack webhook and the
+Uptime Kuma URLs can be replaced at any time; the other secrets (Keycloak client secrets, NAS password, Onyx keys,
+vLLM key) are only used when their feature is first switched on – to change them later: on the server.
+
+Not in the interface: budgets (Bifrost web interface), external services with their own key, versions
+(`versions.env`, [UPDATING.md](../kira/UPDATING.md)) and the Keycloak client of KIRA.
+
 Good to know:
 
 - Applying takes about a minute and restarts LibreChat briefly – running answers are cut off. Collect changes instead
   of sending many single ones during working hours.
 - `setup.sh --apply` asks nothing. A model without a known fallback gets none (warning in the output – set one under
-  Models); a change that needs an answer only the server can give (e.g. a provider key for a new provider) stops with
-  that message and is undone.
+  Models); a change that still needs an answer (e.g. a feature switched on without its secret) stops with the
+  question in the output and is undone – fill in the field and send it again.
 - A file edited in the interface is written in a fixed order without the comments of the supplied file.
 - New agents get one of the existing icons; own icon files are copied to `/opt/kira/agents` on the server.
 - Auditors see these pages but cannot change anything.
@@ -113,6 +131,7 @@ Good to know:
 | `ADMIN_UI_GROUP` | not asked. Who may log in: default with agents per group `ADMIN_GROUP` from `agents/groups.env` (`kira-admins`), otherwise the client role `admin` |
 | `ADMIN_AUDITOR_GROUP` | not asked. Optional second group (or role) that may only read |
 | `ADMIN_GUARD_DAYS` | not asked. How long the decisions of the privacy guard are kept for the interface (default 180) |
+| `ADMIN_EDIT_PROTECTED` | not asked, and only to be set here on the server. `true` lets the interface change the protected settings as well (default: off) |
 
 ### Keycloak client `kira-admin`
 

@@ -99,6 +99,21 @@ ls /opt                                                 # caddy bifrost kira web
 bash /opt/kira/setup.sh
 ```
 
+**Oder im Browser** – dieselben Fragen als Seiten mit Erklärungen statt auf der Konsole:
+
+```bash
+bash /opt/kira/setup.sh --web          # auf dem Server; gibt einen Einmal-Code aus
+ssh -L 8765:127.0.0.1:8765 <benutzer>@<server>   # auf dem eigenen Rechner, dann http://localhost:8765 öffnen
+```
+
+Die Seite ist nur auf dem Server selbst erreichbar (127.0.0.1) – Schlüssel und Geheimnisse laufen also durch den
+SSH-Tunnel, nie unverschlüsselt über das Netz. Die Schritte ausfüllen (ausgegraute Felder gelten erst, wenn ihr
+Schalter an ist), die Zusammenfassung prüfen, starten: Die Seite zeigt die Ausgabe von `setup.sh` und, falls es
+abbricht, den Grund – Wert korrigieren und erneut starten. Im Browser nicht gefragt: externe Dienste mit eigenem
+Virtual Key (später mit `setup.sh` auf der Konsole ergänzen). Der Assistent startet nur, solange KIRA noch nicht
+eingerichtet ist; danach ändern die Admin-Oberfläche ([Admin-Oberfläche](../admin/README.md)) oder `setup.sh` die
+Einstellungen.
+
 Antworten für diesen Server:
 
 | Frage | Antwort |

@@ -99,8 +99,10 @@ akzeptiert und unter „Akzeptierte Restrisiken“ aufgelistet.
   Chat-Inhalte nur nach einer Freischaltung mit Begründung, jeder Zugriff in einem verketteten Protokoll. Änderungen
   (Agenten, Gruppen, Modelle) sind Aufträge in einer Warteschlange: Ein Skript auf dem Host prüft sie gegen eine feste
   Liste von Dateien und Formen, startet `setup.sh` und legt die Dateien zurück, wenn es ablehnt – eine kompromittierte
-  Oberfläche kann höchstens beauftragen, was ein Admin könnte, nie ein Geheimnis, ein Skript oder einen Schalter wie
-  die LAN-Sperre schreiben – [Admin-Oberfläche](../admin/README.md).
+  Oberfläche kann höchstens beauftragen, was ein Admin könnte, nie ein Geheimnis lesen, ein Skript schreiben oder
+  eine geschützte Einstellung ändern (erlaubte IPs, LAN-Sperre, Privacy Guard, Protokollierung – nur mit
+  `ADMIN_EDIT_PROTECTED=true`, gesetzt auf dem Server). Die Erstinstallation im Browser (`setup.sh --web`) lauscht
+  nur auf 127.0.0.1 und verlangt einen Einmal-Code – [Admin-Oberfläche](../admin/README.md).
 - LAN-Sperre (`kira-egress-firewall`): Container mit Internet erreichen weder LAN noch Host. Ausnahmen: DNS-Server des
   Hosts (Port 53), Keycloak auf Port 443 – **nur für LibreChat, Onyx und den Anmeldedienst der Dokumente** – und das NAS
   auf Port 445 **nur für den Dokumenten-Sync** (der sonst nichts bekommt).

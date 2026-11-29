@@ -13,8 +13,9 @@ import os
 import re
 import secrets
 
+from . import settings as cfgschema
 from . import ui
-from .common import fmt_dt, now, parse_ts, tr
+from .common import LANG, fmt_dt, now, parse_ts, tr
 from .ui import e
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
@@ -207,6 +208,15 @@ def confirm_page(ctx, active, title, ops, back):
                 old = (cfg.get("mapping") or {}).get(key, "")
                 changed = changed or old != value
                 parts.append(f'<h3><code>setup.env: {e(key)}</code></h3>' + diff_html(pairs_text(old), pairs_text(value), key))
+        elif op["op"] == "settings":
+            current = cfg.get("settings") or {}
+            for key, value in op["values"].items():
+                changed = True
+                parts.append(f'<h3><code>setup.env: {e(key)}</code></h3>' + diff_html(current.get(key, ""), value, key))
+        elif op["op"] == "secret":
+            changed = True
+            label = cfgschema.load()["secret_ids"][op["id"]]["label"][LANG]
+            parts.append(f'<h3>{e(label)} <span class="muted">{e(tr("wird neu gesetzt (Wert nicht angezeigt)", "is set anew (value not shown)"))}</span></h3>')
         elif op["op"] == "revert":
             changed = True
             parts.append(f'<p>{e(tr("Die Dateien dieser Änderung werden auf den Stand davor zurückgesetzt.", "The files of this change are put back to the state before it."))}</p>')
@@ -234,7 +244,8 @@ def submit(ctx, form):
         return None
     data = json.loads(base64.b64decode(payload))
     req = ctx.app.queue.submit(ctx.user, data["title"], data["ops"])
-    files = [op.get("path") or ("setup.env: " + ", ".join(op.get("values", {})) if op["op"] == "setenv" else "revert " + op.get("id", ""))
+    files = [op.get("path") or ("setup.env: " + ", ".join(op.get("values", {})) if op["op"] in ("setenv", "settings")
+                                else "secret " + op.get("id", "") if op["op"] == "secret" else "revert " + op.get("id", ""))
              for op in data["ops"]]
     ctx.app.audit.append(ctx.user, "change", id=req["id"], title=data["title"], files=", ".join(files))
     return ("redirect", "/changes")
@@ -594,6 +605,55 @@ def save_models(ctx, form):
         ctx.notes.append(("warning", tr("Es hat sich nichts geändert.", "Nothing has changed.")))
         return page_models(ctx, v)
     return confirm_page(ctx, "models", tr("Modelle geändert", "Models changed"), ops, "/models")
+
+
+def page_settings(ctx, values=None, sec_id=None):
+    cfg = need_config(ctx)
+    read_only_note(ctx)
+    schema = cfgschema.load()
+    sec_id = sec_id or ctx.query.get("s", [schema["sections"][0]["id"]])[0]
+    section = next((s for s in schema["sections"] if s["id"] == sec_id), schema["sections"][0])
+    current = dict(cfg.get("settings") or {})
+    shown = dict(current, **(values or {}))
+    locked = () if cfg.get("protected_editable") else [f["key"] for f in section["fields"] if f.get("protected")]
+    tabs = "".join(f'<a href="/settings?s={e(s["id"])}"{ui.CURRENT if s["id"] == section["id"] else ""}>{e(s["title"][LANG])}</a>'
+                   for s in schema["sections"])
+    disabled = "" if ctx.role == "admin" else " disabled"
+    fields = cfgschema.render(schema, section, shown, LANG, locked=locked, given=cfg.get("secrets_set") or ())
+    form = (f'<form class="form form-wide settings" method="post" action="/settings/save">{ctx.csrf_field()}'
+            f'<input type="hidden" name="_section" value="{e(section["id"])}">{fields}'
+            f'<button{disabled}>{e(tr("Änderungen ansehen", "Review changes"))}</button></form>')
+    hint = tr("Ausgegraute Felder gelten erst, wenn ihr Schalter an ist. Leer heißt: die Vorgabe.",
+              "Greyed fields only apply once their switch is on. Empty means: the default.")
+    if locked:
+        hint += " " + tr("Geschützte Einstellungen (erlaubte IPs, LAN-Sperre, Privacy Guard, Protokollierung) ändert nur der Server – "
+                         "oder die Oberfläche, wenn dort ADMIN_EDIT_PROTECTED=true in env/setup.env steht.",
+                         "Protected settings (allowed IPs, LAN block, privacy guard, logging) are changed on the server only – or "
+                         "here, once ADMIN_EDIT_PROTECTED=true is set in env/setup.env there.")
+    body = f'<nav class="tabs" aria-label="{e(tr("Abschnitte", "Sections"))}">{tabs}</nav>' + ui.section(section["title"][LANG], form, hint)
+    return ui.page(ctx, "settings", tr("Einstellungen", "Settings"), body, periods=False)
+
+
+def save_settings(ctx, form):
+    cfg = ctx.app.status.config()
+    schema = cfgschema.load()
+    section = next((s for s in schema["sections"] if s["id"] == form.get("_section")), None)
+    if not section:
+        return None
+    current = dict(cfg.get("settings") or {})
+    locked = () if cfg.get("protected_editable") else [f["key"] for f in section["fields"] if f.get("protected")]
+    values, secrets, errors = cfgschema.read_form(schema, section, form, current, LANG, locked=locked)
+    if errors:
+        for err in errors:
+            ctx.notes.append(("critical", err))
+        return page_settings(ctx, values, section["id"])
+    changed = {k: v for k, v in values.items() if v != current.get(k, "false" if schema["fields"][k]["type"] == "bool" else "")}
+    ops = ([{"op": "settings", "values": changed}] if changed else []) + [{"op": "secret", "id": k, "value": v} for k, v in secrets.items()]
+    if not ops:
+        ctx.notes.append(("warning", tr("Es hat sich nichts geändert.", "Nothing has changed.")))
+        return page_settings(ctx, values, section["id"])
+    title = tr(f"Einstellungen geändert: {section['title']['de']}", f"Settings changed: {section['title']['en']}")
+    return confirm_page(ctx, "settings", title, ops, f"/settings?s={section['id']}")
 
 
 STATUS = {"ok": ("good", ("angewendet", "applied")), "failed": ("critical", ("abgelehnt – alles wie zuvor", "refused – everything as before")),

@@ -139,6 +139,52 @@ class ApplyTests(unittest.TestCase):
         apply.main()
         self.assertEqual(self.results()[-1]["status"], "rejected")
 
+    def test_settings_and_secrets(self):
+        write(os.path.join(OPT, "bifrost/env/bifrost.env"), 'ANTHROPIC_API_KEY="alt"\nBIFROST_ENCRYPTION_KEY="bleibt"\n')
+        # ordinary settings in the form of the schema; a key goes to its file and to setup.sh as an answer
+        self.submit([{"op": "settings", "values": {"MESSAGE_LIMIT": "30", "CHAT_RETENTION": "90d", "TERMS_ENABLED": "true"}},
+                     {"op": "secret", "id": "ANTHROPIC", "value": "sk-ant-api03-NEUERSCHLUESSEL"},
+                     {"op": "secret", "id": "NAS_PW", "value": "nas-kennwort-1"}], "a" * 16)
+        apply.main()
+        last = self.results()[-1]
+        self.assertEqual(last["status"], "ok", last)
+        setup = self.read("kira/env/setup.env")
+        self.assertIn('MESSAGE_LIMIT="30"', setup)
+        self.assertIn('LAN_BLOCK="true"', setup)
+        self.assertEqual(self.read("bifrost/env/bifrost.env"), 'ANTHROPIC_API_KEY="sk-ant-api03-NEUERSCHLUESSEL"\nBIFROST_ENCRYPTION_KEY="bleibt"\n')
+        self.assertIn("(ANTHROPIC)", last["files"])
+        everything = json.dumps(self.results()) + " ".join(os.listdir(apply.ADMIN))
+        self.assertNotIn("NEUERSCHLUESSEL", everything)                                        # never in results
+        self.assertNotIn("nas-kennwort", everything)
+        self.assertNotIn(".answers", everything)                                                # answers file removed
+        # protected settings: refused unless the server allows it
+        for values in ({"LAN_BLOCK": "false"}, {"ADMIN_ALLOWED_IPS": "0.0.0.0/0"}, {"PRIVACY_GUARD": "false"}, {"LOG_CHAT_CONTENT": "true"},
+                       {"GUARD_MODE": "observe"}, {"MESSAGE_LIMIT": "30", "ONYX_ALLOWED_IPS": "0.0.0.0/0"}):
+            self.submit([{"op": "settings", "values": values}], "b" * 16)
+            apply.main()
+            self.assertEqual(self.results()[-1]["status"], "rejected", values)
+            self.assertIn("protected", self.results()[-1]["log"])
+        self.assertIn('LAN_BLOCK="true"', self.read("kira/env/setup.env"))
+        # values in a wrong form, unknown keys, and the switch that allows protected changes itself
+        for values in ({"MESSAGE_LIMIT": "viele"}, {"MESSAGE_LIMIT": "5000"}, {"KIRA_DOMAIN": "https://x"}, {"CHAT_RETENTION": "90"},
+                       {"ADMIN_EDIT_PROTECTED": "true"}, {"UNKNOWN": "1"}, {"HELP_URL": 'https://x/"$(id)"'}, {"TERMS_ENABLED": "yes"},
+                       {"MESSAGE_LIMIT": "30\nLAN_BLOCK=false"}, {"MESSAGE_LIMIT": 30}):
+            self.submit([{"op": "settings", "values": values}], "c" * 16)
+            apply.main()
+            self.assertEqual(self.results()[-1]["status"], "rejected", values)
+        for op in ({"op": "secret", "id": "CREDS_KEY", "value": "x"}, {"op": "secret", "id": "ANTHROPIC", "value": 'a"b'},
+                   {"op": "secret", "id": "SLACK_URL", "value": "https://evil.example.com/x"}, {"op": "secret", "id": "NAS_PW", "value": ""}):
+            self.submit([op], "d" * 16)
+            apply.main()
+            self.assertEqual(self.results()[-1]["status"], "rejected", op)
+        # the server allows it: ADMIN_EDIT_PROTECTED=true in setup.env
+        with open(os.path.join(OPT, "kira/env/setup.env"), "a") as fh:
+            fh.write('ADMIN_EDIT_PROTECTED="true"\n')
+        self.submit([{"op": "settings", "values": {"LAN_BLOCK": "false"}}], "e" * 16)
+        apply.main()
+        self.assertEqual(self.results()[-1]["status"], "ok")
+        self.assertIn('LAN_BLOCK="false"', self.read("kira/env/setup.env"))
+
     def test_queue_is_untrusted(self):
         secret = os.path.join(OPT, "kira/env/librechat.env")
         os.symlink(secret, os.path.join(apply.PENDING, "1" * 16 + ".json"))                    # a link instead of a request
