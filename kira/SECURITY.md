@@ -165,7 +165,7 @@ Tested with real traffic (network namespaces, iptables as on the server):
 ### Documents per agent (optional)
 
 - One Onyx document set per agent (`kira-<agent>`); the free Onyx edition cannot restrict them to groups, so KIRA
-  enforces the separation itself: each agent has its own MCP entry `Document-search-<number of the agent>` (German: `Dokumentensuche-<Nummer>`) (agent name fixed in the
+  enforces the separation itself: each agent has its own MCP entry `Document-search-<title of the agent>` (German: `Dokumentensuche-<Titel>`) (agent name fixed in the
   configuration, not chosen by the model); `docs-search` checks a shared key, refuses own agents (`X-Agent-Id` is set
   for stored agents) and checks the user's role (`{{LIBRECHAT_USER_ROLE}}`) against `config/docs-agents.json`.
   The Onyx MCP server ("intranet", whole index) is not configured while the document search is on.
