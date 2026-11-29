@@ -183,8 +183,9 @@ Mit echtem Verkehr getestet (Network Namespaces, iptables wie auf dem Server):
   liefert `_vorlagen` nie aus, lehnt Pfade außerhalb des Agentenordners ab, liefert Dateien außer PDF/Bildern nur als
   Anhang mit `nosniff` und Bilder mit `CSP: sandbox`. Getestet: gefälschte Header ohne Sitzung enden bei der Anmeldung.
 - Netzwerke: `docs-sync` erreicht nur das NAS ip:445 (Kette `KIRA-EGRESS-DOCS`, kein Internet, kein DNS), `docs-login`
-  nur Keycloak (wie LibreChat), `docs-search` und `docs-download` haben keinen Zugang nach außen; `docs-download` liest
-  die Kopie schreibgeschützt. LibreChat erreicht nur `docs-search` (`kira-docs`), nicht die Onyx-API (`kira-docs-onyx`).
+  nur Keycloak (wie LibreChat), `docs-search` und `docs-download` haben keinen Zugang nach außen; `docs-download` und
+  `docs-search` lesen die Kopie schreibgeschützt (`docs-search` nur den ausgelesenen Text der Dokumente des aufrufenden
+  Agenten). LibreChat erreicht nur `docs-search` (`kira-docs`), nicht die Onyx-API (`kira-docs-onyx`).
   Container `read_only`, `no-new-privileges`, `cap_drop: ALL`, Speicher- und Prozessgrenzen, uid 10001; PDF-Seiten
   werden mit Größenbegrenzung gerendert.
 - Vorlagen-Skills: `docs-sync` gehört `/opt/docs/skills`; `setup.sh` (root) folgt dort abgelegten Links nicht,

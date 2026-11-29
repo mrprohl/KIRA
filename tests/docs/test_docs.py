@@ -333,7 +333,7 @@ class SearchTests(unittest.TestCase):
         st, _ = post(self.url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, self.auth)
         self.assertEqual(st, 202)
         st, r = post(self.url, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, self.auth)
-        self.assertEqual([t["name"] for t in r["result"]["tools"]], ["dokumente_suchen"])
+        self.assertEqual([t["name"] for t in r["result"]["tools"]], ["dokumente_suchen", "dokument_lesen"])
         st, r = post(self.url, {"jsonrpc": "2.0", "id": 3, "method": "x"}, self.auth)
         self.assertEqual(r["error"]["code"], -32601)
         st, _ = post(self.url, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, {"Authorization": "Bearer nope"})
@@ -355,10 +355,54 @@ class SearchTests(unittest.TestCase):
         data = json.loads(r["result"]["content"][0]["text"])
         self.assertEqual(len(data["ergebnisse"]), 8)
         self.assertLessEqual(len(data["ergebnisse"][0]["inhalt"]), 2500)
+        self.assertTrue(data["ergebnisse"][0]["gekuerzt"])                      # a passage – the rest: dokument_lesen
         call = [c for c in ONYX_CALLS if c[1] == "/search"][0]
         self.assertEqual(call[2]["document_sets"], ["kira-writing"])
         self.assertTrue(call[2]["skip_query_expansion"])
         self.assertEqual(call[3], "Bearer search-key")
+
+
+    def test_read_a_document(self):
+        """dokument_lesen: the text docs-sync extracted, in parts, only for documents of the calling agent."""
+        from kiradocs import search
+        from kiradocs.sync import State, doc_id
+        os.makedirs(os.path.dirname(search.STATE_DB), exist_ok=True)
+        st = State(search.STATE_DB)
+        long_id, other, scan = doc_id("writing", "Ordnung.pdf"), doc_id("intranet", "Geheim.pdf"), doc_id("writing", "Scan.pdf")
+        st.put_file("writing", "Regeln/Ordnung.pdf", 1, 1.0, "sha-long", long_id, "text", 30)
+        st.cache("sha-long", [{"page": n, "text": f"Abschnitt {n}\n\n" + "Wort " * 700, "method": "text"} for n in range(1, 31)])
+        st.put_file("intranet", "Geheim.pdf", 1, 1.0, "sha-other", other, "text", 1)
+        st.cache("sha-other", [{"page": 1, "text": "nur Intranet", "method": "text"}])
+        st.put_file("writing", "Scan.pdf", 1, 1.0, "sha-scan", scan, "none", 1)          # nothing kept for it
+        st.db.close()
+        head = {"X-Kira-Agent": "writing", "X-Kira-Role": "kira-users-it", "X-Agent-Id": "", "X-Kira-User": "a@hwk.de"}
+
+        def read(args, headers=head):
+            r = post(self.url, {"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                                "params": {"name": "dokument_lesen", "arguments": args}}, {**self.auth, **headers})[1]["result"]
+            return r["isError"], r["content"][0]["text"]
+        link = f"https://kira.example.de/dokumente/writing/{long_id}#page=3"
+        err, text = read({"dokument": link})
+        first = json.loads(text)
+        self.assertFalse(err)
+        self.assertEqual((first["titel"], first["seiten"]), ("Ordnung.pdf", 30))
+        self.assertTrue(first["text"].startswith("[Seite 1]\nAbschnitt 1") and len(first["text"]) <= 40000)
+        # in parts until the end: every page arrives exactly once
+        got, part, calls = first["text"], first, 1
+        while "weiter" in part:
+            part = json.loads(read({"dokument": link, "weiter": part["weiter"]})[1])
+            got, calls = got + part["text"], calls + 1
+        self.assertGreater(calls, 2)
+        self.assertEqual([got.count(f"[Seite {n}]\n") for n in range(1, 31)], [1] * 30)
+        self.assertTrue(json.loads(read({"dokument": long_id, "ab_seite": 29})[1])["text"].startswith("[Seite 29]\nAbschnitt 29"))
+        self.assertTrue(read({"dokument": long_id, "ab_seite": 99})[0])
+        # another agent's document, an unknown one, no document, a scan without text, and the same rights as the search
+        for args in ({"dokument": other}, {"dokument": "kira-writing-" + "0" * 24}, {"dokument": "../state.db"}, {}, {"dokument": scan}):
+            err, text = read(args)
+            self.assertTrue(err, args)
+            self.assertNotIn("nur Intranet", text)
+        self.assertTrue(read({"dokument": long_id}, dict(head, **{"X-Kira-Role": "kira-users-default"}))[0])
+        self.assertTrue(read({"dokument": long_id}, dict(head, **{"X-Agent-Id": "agent_abc"}))[0])
 
 
 class DownloadTests(unittest.TestCase):

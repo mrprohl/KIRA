@@ -85,7 +85,7 @@ Versionen: `LIBRECHAT_TAG`, `RAG_API_TAG` – [LibreChat-Releases](https://githu
 - [ ] **Stylesheet:** Mit `UI_HIDE_EXTRAS=true` müssen die Seitenleiste „MCP Server“ und der Button „Fork“ weiter
       ausgeblendet sein (Selektoren in `setup.sh`, Überblick, Abschnitt „Branding“, „Eigenes Stylesheet“) – sonst sind sie nur
       wieder sichtbar.
-- [ ] **MCP-Werkzeuge:** Websuche, Intranet (Onyx) und Dokumente (`dokumente_suchen`) funktionieren im Chat;
+- [ ] **MCP-Werkzeuge:** Websuche, Intranet (Onyx) und Dokumente (`dokumente_suchen`, `dokument_lesen`) funktionieren im Chat;
       `docker logs librechat 2>&1 | grep -i mcp`.
 - [ ] **Anmeldung, Upload und Suche:** Keycloak-Anmeldung, ein Datei-Upload mit einer Frage dazu (RAG API), ein
       temporärer Chat, Sprache und Bilder, falls eingeschaltet, der Dialog der Nutzungsbedingungen, falls eingeschaltet.

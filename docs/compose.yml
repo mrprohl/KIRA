@@ -60,6 +60,8 @@ services:
     pids_limit: 128
     env_file: [/opt/docs/env/docs-search.env]
     volumes:
+      # the texts docs-sync extracted (state.db), for dokument_lesen – read-only
+      - data:/data:ro
       - /opt/kira/config/docs-agents.json:/config/docs-agents.json:ro
       # users in several groups (scripts/builder-sync.py rewrites it in place)
       - /opt/kira/config/docs-users.json:/config/docs-users.json:ro

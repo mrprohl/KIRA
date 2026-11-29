@@ -15,7 +15,7 @@ Browser ── /dokumente/<agent>/<id> ──> Caddy ── login (docs-login, K
 | Service | Job | Networks |
 |---|---|---|
 | `docs-sync` | every 15 minutes: agent folders from the NAS → copy on this server + text → Onyx; `_vorlagen` → skill | `docs-outbound` (only the NAS on port 445), `kira-docs-onyx` (Onyx API), `kira-llm-docs` (image model via Bifrost) |
-| `docs-search` | MCP server for LibreChat: one tool `dokumente_suchen`, always in the document set of the calling agent | `kira-docs` (LibreChat), `kira-docs-onyx` (Onyx API) |
+| `docs-search` | MCP server for LibreChat: `dokumente_suchen` (passages that match a question – at most 8, each up to 2,500 characters) and `dokument_lesen` (the text of one document found that way, page by page, about 40,000 characters per call), always for the documents of the calling agent only | `kira-docs` (LibreChat), `kira-docs-onyx` (Onyx API) |
 | `docs-download` | hands out the original files from the copy, after login and rights check | `kira-docsweb-download` |
 | `docs-login` | Keycloak login for the downloads (oauth2-proxy, client `kira-docs`) | `kira-docsweb-login`, `docs-auth` (Keycloak) |
 
@@ -50,7 +50,7 @@ The image `kira/docs:<hash>` (Python, poppler) is built by `setup.sh` from `docs
 
 | Field | Meaning |
 |---|---|
-| `DOCS=true` | the agent searches its folder `<NAME>` (tool `dokumente_suchen`, sources as links) |
+| `DOCS=true` | the agent searches its folder `<NAME>` (tool `dokumente_suchen`, sources as links) and reads single documents in full for summaries and long sections (tool `dokument_lesen`) |
 | `TEMPLATES=true` | the agent uses the templates from `<NAME>/_vorlagen` (skill `vorlagen-<NAME>`; needs `CODE=true`) |
 | `CONFIDENTIAL=true` | answers, titles and image transcription only with the local model (privacy guard). Without `PRIVACY_GUARD=true` there is no local model – `setup.sh` stops with a hint |
 
@@ -177,7 +177,8 @@ LibreChat's `ONYX_API_KEY`.
   document set `kira-<agent>` per agent; the MCP entry of an agent fixes the agent name; `docs-search` checks the key,
   refuses own agents (agent builder – `X-Agent-Id` set) and checks the user's role against `config/docs-agents.json`.
 - `docs-sync` reaches only the NAS (ip:445) – no internet, no other LAN destination; `docs-login` only Keycloak;
-  `docs-search` and `docs-download` have no external access at all. `docs-download` reads the copy read-only.
+  `docs-search` and `docs-download` have no external access at all. `docs-download` and `docs-search` read the copy read-only (`docs-search`
+  only the extracted text of the calling agent's documents, for `dokument_lesen`).
   LibreChat reaches only `docs-search` (network `kira-docs`), not the Onyx API (`kira-docs-onyx`).
 - Everyone with an account in Onyx's web interface sees all document sets – keep Onyx accounts to admins.
 - All containers: `read_only`, `no-new-privileges`, `cap_drop: ALL`, memory limits; the Python services run as uid 10001.
@@ -204,6 +205,7 @@ bash /opt/kira/scripts/self-test.sh                        # section "Documents"
 | `NAS … not readable` | address/share/account in `env/setup.env`, password in `env/docs-sync.env`; SMB 2/3 enabled on the NAS; `egress-firewall.sh status` shows the NAS IP under `KIRA-EGRESS-DOCS` |
 | `ONYX_ADMIN_KEY is empty` / HTTP 401/403 from Onyx | admin key in `env/docs-sync.env` (setup.sh asks again when empty) |
 | agent answers "The document search is currently unavailable" (German: "Die Dokumentensuche ist gerade nicht erreichbar") | `docker logs docs-search`, Onyx running, `ONYX_SEARCH_KEY` |
+| agent says it only found parts of a document or cannot summarise a section | the search returns passages (at most 8, each up to 2,500 characters); for whole sections the agent reads the document with `dokument_lesen` – ask it to "read the document". "The text of … is not available": the pages are scans and image transcription is off, or a page could not be read (`docker logs docs-sync`) |
 | "You are not allowed to use these documents" (German: "Für diese Dokumente fehlt die Berechtigung") | the user's group does not see this agent (`agents/groups.env`) |
 | download ends at the Keycloak error page | redirect URI of `kira-docs`, client secret, `email_verified` |
 | download: "502 Bad Gateway" from an upstream nginx right after the login (`/dokumente/oauth2/callback`) | the login sets large session cookies – nginx log "upstream sent too big header"; in the server block of the KIRA domain `proxy_buffer_size 32k; proxy_buffers 8 32k; proxy_busy_buffers_size 64k;` |

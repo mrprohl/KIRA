@@ -79,7 +79,7 @@ Versions: `LIBRECHAT_TAG`, `RAG_API_TAG` – [LibreChat releases](https://github
       (`@librechat/data-schemas`, version in `tests/librechat/package.json` – raise it with `LIBRECHAT_TAG`).
 - [ ] **Style sheet:** with `UI_HIDE_EXTRAS=true` the "MCP servers" panel and the "Fork" button must still be
       hidden (selectors in `setup.sh`, README section "Own style sheet") – if not, they are only visible again.
-- [ ] **MCP tools:** web search, intranet (Onyx) and documents (`dokumente_suchen`) work in a chat;
+- [ ] **MCP tools:** web search, intranet (Onyx) and documents (`dokumente_suchen`, `dokument_lesen`) work in a chat;
       `docker logs librechat 2>&1 | grep -i mcp`.
 - [ ] **Login, upload and search:** Keycloak login, a file upload with a question about it (RAG API), a temporary
       chat, speech and images if switched on, the terms of use dialog if switched on.

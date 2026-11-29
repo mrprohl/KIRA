@@ -51,7 +51,10 @@ TEXTS = {
         "docs": ("Dokumente: Zu diesem Agenten gehören interne Dokumente (Werkzeug „dokumente_suchen“). Durchsuche sie bei "
                  "Fragen zu internen Unterlagen, Regeln, Abläufen und Zuständigkeiten, bevor du antwortest. Stütze die "
                  "Antwort auf die Fundstellen, gib jede genutzte Quelle als Markdown-Link mit ihrem Titel (und der Seite, "
-                 "falls angegeben) an und sage offen, wenn nichts Passendes gefunden wurde. Bei Fundstellen mit dem "
+                 "falls angegeben) an und sage offen, wenn nichts Passendes gefunden wurde. Die Suche liefert Textstellen, "
+                 "keine ganzen Dokumente: Sollst du ein Dokument oder einen längeren Abschnitt zusammenfassen oder ist eine "
+                 "Fundstelle abgeschnitten, lies das Dokument mit „dokument_lesen“ (Feld „link“ der Fundstelle übergeben, "
+                 "bei langen Dokumenten mit „weiter“ fortsetzen). Bei Fundstellen mit dem "
                  "Hinweis „Automatisch übertragen“ weise auf mögliche Lesefehler hin."),
         # added to the instruction of agents with TEMPLATES=true (skill vorlagen-<name> from <name>/_vorlagen)
         "templates": ("Vorlagen: Für Briefe und Dokumente im Hausstil gibt es die Skill „vorlagen-{name}“. Lade sie, "
@@ -76,8 +79,10 @@ TEXTS = {
         "docs": ("Documents: this agent has internal documents (tool \"dokumente_suchen\"). Search them for questions "
                  "about internal documents, rules, processes and responsibilities before you answer. Base the answer on "
                  "the hits, give every source used as a Markdown link with its title (and the page, if given) and say "
-                 "openly if nothing suitable was found. For hits marked \"Transcribed automatically\", point out "
-                 "possible reading errors."),
+                 "openly if nothing suitable was found. The search returns passages, not whole documents: if you are to "
+                 "summarise a document or a longer section, or a hit is cut off, read the document with "
+                 "\"dokument_lesen\" (pass the field \"link\" of the hit, go on with \"weiter\" for long documents). "
+                 "For hits marked \"Transcribed automatically\", point out possible reading errors."),
         "templates": ("Templates: for letters and documents in the house style there is the skill \"vorlagen-{name}\". "
                       "Load it when the user wants a letter or document as a file, and create the file with it in the "
                       "code execution."),

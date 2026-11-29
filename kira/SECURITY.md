@@ -175,8 +175,8 @@ Tested with real traffic (network namespaces, iptables as on the server):
   serves `_vorlagen`, refuses paths outside the agent's folder, delivers non-PDF/image files only as attachment with
   `nosniff` and images with `CSP: sandbox`. Tested: forged headers without a session end at the login.
 - Networks: `docs-sync` reaches only the NAS ip:445 (chain `KIRA-EGRESS-DOCS`, no internet, no DNS), `docs-login`
-  only Keycloak (like LibreChat), `docs-search` and `docs-download` have no external access; `docs-download` reads the
-  copy read-only. LibreChat reaches only `docs-search` (`kira-docs`), not the Onyx API (`kira-docs-onyx`). Containers
+  only Keycloak (like LibreChat), `docs-search` and `docs-download` have no external access; `docs-download` and `docs-search` read the
+  copy read-only (`docs-search` only the extracted text of the calling agent's documents). LibreChat reaches only `docs-search` (`kira-docs`), not the Onyx API (`kira-docs-onyx`). Containers
   `read_only`, `no-new-privileges`, `cap_drop: ALL`, memory and process limits, uid 10001; PDF pages are rendered with
   a size cap.
 - Template skills: `docs-sync` owns `/opt/docs/skills`; `setup.sh` (root) does not follow links placed there, LibreChat
