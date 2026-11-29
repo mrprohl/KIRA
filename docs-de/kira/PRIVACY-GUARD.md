@@ -207,7 +207,9 @@ sonst lokal beantworten würde. Fest in der Agentendatei, nicht durch den Nutzer
 2. In `agents/groups.env`: `GUARD_EXEMPT_GROUP=kira-users-guard-exempt` (Name frei wählbar) und eine Zeile
    `kira-users-guard-exempt=<alle Agenten dieser Nutzer, einschließlich der ausgenommenen>`. Die Gruppe in Keycloak
    anlegen.
-3. `bash /opt/kira/setup.sh` – beim ersten Mal fragt es nach dem Budget je 5 Stunden, Woche und Monat.
+3. `bash /opt/kira/setup.sh` – beim ersten Mal fragt es nach dem Budget je 5 Stunden, Woche und Monat. Über die
+   Admin-Oberfläche (Seite „Gruppen“) eingerichtet, bekommen diese Agenten dieselben Grenzen wie KIRA; ändern unter
+   „Zugänge und Budgets“.
 
 So funktioniert es:
 - Der Agent läuft über einen eigenen Endpunkt (`Bifrost Direkt …`) mit einem eigenen Virtual Key

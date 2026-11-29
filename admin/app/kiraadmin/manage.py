@@ -537,12 +537,12 @@ def page_groups(ctx, values=None):
     exempt_help = tr(
         "Die Gruppe schaltet keine Prüfung ab. Ungeprüft laufen nur die Agenten, bei denen unter „Agenten“ der Schalter "
         "„Ohne Prüfung durch den Privacy Guard“ an ist – und nur diese Gruppe (und die Admins) sieht sie. " + which + " Alle anderen Agenten "
-        "prüft der Privacy Guard auch für diese Gruppe. Die Gruppe muss oben als Zeile stehen. Das erste Einschalten braucht einmal "
-        "setup.sh auf dem Server: Es fragt nach einem eigenen Budget für diese Agenten.",
+        "prüft der Privacy Guard auch für diese Gruppe. Die Gruppe muss oben als Zeile stehen. Beim ersten Einschalten bekommen diese "
+        "Agenten ein eigenes Budget in Höhe der Budgets von KIRA – ändern unter „Zugänge und Budgets“.",
         "The group switches no check off. Only the agents with the switch \"Not checked by the privacy guard\" under \"Agents\" run "
         "unchecked – and only this group (and the admins) sees them. " + which + " The privacy guard checks all other agents for this "
-        "group as well. The group must be a row above. Switching it on for the first time needs setup.sh on the server once: it asks "
-        "for a budget of their own for these agents.")
+        "group as well. The group must be a row above. When it is switched on for the first time, these agents get a budget of "
+        "their own as high as the budgets of KIRA – change it under \"Access and budgets\".")
     body = f"""<form class="form form-wide" method="post" action="/groups/save">{ctx.csrf_field()}
 {ui.section(tr("Wer sieht welchen Agenten", "Who sees which agent"), matrix,
             tr("Eine Zeile je Keycloak-Gruppe; eine Zeile mit leerem Namen wird entfernt. Wer in mehreren Gruppen ist, bekommt die mit "

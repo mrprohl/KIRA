@@ -195,7 +195,8 @@ locally. Fixed in the agent file, not by the user:
 1. `GUARD_EXEMPT=true` in `agents/NN-name.env`.
 2. In `agents/groups.env`: `GUARD_EXEMPT_GROUP=kira-users-guard-exempt` (name freely chosen) and a line
    `kira-users-guard-exempt=<all agents of these users, incl. the exempt ones>`. Create the group in Keycloak.
-3. `bash /opt/kira/setup.sh` – on the first time it asks for the budget per 5 hours, week and month.
+3. `bash /opt/kira/setup.sh` – on the first time it asks for the budget per 5 hours, week and month. Done in the admin
+   interface (page "Groups") instead, these agents get the same limits as KIRA; change them under "Access and budgets".
 
 How it works:
 - The agent runs on its own endpoint (`Bifrost Direkt …`) with an own virtual key `vk-librechat-exempt`

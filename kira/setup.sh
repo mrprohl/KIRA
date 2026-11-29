@@ -1045,9 +1045,23 @@ fi
 EX_B5H=""; EX_B1W=""; EX_B1M=""
 if [ "$EXEMPT_ON" = true ] && ! grep -q '"vk-librechat-exempt"' "$BIFROST_JSON"; then
   info "Agents without the privacy check (GUARD_EXEMPT=true) use an own virtual key with an own budget:"
-  ask_number EX_B5H "Agents without privacy check: budget per 5 hours"
-  ask_number EX_B1W "Agents without privacy check: budget per week"
-  ask_number EX_B1M "Agents without privacy check: budget per month"
+  if [ "$APPLY" = true ] && [[ ! -v ANSWERS[EX_B5H] ]]; then
+    # without questions (admin interface): the same upper limits as KIRA itself – changed under "Access and budgets"
+    read -r EX_B5H EX_B1W EX_B1M < <(python3 -I - "$BIFROST_JSON" <<'PY'
+import json, sys
+limits = {b.get("reset_duration"): b.get("max_limit") for b in json.load(open(sys.argv[1], encoding="utf-8")).get("governance", {}).get("budgets", [])
+          if b.get("virtual_key_id") == "vk-librechat"}
+print(*(f"{float(limits[w]):g}" if isinstance(limits.get(w), (int, float)) else "" for w in ("5h", "1w", "1M")))
+PY
+    )
+    [[ $EX_B5H =~ ^[0-9]+([.][0-9]+)?$ && $EX_B1W =~ ^[0-9]+([.][0-9]+)?$ && $EX_B1M =~ ^[0-9]+([.][0-9]+)?$ ]] \
+      || die "the budgets of KIRA (vk-librechat) could not be read from $BIFROST_JSON – run bash /opt/kira/setup.sh on the server once, it asks for the budget of these agents."
+    info "  the same limits as KIRA: $EX_B5H USD per 5 hours, $EX_B1W per week, $EX_B1M per month – change them in the admin interface under \"Access and budgets\"."
+  else
+    ask_number EX_B5H "Agents without privacy check: budget per 5 hours"
+    ask_number EX_B1W "Agents without privacy check: budget per week"
+    ask_number EX_B1M "Agents without privacy check: budget per month"
+  fi
 fi
 EXEMPT_ON=$EXEMPT_ON EX_B5H=$EX_B5H EX_B1W=$EX_B1W EX_B1M=$EX_B1M \
 ONYX_VK_ON=$ONYX_VK_ON ONYX_B1D=$ONYX_B1D ONYX_B1M=$ONYX_B1M \

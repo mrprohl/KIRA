@@ -91,7 +91,7 @@ OpenAI, Azure), der Slack-Webhook und die Uptime-Kuma-URLs lassen sich jederzeit
 (Keycloak-Client-Secrets, NAS-Kennwort, Onyx-Schlüssel, vLLM-Schlüssel) werden nur beim ersten Einschalten ihrer
 Funktion verwendet – später ändern: auf dem Server.
 
-Nicht in der Oberfläche: das erste Budget einer neuen Funktion (z. B. Agenten ohne Prüfung durch den Privacy Guard – danach fragt `setup.sh` einmal auf dem Server), Versionen
+Nicht in der Oberfläche: Versionen
 (`versions.env`, [Aktualisieren](../kira/UPDATING.md)) und der Keycloak-Client von KIRA.
 
 Gut zu wissen:

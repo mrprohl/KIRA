@@ -86,7 +86,7 @@ is never written to the result or the audit log. Provider keys (Anthropic, OpenA
 Uptime Kuma URLs can be replaced at any time; the other secrets (Keycloak client secrets, NAS password, Onyx keys,
 vLLM key) are only used when their feature is first switched on – to change them later: on the server.
 
-Not in the interface: the first budget of a new function (e.g. agents without the privacy check – `setup.sh` asks for it on the server once), versions
+Not in the interface: versions
 (`versions.env`, [UPDATING.md](../kira/UPDATING.md)) and the Keycloak client of KIRA.
 
 Good to know:
