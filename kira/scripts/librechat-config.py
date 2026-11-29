@@ -15,7 +15,6 @@ import json
 import os
 import re
 import sys
-import unicodedata
 
 KIRA_DIR = os.environ.get("KIRA_DIR", "/opt/kira")
 CONFIG_VERSION = "1.3.19"          # matches LibreChat v0.8.9
@@ -67,7 +66,7 @@ TEXTS = {
                       "Code-Ausführung."),
         "welcome": "Willkommen bei KIRA – wie kann ich helfen?",
         # first part of the name of an agent's document search, shown in the chat while it runs (docs_server_name)
-        "docs_server": "Dokumente",
+        "docs_server": "Lokale-Dokumente",
         # stand-in agent for members of GUARD_EXEMPT_GROUP until their own list of agents is set (load_groups)
         "setup_label": "Agenten werden eingerichtet",
         "setup_description": "Ihre Agenten erscheinen in wenigen Minuten – bitte die Seite dann neu laden",
@@ -102,7 +101,7 @@ TEXTS = {
                       "Load it when the user wants a letter or document as a file, and create the file with it in the "
                       "code execution."),
         "welcome": "Welcome to KIRA – how can I help?",
-        "docs_server": "Documents",
+        "docs_server": "Local-documents",
         "setup_label": "Agents are being set up",
         "setup_description": "Your agents appear in a few minutes – please reload the page then",
         "setup_prompt": ("You are a stand-in. Answer every message with this sentence only, nothing else: \"Your agents are "
@@ -488,7 +487,7 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
                          "to the local model there (docs/README.md)")
         if uses_docs or uses_templates:
             docs[name] = {"label": title, "docs": uses_docs, "read": uses_docs and want_read, "templates": uses_templates,
-                          "server": docs_server_name(title, name, docs_servers) if uses_docs else "",
+                          "server": docs_server_name(fname, name, docs_servers) if uses_docs else "",
                           "confidential": confidential}
         if exempt:
             EXEMPT_AGENTS.append(name)      # unchecked only for members of GUARD_EXEMPT_GROUP (main/load_groups)
@@ -550,18 +549,15 @@ def all_agent_names(agents_dir):
     return names
 
 
-def docs_server_name(title, name, used):
+def docs_server_name(fname, name, used):
     """Name of an agent's document search in LibreChat (MCP server). The chat shows it while the agent searches
-    ("Dokumente-Mathe-Oberstufe aktiv"), and it is part of the tool names the model sees: letters, digits and hyphens
-    only, short enough for the 64 characters a tool name may have."""
-    text = title
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"), ("Ü", "Ue"), ("ß", "ss")):
-        text = text.replace(a, b)
-    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    slug = re.sub(r"-+", "-", re.sub(r"[^A-Za-z0-9]+", "-", text)).strip("-")[:28].strip("-")
-    server = f"{T('docs_server')}-{slug or name}"
-    if not slug or server.lower() in used:
-        server = f"{T('docs_server')}-{name}"[:40]
+    ("Lokale-Dokumente-70 aktiv"), and it is part of the tool names the model sees: letters, digits and hyphens only.
+    Every agent needs an entry of its own (it fixes whose folder is searched), so the same words for all get the
+    number of the agent file – it stays the same when other agents come or go."""
+    number = re.match(r"^([0-9]+)-", fname)
+    server = f"{T('docs_server')}-{number.group(1)}" if number else ""
+    if not server or server.lower() in used:
+        server = f"{T('docs_server')}-{name}"
     used.add(server.lower())
     return server
 
