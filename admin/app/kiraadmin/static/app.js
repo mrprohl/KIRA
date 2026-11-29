@@ -22,3 +22,29 @@
   });
   document.addEventListener('focusout', hide);
 })();
+
+// Settings and installation: a field whose switch is off is greyed (data-when / data-unless on the field). Follow the
+// form while it is filled in – conditions on values that are not in this form keep the state the server rendered.
+(function () {
+  var fields = document.querySelectorAll('.field[data-when], .field[data-unless]');
+  if (!fields.length) { return; }
+  function holds(cond, form) {
+    var key = cond.replace(/[!=].*$/, ''), el = form.elements[key];
+    if (!el) { return null; }
+    if (cond.slice(-1) === '!') { return el.value.trim() !== ''; }
+    if (cond.indexOf('=') > 0) { return el.value === cond.slice(cond.indexOf('=') + 1); }
+    return el.type === 'checkbox' ? el.checked : el.value === 'true';
+  }
+  function update() {
+    fields.forEach(function (field) {
+      var form = field.closest('form');
+      if (!form) { return; }
+      var when = field.getAttribute('data-when'), unless = field.getAttribute('data-unless');
+      var a = when ? holds(when, form) : true, b = unless ? holds(unless, form) : false;
+      if (a === null || b === null) { return; }
+      field.classList.toggle('field-off', !(a && !b));
+    });
+  }
+  document.addEventListener('input', update);
+  document.addEventListener('change', update);
+})();

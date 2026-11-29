@@ -101,6 +101,11 @@ def applies(item, values):
     return holds(item.get("when"), values) and not (item.get("unless") and holds(item["unless"], values))
 
 
+def cond_attrs(item):
+    """The conditions of a field as attributes – static/app.js greys fields in and out while the form is filled in."""
+    return "".join(f' data-{k}="{html.escape(item[k], quote=True)}"' for k in ("when", "unless") if item.get(k))
+
+
 def read_form(schema, section, form, current, lang, first=False, locked=()):
     """One section of a form → (values, secrets, errors). current: all values so far (for conditions).
     Switches that are not ticked become false; fields that do not apply keep their value; locked keys are ignored."""
@@ -148,7 +153,25 @@ def render(schema, section, values, lang, first=False, locked=(), given=()):
     def tr(de, en):
         return en if lang == "en" else de
     out = []
+
+    def secret(s):
+        dim = "" if applies(s, values) else " field-off"
+        text = s["help"][lang] if s.get("help") else ""
+        if not first and not s.get("file"):      # asked once by setup.sh: a new value only counts while none is stored
+            text = (text + " " if text else "") + tr("Wird nur beim ersten Einschalten gebraucht; später ändern: auf dem Server.",
+                                                     "Only needed when the feature is first switched on; to change it later: on the server.")
+        hint = f'<p class="hint">{e(text)}</p>' if text else ""
+        kind = "text" if s.get("plain") else "password"
+        state = tr("ist eingetragen – leer lassen, um es zu behalten", "is entered – leave empty to keep it") if s["id"] in given \
+            else ("" if first else tr("leer lassen, um den bisherigen Wert zu behalten", "leave empty to keep the current value"))
+        out.append(f'<div class="field{dim}"{cond_attrs(s)}><label for="secret_{s["id"]}">{e(s["label"][lang])}</label>{hint}'
+                   f'<input id="secret_{s["id"]}" name="secret_{s["id"]}" type="{kind}" value="" placeholder="{e(state)}" autocomplete="off"></div>')
+
+    own = [s for s in schema["secrets"] if s["section"] == section["id"]]
     for f in section["fields"]:
+        for s in own:                             # "before": a key or secret that belongs next to a field, not at the end
+            if s.get("before") == f["key"]:
+                secret(s)
         key, value = f["key"], values.get(f["key"], "")
         lock = key in locked
         attrs = " disabled" if lock else ""
@@ -156,7 +179,7 @@ def render(schema, section, values, lang, first=False, locked=(), given=()):
         dim = "" if applies(f, values) else " field-off"
         hint = f'<p class="hint">{e(f["help"][lang])}</p>' if f.get("help") else ""
         if f["type"] == "bool":
-            out.append(f'<div class="field{dim}"><label class="radio"><input type="checkbox" name="{key}" value="true"'
+            out.append(f'<div class="field{dim}"{cond_attrs(f)}><label class="radio"><input type="checkbox" name="{key}" value="true"'
                        f'{" checked" if value == "true" else ""}{attrs}> <strong>{e(f["label"][lang])}</strong>{note}</label>{hint}</div>')
             continue
         label = f'<label for="{key}">{e(f["label"][lang])}{note}</label>{hint}'
@@ -167,19 +190,9 @@ def render(schema, section, values, lang, first=False, locked=(), given=()):
         else:
             holder = f' placeholder="{e(f["default"])}"' if f.get("default") else ""
             control = f'<input id="{key}" name="{key}" value="{e(value)}"{holder}{attrs} autocomplete="off">'
-        out.append(f'<div class="field{dim}">{label}{control}</div>')
-    for s in schema["secrets"]:
-        if s["section"] != section["id"]:
-            continue
-        dim = "" if applies(s, values) else " field-off"
-        text = s["help"][lang] if s.get("help") else ""
-        if not first and not s.get("file"):      # asked once by setup.sh: a new value only counts while none is stored
-            text = (text + " " if text else "") + tr("Wird nur beim ersten Einschalten gebraucht; später ändern: auf dem Server.",
-                                                     "Only needed when the feature is first switched on; to change it later: on the server.")
-        hint = f'<p class="hint">{e(text)}</p>' if text else ""
-        kind = "text" if s.get("plain") else "password"
-        state = tr("ist eingetragen – leer lassen, um es zu behalten", "is entered – leave empty to keep it") if s["id"] in given \
-            else ("" if first else tr("leer lassen, um den bisherigen Wert zu behalten", "leave empty to keep the current value"))
-        out.append(f'<div class="field{dim}"><label for="secret_{s["id"]}">{e(s["label"][lang])}</label>{hint}'
-                   f'<input id="secret_{s["id"]}" name="secret_{s["id"]}" type="{kind}" value="" placeholder="{e(state)}" autocomplete="off"></div>')
+        out.append(f'<div class="field{dim}"{cond_attrs(f)}>{label}{control}</div>')
+    keys = {f["key"] for f in section["fields"]}
+    for s in own:
+        if s.get("before") not in keys:
+            secret(s)
     return "".join(out)

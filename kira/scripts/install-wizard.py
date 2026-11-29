@@ -92,7 +92,8 @@ def page(title, body, step=None):
         nav = f'<nav class="side" aria-label="{e(tr("Schritte", "Steps"))}">{"".join(items)}</nav>'
     return f"""<!doctype html><html lang="{ST.lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(title)} – KIRAhub</title>
-<link rel="stylesheet" href="/static/app.css"><link rel="icon" href="/static/icon.svg"></head><body>
+<link rel="stylesheet" href="/static/app.css"><link rel="icon" href="/static/icon.svg">
+<script src="/static/app.js" defer></script></head><body>
 <header class="top"><span class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><span>KIRA<span class="hub">hub</span> {e(tr("einrichten", "setup"))}</span></span></header>
 <div class="frame">{nav or "<span></span>"}<main id="main"><div class="head"><h1>{e(title)}</h1></div>{body}</main></div></body></html>"""
 
@@ -107,7 +108,7 @@ def step_fields(step):
         rows = []
         for b in SCHEMA["budgets"]:
             dim = "" if S.applies(b, ST.values) else " field-off"
-            rows.append(f'<div class="field{dim}"><label for="b_{b["id"]}">{e(b["label"][ST.lang])}</label>'
+            rows.append(f'<div class="field{dim}"{S.cond_attrs(b)}><label for="b_{b["id"]}">{e(b["label"][ST.lang])}</label>'
                         f'<input id="b_{b["id"]}" name="b_{b["id"]}" value="{e(ST.secrets.get(b["id"], ""))}" inputmode="decimal" autocomplete="off"></div>')
         return "".join(rows)
     return S.render(SCHEMA, step, ST.values, ST.lang, first=True, given=set(ST.secrets))
@@ -297,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; "
                                                     "frame-ancestors 'none'; base-uri 'none'")
         self.send_header("Cache-Control", "no-store" if ctype.startswith("text/html") else "private, max-age=300")
         for k, v in extra:
@@ -334,10 +335,10 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if not self.host_ok():
             return self.send(403, "Forbidden", "text/plain")
-        if path.startswith("/static/") and re.fullmatch(r"[a-z]+\.(css|svg)", path[8:]):
+        if path.startswith("/static/") and re.fullmatch(r"[a-z]+\.(css|svg|js)", path[8:]):
             try:
                 with open(os.path.join(STATIC, path[8:]), "rb") as fh:
-                    return self.send(200, fh.read(), "text/css; charset=utf-8" if path.endswith(".css") else "image/svg+xml")
+                    return self.send(200, fh.read(), {"css": "text/css; charset=utf-8", "js": "text/javascript; charset=utf-8"}.get(path.rsplit(".", 1)[1], "image/svg+xml"))
             except OSError:
                 return self.send(404, "Not found", "text/plain")
         if not self.authed():

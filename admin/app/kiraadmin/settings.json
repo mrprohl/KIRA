@@ -372,42 +372,6 @@
    },
    "fields": [
     {
-     "key": "AZURE_ENDPOINT",
-     "type": "https_host",
-     "label": {
-      "de": "Azure-OpenAI-Endpunkt",
-      "en": "Azure OpenAI endpoint"
-     },
-     "help": {
-      "de": "Leer = kein Azure OpenAI.",
-      "en": "Empty = no Azure OpenAI."
-     }
-    },
-    {
-     "key": "AZURE_DEPLOYMENTS",
-     "type": "text",
-     "label": {
-      "de": "Azure-Deployments, durch Komma getrennt",
-      "en": "Azure deployments, comma-separated"
-     },
-     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$",
-     "when": "AZURE_ENDPOINT!",
-     "required": true
-    },
-    {
-     "key": "AZURE_FALLBACK_OUT",
-     "type": "bool",
-     "label": {
-      "de": "Azure-Modelle dürfen auf OpenAI oder Claude ausweichen",
-      "en": "Azure models may fall back to OpenAI or Claude"
-     },
-     "help": {
-      "de": "Aus = die Daten bleiben in der Azure-Region.",
-      "en": "Off = the data stays in the Azure region."
-     },
-     "when": "AZURE_ENDPOINT!"
-    },
-    {
      "key": "BIFROST_UI_DOMAIN",
      "type": "domain",
      "label": {
@@ -459,6 +423,42 @@
      "when": "LLM_API_DOMAIN!",
      "required": true,
      "protected": true
+    },
+    {
+     "key": "AZURE_ENDPOINT",
+     "type": "https_host",
+     "label": {
+      "de": "Azure-OpenAI-Endpunkt",
+      "en": "Azure OpenAI endpoint"
+     },
+     "help": {
+      "de": "Nur wenn OpenAI-Modelle über Microsoft Azure laufen: https://<Ressource>.openai.azure.com. Leer = kein Azure OpenAI.",
+      "en": "Only if OpenAI models run via Microsoft Azure: https://<resource>.openai.azure.com. Empty = no Azure OpenAI."
+     }
+    },
+    {
+     "key": "AZURE_DEPLOYMENTS",
+     "type": "text",
+     "label": {
+      "de": "Azure-Deployments, durch Komma getrennt",
+      "en": "Azure deployments, comma-separated"
+     },
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$",
+     "when": "AZURE_ENDPOINT!",
+     "required": true
+    },
+    {
+     "key": "AZURE_FALLBACK_OUT",
+     "type": "bool",
+     "label": {
+      "de": "Azure-Modelle dürfen auf OpenAI oder Claude ausweichen",
+      "en": "Azure models may fall back to OpenAI or Claude"
+     },
+     "help": {
+      "de": "Aus = die Daten bleiben in der Azure-Region.",
+      "en": "Off = the data stays in the Azure region."
+     },
+     "when": "AZURE_ENDPOINT!"
     }
    ]
   },
@@ -985,7 +985,8 @@
    "help": {
     "de": "Leer = kein Claude.",
     "en": "Empty = no Claude."
-   }
+   },
+   "before": "BIFROST_UI_DOMAIN"
   },
   {
    "id": "OPENAI",
@@ -1000,7 +1001,8 @@
    "help": {
     "de": "Leer = kein OpenAI.",
     "en": "Empty = no OpenAI."
-   }
+   },
+   "before": "BIFROST_UI_DOMAIN"
   },
   {
    "id": "AZURE_KEY",
@@ -1011,7 +1013,8 @@
    },
    "file": "bifrost/env/bifrost.env",
    "key": "AZURE_API_KEY",
-   "when": "AZURE_ENDPOINT!"
+   "when": "AZURE_ENDPOINT!",
+   "before": "AZURE_DEPLOYMENTS"
   },
   {
    "id": "ISSUER",
