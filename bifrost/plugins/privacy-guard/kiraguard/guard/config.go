@@ -215,5 +215,12 @@ func (c *Config) safetyAction(verdict, cat string) int {
 	return a
 }
 
+// isLocalModel: a model of the provider that serves the local answer model (answer_model "vllm/kira-answer" → every
+// "vllm/…") – such a request stays in the KIRA environment whatever the guard decides.
+func (c *Config) isLocalModel(model string) bool {
+	i := strings.Index(c.AnswerModel, "/")
+	return i > 0 && strings.HasPrefix(model, c.AnswerModel[:i+1])
+}
+
 // Guarded reports whether requests with this virtual key are checked.
 func (c *Config) Guarded(key string) bool { return key != "" && c.guardedKeys[key] }

@@ -43,6 +43,8 @@ live operation, in the language of KIRA (`KIRA_LANGUAGE`: German by default, or 
 | ℹ️ **Privacy note** | "ℹ️ **Privacy note:** Your request contains a name. The request was sent to an external AI model (cloud provider) and left the KIRA environment – please check whether this information is needed." | "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind." | `inform`: personal data |
 | ℹ️ **Safety note** | "ℹ️ **Safety note:** Your request touches on a sensitive topic (…). The request was still sent to an external AI model (cloud provider) and answered." | "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: safety finding answered locally by the strictness |
 | ℹ️ **Note** | "ℹ️ **Note:** The privacy and safety check was not possible just now. The request was sent unchecked to an external AI model (cloud provider) and answered." | "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: check failed |
+| 🔒 **Web search paused** | "🔒 **Web search paused:** Your request contains a name. This agent answers with KIRA's local model. So that nothing gets outside, web search and image generation are switched off for this request." | "🔒 **Websuche ausgesetzt:** Deine Anfrage enthält einen Namen. Dieser Agent antwortet mit KIRAs lokalem Modell. Damit nichts nach außen gelangt, sind Websuche und Bildgenerierung für diese Anfrage abgeschaltet." | `enforce`, agents that answer with a local model anyway (below), only if such a tool was removed |
+| ℹ️ **Safety note** (local agent) | "ℹ️ **Safety note:** Your request touches on a sensitive topic (…). The request was still answered – by KIRA's local model, it did not leave the KIRA environment." | "ℹ️ **Hinweis zur Sicherheit:** … Die Anfrage wurde trotzdem beantwortet – von KIRAs lokalem Modell, sie hat die KIRA-Umgebung nicht verlassen." | `inform`, agents that answer with a local model anyway |
 | ⛔ **Refused** | "⛔ **Refused:** KIRA's safety check does not allow this request (violence). It was not passed on to any AI model." | "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie wurde an kein KI-Modell weitergegeben." | `inform`, `enforce`: safety finding refused by the strictness |
 | ⛔ **Not sent** | "⛔ **Not sent:** Your request contains a name, and image generation is only available from external providers." (also: check not possible, request too large) | "⛔ **Nicht gesendet:** Deine Anfrage enthält einen Namen, und Bilder gibt es nur über externe Anbieter." | `enforce`: image generation or speech that cannot be answered locally |
 | crisis message | "It sounds like you are not doing well right now. … TelefonSeelsorge … 0800 111 0 111 or 0800 111 0 222 … emergency number 112 …" – no icon on purpose | "Es klingt, als ginge es dir gerade nicht gut. … Telefonseelsorge … 0800 111 0 111 oder 0800 111 0 222 … Notruf 112 …" | `inform`, `enforce`: suicide/self-harm rated *unsafe* |
@@ -75,6 +77,13 @@ Which safety findings are answered locally, refused or only counted is set by th
 ¹ not true in the test: the agent model answered and the request left the house – tell the testers.
 ² web search and image generation (`remove_tools`) – a search query could carry the data outside; documents, intranet
 and code stay.
+
+**Agents that answer with a local model anyway** (`CONFIDENTIAL=true` in live operation, or `MODEL=vllm/…`): the guard
+checks and counts their requests like all others, but nothing leaves the KIRA environment – so there is nothing to
+redirect and no privacy notice. What stays: safety findings the strictness refuses are refused; in `enforce` a request
+with a finding loses web search and image generation ² and any fallback to a cloud model, and only then the user sees
+🔒 **Web search paused**; in `inform` a sensitive topic is still named (ℹ️ **Safety note**, without the sentence about a
+cloud provider).
 
 ### Further differences
 

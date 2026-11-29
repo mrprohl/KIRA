@@ -45,6 +45,8 @@ Formulierungen: Abschnitt „Texte“).
 | ℹ️ **Hinweis zum Datenschutz** | „ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind.“ | `inform`: personenbezogene Daten |
 | ℹ️ **Hinweis zur Sicherheit** | „ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet.“ | `inform`: Sicherheitsbefund, den die Strenge lokal beantwortet |
 | ℹ️ **Hinweis** | „ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet.“ | `inform`: Prüfung fehlgeschlagen |
+| 🔒 **Websuche ausgesetzt** | „🔒 **Websuche ausgesetzt:** Deine Anfrage enthält einen Namen. Dieser Agent antwortet mit KIRAs lokalem Modell. Damit nichts nach außen gelangt, sind Websuche und Bildgenerierung für diese Anfrage abgeschaltet.“ | `enforce`, Agenten, die ohnehin mit einem lokalen Modell antworten (unten), nur wenn ein solches Werkzeug entfernt wurde |
+| ℹ️ **Hinweis zur Sicherheit** (lokaler Agent) | „ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die Anfrage wurde trotzdem beantwortet – von KIRAs lokalem Modell, sie hat die KIRA-Umgebung nicht verlassen.“ | `inform`, Agenten, die ohnehin mit einem lokalen Modell antworten |
 | ⛔ **Abgelehnt** | „⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie wurde an kein KI-Modell weitergegeben.“ | `inform`, `enforce`: Sicherheitsbefund, den die Strenge ablehnt |
 | ⛔ **Nicht gesendet** | „⛔ **Nicht gesendet:** Deine Anfrage enthält einen Namen, und Bilder gibt es nur über externe Anbieter.“ (auch: Prüfung nicht möglich, Anfrage zu groß) | `enforce`: Bildgenerierung oder Sprache, die nicht lokal beantwortet werden kann |
 | Krisennachricht | „Es klingt, als ginge es dir gerade nicht gut. … Telefonseelsorge … 0800 111 0 111 oder 0800 111 0 222 … Notruf 112 …“ – bewusst ohne Symbol | `inform`, `enforce`: Suizid/Selbstverletzung als *unsafe* eingestuft |
@@ -78,6 +80,13 @@ fest (Abschnitt „Strenge der Sicherheitsprüfung“); Befunde darunter werden 
 ¹ Stimmt im Test nicht: Das Agent-Modell hat geantwortet, und die Anfrage hat das Haus verlassen – den Testern sagen.
 ² Websuche und Bildgenerierung (`remove_tools`) – eine Suchanfrage könnte die Daten nach außen tragen; Dokumente,
 Intranet und Code bleiben.
+
+**Agenten, die ohnehin mit einem lokalen Modell antworten** (`CONFIDENTIAL=true` im Echtbetrieb oder `MODEL=vllm/…`):
+Der Guard prüft und zählt ihre Anfragen wie alle anderen, aber nichts verlässt die KIRA-Umgebung – es gibt also nichts
+umzuleiten und keinen Hinweis zum Datenschutz. Was bleibt: Sicherheitsbefunde, die die Strenge ablehnt, werden
+abgelehnt; in `enforce` verliert eine Anfrage mit Befund Websuche und Bildgenerierung ² und jedes Ausweichen auf ein
+Cloud-Modell, und nur dann sieht der Nutzer 🔒 **Websuche ausgesetzt**; in `inform` wird ein heikles Thema weiterhin
+genannt (ℹ️ **Hinweis zur Sicherheit**, ohne den Satz über einen Cloud-Anbieter).
 
 ### Weitere Unterschiede
 

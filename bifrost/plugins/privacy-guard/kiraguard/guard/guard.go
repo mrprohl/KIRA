@@ -90,6 +90,7 @@ func (g *Guard) Handle(ctx context.Context, req Request) Result {
 	isTitle := false
 	var pieces []Piece
 	lastIsUser := false
+	localAgent := false // the request already goes to a local model (an agent that answers locally)
 	unreadable := req.BodyMissing
 	if !unreadable {
 		if endpoint == EndpointImage && strings.HasPrefix(strings.ToLower(req.ContentType), "multipart/") {
@@ -109,6 +110,7 @@ func (g *Guard) Handle(ctx context.Context, req Request) Result {
 					body["model"] = g.cfg.TitleModel
 					bodyChanged = true
 				}
+				localAgent = g.cfg.isLocalModel(body.str("model"))
 				pieces, lastIsUser = extract(endpoint, body)
 			}
 		}
@@ -118,6 +120,9 @@ func (g *Guard) Handle(ctx context.Context, req Request) Result {
 		g.logVerdict(endpoint, v, isTitle)
 		if g.cfg.Mode == ModeObserve {
 			return Result{}
+		}
+		if localAgent {
+			return g.actLocal(endpoint, body, v, isTitle, lastIsUser)
 		}
 		return g.act(endpoint, body, v, isTitle, lastIsUser)
 	}
@@ -388,6 +393,45 @@ func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser
 		return res
 	}
 	return Result{}
+}
+
+// actLocal: the action for a request that goes to a local model anyway (an agent that answers locally, e.g. with
+// CONFIDENTIAL=true). Nothing leaves the KIRA environment, so there is nothing to redirect and no privacy notice:
+// safety findings the strictness refuses are refused as for every agent; with a finding the tools that would send
+// data outside (web search …) are removed in enforce, and only then the user gets a notice.
+func (g *Guard) actLocal(endpoint string, body parsed, v Verdict, isTitle, lastIsUser bool) Result {
+	if severe(v) || (v.Decision == DecisionRefuse && g.cfg.Mode != ModeInform) {
+		return Result{Response: refusal(endpoint, body, g.cfg.msg.refusalText(endpoint, v))}
+	}
+	if v.Decision != DecisionLocal || body == nil {
+		return Result{}
+	}
+	say := !isTitle && lastIsUser
+	if g.cfg.Mode == ModeInform {
+		// inform changes nothing; a sensitive topic is still named, without the sentence about a cloud provider
+		if say && len(v.Sensitive) > 0 {
+			return Result{Notice: &Notice{Text: g.cfg.msg.localAgentText(g.cfg.msg.InformSafetyLocal, v), keepErrors: true}}
+		}
+		return Result{}
+	}
+	// enforce (also in the test mode): keep the agent's model, no way out through fallbacks or tools
+	_, hadFallbacks := body["fallbacks"]
+	delete(body, "fallbacks")
+	orig := body["tools"]
+	removed := removeTools(body, g.cfg)
+	if removed && body["tools"] == nil && hasToolHistory(body) {
+		// no tool left, but earlier tool calls: keep the definitions, forbid every tool call
+		body["tools"] = orig
+		body["tool_choice"] = "none"
+	}
+	if !removed && !hadFallbacks {
+		return Result{}
+	}
+	res := Result{Body: mustJSON(body)}
+	if removed && say {
+		res.Notice = &Notice{Text: g.cfg.msg.localAgentText(g.cfg.msg.LocalAgentTools, v), keepErrors: true}
+	}
+	return res
 }
 
 // toLocal rewrites a request to the local answer model: model, no fallbacks, no tools that send data outside.

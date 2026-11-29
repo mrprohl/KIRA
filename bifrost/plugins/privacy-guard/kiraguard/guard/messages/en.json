@@ -5,6 +5,8 @@
   "inform_privacy": "ℹ️ **Privacy note:** {finding}. The request was sent to an external AI model (cloud provider) and left the KIRA environment – please check whether this information is needed.",
   "inform_safety": "ℹ️ **Safety note:** {finding}. The request was still sent to an external AI model (cloud provider) and answered.",
   "inform_check_failed": "ℹ️ **Note:** {finding}. The request was sent unchecked to an external AI model (cloud provider) and answered.",
+  "inform_safety_local": "ℹ️ **Safety note:** {finding}. The request was still answered – by KIRA's local model, it did not leave the KIRA environment.",
+  "local_agent_tools": "🔒 **Web search paused:** {finding}. This agent answers with KIRA's local model. So that nothing gets outside, web search and image generation are switched off for this request.",
   "refused_severe": "⛔ **Refused:** KIRA's safety check does not allow this request ({categories}). It was not passed on to any AI model.",
   "not_sent_unreadable": "⛔ **Not sent:** Your request could not be checked for personal data (too large or unreadable).",
   "not_sent_check_failed": "⛔ **Not sent:** The privacy check is currently unavailable, and {what} is only available from external providers.",

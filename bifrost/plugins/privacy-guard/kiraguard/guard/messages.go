@@ -24,6 +24,8 @@ type Messages struct {
 	InformPrivacy          string            `json:"inform_privacy"`
 	InformSafety           string            `json:"inform_safety"`
 	InformCheckFailed      string            `json:"inform_check_failed"`
+	InformSafetyLocal      string            `json:"inform_safety_local"` // agents that answer with a local model
+	LocalAgentTools        string            `json:"local_agent_tools"`
 	RefusedSevere          string            `json:"refused_severe"`
 	NotSentUnreadable      string            `json:"not_sent_unreadable"`
 	NotSentCheckFailed     string            `json:"not_sent_check_failed"`
@@ -71,6 +73,7 @@ func LoadMessages(lang string, override json.RawMessage) (*Messages, error) {
 		m.Data, m.Categories = data, cats
 	}
 	for name, s := range map[string]string{"local_notice": m.LocalNotice, "inform_privacy": m.InformPrivacy,
+		"inform_safety_local": m.InformSafetyLocal, "local_agent_tools": m.LocalAgentTools,
 		"refused_severe": m.RefusedSevere, "self_harm": m.SelfHarm, "finding_contains": m.FindingContains, "and": m.And} {
 		if strings.TrimSpace(s) == "" {
 			return nil, fmt.Errorf("privacy-guard: text %q is empty", name)
@@ -164,6 +167,11 @@ func (m *Messages) noticeText(v Verdict) string {
 		t = m.LocalNoticeCheckFailed
 	}
 	return fill(t, "{finding}", m.finding(v)) + "\n\n"
+}
+
+// localAgentText: a notice for an agent that answers with a local model anyway (guard.actLocal).
+func (m *Messages) localAgentText(text string, v Verdict) string {
+	return fill(text, "{finding}", m.finding(v)) + "\n\n"
 }
 
 // informText: first line of the agent model's answer in mode inform – what was found, answered as usual.

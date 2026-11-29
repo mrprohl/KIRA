@@ -5,6 +5,8 @@
   "inform_privacy": "ℹ️ **Hinweis zum Datenschutz:** {finding}. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind.",
   "inform_safety": "ℹ️ **Hinweis zur Sicherheit:** {finding}. Die Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet.",
   "inform_check_failed": "ℹ️ **Hinweis:** {finding}. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet.",
+  "inform_safety_local": "ℹ️ **Hinweis zur Sicherheit:** {finding}. Die Anfrage wurde trotzdem beantwortet – von KIRAs lokalem Modell, sie hat die KIRA-Umgebung nicht verlassen.",
+  "local_agent_tools": "🔒 **Websuche ausgesetzt:** {finding}. Dieser Agent antwortet mit KIRAs lokalem Modell. Damit nichts nach außen gelangt, sind Websuche und Bildgenerierung für diese Anfrage abgeschaltet.",
   "refused_severe": "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu ({categories}). Sie wurde an kein KI-Modell weitergegeben.",
   "not_sent_unreadable": "⛔ **Nicht gesendet:** Deine Anfrage konnte nicht auf personenbezogene Daten geprüft werden (zu groß oder nicht lesbar).",
   "not_sent_check_failed": "⛔ **Nicht gesendet:** Die Datenschutzprüfung ist gerade nicht erreichbar, und {what} gibt es nur über externe Anbieter.",

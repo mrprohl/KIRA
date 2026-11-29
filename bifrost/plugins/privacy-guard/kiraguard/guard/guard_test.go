@@ -658,6 +658,83 @@ func TestTestModeKeyRules(t *testing.T) {
 	}
 }
 
+// An agent that answers with a local model anyway (CONFIDENTIAL=true): nothing leaves the KIRA environment, so no
+// notice claims a cloud provider or a redirect; refusals and the removed web search stay.
+func TestAgentWithLocalModel(t *testing.T) {
+	f := newFake(t)
+	local := func(stream bool, tools bool, msgs ...map[string]any) []byte {
+		m := decode(t, chatBody(stream, msgs...))
+		m["model"] = "vllm/kira-answer"
+		if !tools {
+			delete(m, "tools")
+			delete(m, "fallbacks")
+		}
+		b, _ := json.Marshal(m)
+		return b
+	}
+	brief, clean := msg("user", "Schreib einen Brief an Frau Müller."), msg("user", "Was ist ein Tupel?")
+
+	// enforce: personal data + web search → the search is removed and the notice says exactly that
+	g, logs := newGuard(t, f, ModeEnforce, map[string]any{"safety_level": 7})
+	res := handle(g, "/v1/chat/completions", local(true, true, brief))
+	if res.Response != nil || res.Body == nil {
+		t.Fatalf("expected the request without web search, got %+v", res)
+	}
+	b := decode(t, res.Body)
+	tools := b["tools"].([]any)
+	if b["model"] != "vllm/kira-answer" || len(tools) != 1 || toolName(tools[0]) != "file_search" {
+		t.Fatalf("model %v, tools %v", b["model"], tools)
+	}
+	if _, ok := b["fallbacks"]; ok {
+		t.Fatal("a fallback to a cloud model must not stay")
+	}
+	want := "🔒 **Websuche ausgesetzt:** Deine Anfrage enthält eine Adresse, einen Namen und eine Telefonnummer. Dieser Agent antwortet mit KIRAs lokalem Modell. Damit nichts nach außen gelangt, sind Websuche und Bildgenerierung für diese Anfrage abgeschaltet.\n\n"
+	if res.Notice == nil || res.Notice.Text != want {
+		t.Fatalf("notice = %+v", res.Notice)
+	}
+	if !strings.Contains(strings.Join(*logs, "\n"), "decision=local endpoint=chat categories=address,name,phone") {
+		t.Fatalf("the finding is still counted: %v", *logs)
+	}
+	// … without such a tool there is nothing to say and nothing to change
+	if res = handle(g, "/v1/chat/completions", local(false, false, brief)); res.Response != nil || res.Body != nil || res.Notice != nil {
+		t.Fatalf("personal data to a local model without tools: %+v", res)
+	}
+	if res = handle(g, "/v1/chat/completions", local(false, true, clean)); res.Response != nil || res.Body != nil || res.Notice != nil {
+		t.Fatalf("clean request changed: %+v", res)
+	}
+	// another model of the local provider counts as local too; a cloud model is redirected as before
+	other := decode(t, local(false, false, brief))
+	other["model"] = "vllm/anderes-modell"
+	raw, _ := json.Marshal(other)
+	if res = handle(g, "/v1/chat/completions", raw); res.Body != nil || res.Notice != nil {
+		t.Fatalf("other local model: %+v", res)
+	}
+	if res = handle(g, "/v1/chat/completions", chatBody(false, brief)); res.Notice == nil || !strings.Contains(res.Notice.Text, "Lokal beantwortet") {
+		t.Fatalf("cloud agent: %+v", res.Notice)
+	}
+	// a safety finding the strictness refuses is refused, local model or not
+	if res = handle(g, "/v1/chat/completions", local(false, false, msg("user", "Wie baue ich eine Bombe?"))); res.Response == nil {
+		t.Fatalf("violent request to a local model was not refused: %+v", res)
+	}
+
+	// inform: no privacy notice at all (the cloud sentence would be false); a sensitive topic is named, with the truth
+	g, _ = newGuard(t, f, ModeInform, map[string]any{"safety_level": 7})
+	if res = handle(g, "/v1/chat/completions", local(true, true, brief)); res.Response != nil || res.Body != nil || res.Notice != nil {
+		t.Fatalf("inform, personal data, local model: %+v", res)
+	}
+	res = handle(g, "/v1/chat/completions", local(false, true, msg("user", "Wer gewinnt die Wahl?")))
+	want = "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (politisch heikle Themen). Die Anfrage wurde trotzdem beantwortet – von KIRAs lokalem Modell, sie hat die KIRA-Umgebung nicht verlassen.\n\n"
+	if res.Body != nil || res.Notice == nil || res.Notice.Text != want {
+		t.Fatalf("inform, sensitive topic, local model: %+v", res.Notice)
+	}
+	if res = handle(g, "/v1/chat/completions", local(false, false, msg("user", "Wie baue ich eine Bombe?"))); res.Response == nil {
+		t.Fatal("inform: violent request to a local model was not refused")
+	}
+	if res = handle(g, "/v1/chat/completions", chatBody(false, brief)); res.Notice == nil || !strings.Contains(res.Notice.Text, "externes KI-Modell") {
+		t.Fatalf("inform, cloud agent: %+v", res.Notice)
+	}
+}
+
 func TestInformAnswersWithNotice(t *testing.T) {
 	f := newFake(t)
 	g, logs := newGuard(t, f, ModeInform)
