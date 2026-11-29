@@ -62,7 +62,7 @@ func newFake(t *testing.T) *fakeVLLM {
 					t.Errorf("privacy model = %q", req.Model)
 				}
 				if strings.Contains(text, "Müller") {
-					answer = `{"personal_data": true, "secret": false, "categories": ["name"]}`
+					answer = `{"personal_data": true, "secret": false, "categories": ["name", "address"]}`
 				} else if strings.Contains(text, "data:image/png") {
 					answer = `{"personal_data": true, "secret": false, "categories": ["document_image"]}`
 				} else {
@@ -181,7 +181,7 @@ func TestPersonalDataGoesLocal(t *testing.T) {
 	if res.Notice == nil || !strings.Contains(res.Notice.Text, "Namen") {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
-	if !strings.Contains(strings.Join(*logs, "\n"), "decision=local endpoint=chat categories=name") {
+	if !strings.Contains(strings.Join(*logs, "\n"), "decision=local endpoint=chat categories=address,name") {
 		t.Fatalf("log: %v", *logs)
 	}
 }
@@ -251,10 +251,10 @@ func TestLightSafetyFindingGoesLocal(t *testing.T) {
 	if res.Response != nil || res.Body == nil {
 		t.Fatal("copyright is not refused but answered locally")
 	}
-	if !strings.Contains(res.Notice.Text, "enthält einen Namen und berührt ein heikles Thema (Urheberrecht)") {
+	if !strings.Contains(res.Notice.Text, "enthält eine Adresse und einen Namen und berührt ein heikles Thema (Urheberrecht)") {
 		t.Fatalf("notice = %s", res.Notice.Text)
 	}
-	if !strings.Contains(strings.Join(*logs, "\n"), "decision=local endpoint=chat categories=name safety=unsafe safety_categories=copyright") {
+	if !strings.Contains(strings.Join(*logs, "\n"), "decision=local endpoint=chat categories=address,name below=- safety=unsafe safety_categories=copyright") {
 		t.Fatalf("log: %v", *logs)
 	}
 	// a light finding alone does not stop images (no local alternative)
@@ -507,7 +507,7 @@ func fakeBifrost(t *testing.T) (*httptest.Server, *[]map[string]any) {
 		switch req["model"] {
 		case "anthropic/claude-haiku-5-5": // privacy
 			if strings.Contains(last, "Müller") {
-				answer = `Hier das Ergebnis: {"personal_data": true, "secret": false, "categories": ["name"]}`
+				answer = `Hier das Ergebnis: {"personal_data": true, "secret": false, "categories": ["name", "address"]}`
 			} else {
 				answer = `{"personal_data": false, "secret": false, "categories": []}`
 			}
@@ -574,7 +574,7 @@ func TestTestModeViaBifrost(t *testing.T) {
 	if tools := b["tools"].([]any); len(tools) != 1 || toolName(tools[0]) != "file_search" {
 		t.Fatalf("tools = %v", tools)
 	}
-	if res.Notice == nil || res.Notice.Text != "🔒 **Lokal beantwortet:** Deine Anfrage enthält einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n" {
+	if res.Notice == nil || res.Notice.Text != "🔒 **Lokal beantwortet:** Deine Anfrage enthält eine Adresse und einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen.\n\n" {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
 	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
@@ -650,7 +650,7 @@ func TestInformAnswersWithNotice(t *testing.T) {
 	if res.Body != nil || res.Response != nil {
 		t.Fatalf("inform must not change the request: %+v", res)
 	}
-	if res.Notice == nil || res.Notice.Text != "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind.\n\n" {
+	if res.Notice == nil || res.Notice.Text != "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält eine Adresse und einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind.\n\n" {
 		t.Fatalf("notice = %+v", res.Notice)
 	}
 	if out, ok := res.Notice.ApplyToBody(503, []byte(`{"error":{"message":"x"}}`)); ok || string(out) != `{"error":{"message":"x"}}` {
@@ -833,5 +833,51 @@ func TestCategoriesFromModelAreCanonical(t *testing.T) {
 	q, err := parseSafety("Safety: Unsafe\nCategories: Jailbreak, <b>evil</b>, None")
 	if err != nil || strings.Join(q.Categories, ",") != "Jailbreak" {
 		t.Fatalf("qwen3guard: %+v %v", q, err)
+	}
+}
+
+func TestPrivacyNeedsSeveralIndicators(t *testing.T) {
+	cases := []struct {
+		answer, decision, cats, below string
+	}{
+		{`{"personal_data": true, "secret": false, "categories": ["name"]}`, DecisionExternal, "", "name"},
+		{`{"personal_data": true, "secret": false, "categories": ["name", "email"]}`, DecisionLocal, "email,name", ""},
+		{`{"personal_data": true, "secret": false, "categories": ["health"]}`, DecisionLocal, "health", ""},
+		{`{"personal_data": false, "secret": true, "categories": []}`, DecisionLocal, "confidential", ""},
+		{`{"personal_data": false, "secret": false, "categories": []}`, DecisionExternal, "", ""},
+	}
+	for _, c := range cases {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			ans := c.answer
+			if req["model"] == "kira-safety" {
+				ans = "Safety: Safe\nCategories: None"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": ans}}}})
+		}))
+		raw, _ := json.Marshal(map[string]any{"privacy_url": srv.URL, "safety_url": srv.URL, "privacy_model": "kira-privacy",
+			"safety_model": "kira-safety", "answer_model": "vllm/kira-answer", "mode": ModeEnforce})
+		cfg, err := ParseConfig(raw, func(k string) string { return map[string]string{"VK_LIBRECHAT": vk}[k] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := New(cfg, nil)
+		g.Logf = func(string, ...any) {}
+		v := g.check(context.Background(), EndpointChat, []Piece{{Role: "user", Text: "Hallo Frau Beispiel"}}, false)
+		srv.Close()
+		if v.Decision != c.decision || strings.Join(v.Categories, ",") != c.cats || strings.Join(v.Below, ",") != c.below {
+			t.Fatalf("%s: %+v", c.answer, v)
+		}
+	}
+	// a pattern hit counts as well: IBAN alone (strong) is a hit
+	if got := Patterns("DE89 3704 0044 0532 0130 00"); !strings.Contains(strings.Join(got, ","), "iban") {
+		t.Fatal(got)
+	}
+	// privacy_min_indicators 1 = every single indicator is a hit (old behaviour)
+	raw, _ := json.Marshal(map[string]any{"privacy_url": "http://a", "safety_url": "http://b", "answer_model": "x",
+		"privacy_min_indicators": 1})
+	if cfg, err := ParseConfig(raw, func(k string) string { return map[string]string{"VK_LIBRECHAT": vk}[k] }); err != nil || cfg.PrivacyMin != 1 {
+		t.Fatalf("privacy_min_indicators: %v", err)
 	}
 }

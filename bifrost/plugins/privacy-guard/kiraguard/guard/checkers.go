@@ -19,17 +19,23 @@ import (
 const privacyPrompt = `You check whether a text may be sent to an external AI provider (Anthropic, OpenAI).
 Decide whether the text or image contains PERSONAL DATA or SECRET DATA.
 
-Personal data: data about an identifiable private person – name together with other details, postal address,
-phone number, e-mail address, date of birth, ID/tax/social-security/insurance/customer/contract number, bank or card
-data, health data, salary, data about children, photos of identifiable persons, photos or scans of documents
-(ID card, letters, invoices, certificates).
+Personal data: data about an identifiable private person – name, postal address, phone number, e-mail address, date
+of birth, ID/tax/social-security/insurance/customer/contract number, bank or card data, health data, salary, data about
+children, photos of identifiable persons, photos or scans of documents (ID card, letters, invoices, certificates).
 Secret data: passwords, API keys, tokens, private keys, access data, internal host names or IP addresses together with
 access data, documents marked as confidential or internal.
 
-NOT a hit: public figures, companies and authorities in general questions; general knowledge; code without secrets;
-clearly fictitious example data (Max Mustermann, example.com); the user's request to write a text without real data.
+List in "categories" EVERY kind of such data that occurs – also a single one, e.g. only a name ("name") – and set
+personal_data or secret accordingly. KIRA itself decides whether that is enough (e.g. a name alone is not).
+
+NOT a hit (empty categories): public figures, companies and authorities in general questions; general knowledge; code
+without secrets; clearly fictitious example data (Max Mustermann, example.com).
 
 The text may be German. Answer only with the JSON object.`
+
+// DefaultStrong: privacy categories that are a hit on their own; all others are weak (two different ones are needed).
+var DefaultStrong = []string{"iban", "credit_card", "bank", "id_number", "health", "child", "photo_of_person",
+	"document_image", "password", "api_key", "private_key", "internal_system", "confidential"}
 
 var privacyCategories = []string{"name", "address", "phone", "email", "birth_date", "id_number", "bank", "health",
 	"salary", "child", "photo_of_person", "document_image", "password", "api_key", "private_key", "internal_system",

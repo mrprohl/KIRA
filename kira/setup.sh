@@ -850,6 +850,7 @@ GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
 GUARD_EMBEDDING_URL=$(setup_get GUARD_EMBEDDING_URL) GUARD_TIMEOUT=$(setup_get GUARD_TIMEOUT) \
 GUARD_BLOCK_CATEGORIES=$(setup_get GUARD_BLOCK_CATEGORIES) GUARD_LOG_CATEGORIES=$(setup_get GUARD_LOG_CATEGORIES) \
+GUARD_PRIVACY_MIN=$(setup_get GUARD_PRIVACY_MIN) GUARD_PRIVACY_STRONG=$(setup_get GUARD_PRIVACY_STRONG) \
 GUARD_LANGUAGE=$(setup_get GUARD_LANGUAGE) KIRA_LANG=$KIRA_LANG GUARD_MESSAGES_FILE=$KIRA/env/guard-messages.json \
 GUARD_MESSAGES_DEFAULT=$BIFROST/plugins/privacy-guard/kiraguard/guard/messages/de.json \
 SEND_HEADERS=$(setup_get SEND_USER_HEADERS) LOG_CONTENT=$(setup_get LOG_CHAT_CONTENT) LOG_DAYS=${log_days:-90} \
@@ -941,8 +942,15 @@ guard_common = {
         "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak"),
     # only counted, the agent model answers (default none: every finding below the blocked ones is answered locally)
     "log_categories": split(E["GUARD_LOG_CATEGORIES"], ""),
+    # personal data: one strong indicator or GUARD_PRIVACY_MIN (default 2) different weak ones – a name alone is no hit
+    "privacy_min_indicators": int(E["GUARD_PRIVACY_MIN"]) if E["GUARD_PRIVACY_MIN"].strip().isdigit() else
+                              (2 if not E["GUARD_PRIVACY_MIN"].strip() else 0),
     # texts users see: language de/en (plugin file messages/<language>.json), own texts from env/guard-messages.json
     "language": E["GUARD_LANGUAGE"] or E["KIRA_LANG"]}
+if E["GUARD_PRIVACY_STRONG"].strip():   # own list of strong categories (comma-separated), otherwise the plugin default
+    guard_common["privacy_strong"] = split(E["GUARD_PRIVACY_STRONG"], "")
+if not 1 <= guard_common["privacy_min_indicators"] <= 5:
+    sys.exit("ERROR: GUARD_PRIVACY_MIN in env/setup.env – a number from 1 to 5 (1 = every single indicator is a hit).")
 if guard_common["language"] not in ("de", "en"):   # the plugin would not start – stop here instead
     sys.exit(f"ERROR: GUARD_LANGUAGE={guard_common['language']!r} in env/setup.env – de, en or empty.")
 if E["GUARD_ON"] == "true" and os.path.isfile(E["GUARD_MESSAGES_FILE"]):

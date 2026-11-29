@@ -23,6 +23,7 @@ EN = os.environ.get("KIRA_LANG") == "en"
 def tr(de, en):
     return en if EN else de
 dec = collections.Counter(); cats = collections.defaultdict(collections.Counter); mode = set(); failed = 0
+below = collections.Counter()   # single weak privacy indicators (e.g. a name alone) – not acted on
 for line in sys.stdin:
     f = dict(re.findall(r"(\w+)=(\S+)", line))
     if "decision" not in f:
@@ -31,6 +32,9 @@ for line in sys.stdin:
     d = f["decision"]; dec[d] += 1
     if f.get("failed") == "true":
         failed += 1
+    for c in f.get("below", "-").split(","):
+        if c and c != "-":
+            below[c] += 1
     src = f.get("categories", "-")
     if d == "refuse" and f.get("safety") == "unsafe":
         src = f.get("safety_categories", "-")
@@ -62,6 +66,9 @@ if any(m.endswith("-test") for m in mode):
 for d in ("external", "local", "refuse"):
     detail = ", ".join(f"{c} {n}" for c, n in cats[d].most_common())
     out.append(f"{names[d]}: {dec[d]}" + (f" ({detail})" if detail else ""))
+if below:
+    out.append(tr("Nur ein Indiz, kein Treffer", "Only one indicator, no hit") + ": " +
+               ", ".join(f"{c} {n}" for c, n in below.most_common()))
 out.append(tr("Prüfung fehlgeschlagen (lokal beantwortet)", "Check failed (answered locally)") + f": {failed}")
 out.append(tr("Gesamt", "Total") + f": {total}")
 print("\n".join(out))

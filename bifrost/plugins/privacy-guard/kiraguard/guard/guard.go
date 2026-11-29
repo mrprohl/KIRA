@@ -52,6 +52,7 @@ type Verdict struct {
 	Failed     bool // a checker failed – fail-closed
 	Unreadable bool // content the checkers cannot read (body missing, attached files)
 	SelfHarm   bool
+	Below      []string // privacy indicators below the threshold (one weak indicator) – only logged
 	Elapsed    time.Duration
 }
 
@@ -219,10 +220,8 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 				g.Logf("privacy-guard: privacy checker failed: %v", err)
 				return
 			}
-			if r.Hit {
-				for _, c := range r.Categories {
-					cats[c] = true
-				}
+			for _, c := range r.Categories { // every indicator counts – whether it is enough is decided below
+				cats[c] = true
 			}
 		}(j)
 	}
@@ -265,6 +264,19 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 	}
 	if safetyLevel > 0 && len(v.SafetyCats) == 0 {
 		v.Sensitive = []string{"controversial"}
+	}
+	// one strong indicator, or privacy_min_indicators different weak ones (a fictitious name alone is no hit)
+	strong, weak := 0, 0
+	for c := range cats {
+		if g.cfg.strong[strings.ToLower(c)] {
+			strong++
+		} else {
+			weak++
+		}
+	}
+	if strong == 0 && weak < g.cfg.PrivacyMin {
+		v.Below = sortedKeys(cats) // counted in the log, not acted on
+		cats = map[string]bool{}
 	}
 	v.Categories = sortedKeys(cats)
 	switch {
@@ -473,8 +485,12 @@ func (g *Guard) logVerdict(endpoint string, v Verdict, isTitle bool) {
 	if g.cfg.TestMode {
 		mode += "-test" // test mode: the agent model stands in for the local one
 	}
-	g.Logf("privacy-guard mode=%s decision=%s endpoint=%s categories=%s safety=%s safety_categories=%s failed=%t ms=%d",
-		mode, v.Decision, kind, cats, safety, sc, v.Failed, v.Elapsed.Milliseconds())
+	below := strings.Join(slugs(v.Below), ",")
+	if below == "" {
+		below = "-"
+	}
+	g.Logf("privacy-guard mode=%s decision=%s endpoint=%s categories=%s below=%s safety=%s safety_categories=%s failed=%t ms=%d",
+		mode, v.Decision, kind, cats, below, safety, sc, v.Failed, v.Elapsed.Milliseconds())
 }
 
 // Notice is the first line of a locally answered reply; it is added once (first text of the answer).

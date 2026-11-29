@@ -2,8 +2,9 @@
 
 The privacy guard checks every LibreChat request in Bifrost **before** it leaves the house. In mode `enforce`:
 
-- requests with **personal or secret data**, or with a **light or medium safety finding** (e.g. a politically sensitive
-  topic), are answered by a **local model** – the user sees a notice,
+- requests with **personal or secret data** (one strong indicator such as an IBAN or health data, or at least two
+  weak ones such as name and address – a name alone is not enough), or with a **light or medium safety finding** (e.g.
+  a politically sensitive topic), are answered by a **local model** – the user sees a notice,
 - **severe safety findings** (violence, illegal acts, jailbreak … – the blocked categories) are **refused** with a notice,
 - only **clean requests** go to the agent's model (Claude, OpenAI, Azure OpenAI) as before.
 
@@ -140,7 +141,8 @@ addresses. Details for each server, including memory needs and the answer model 
 
 **Why two checkers:** the privacy checker follows KIRA's own rules (personal data, passwords, keys, internal systems,
 confidential documents) – a general model with a prompt and a fixed JSON schema. Qwen3Guard is trained for harmful
-content (fixed categories) and is not precise enough for data rules; its category PII counts as a privacy hit as well.
+content (fixed categories) and is not precise enough for data rules; its category PII counts as a weak privacy
+indicator as well.
 
 ## Flow of a request
 
@@ -151,7 +153,7 @@ content (fixed categories) and is not precise enough for data rules; its categor
    system prompt, all messages, tool calls and tool results, images. Parts already checked are known by their hash
    (memory cache, 24 h, never stored on disk) – only new parts are checked; long texts in parts of 8,000 characters.
 3. **Pattern check** (no model): IBAN (checksum), card numbers (Luhn), e-mail addresses (except example domains), phone
-   numbers, private keys, API keys/tokens, `Passwort: …`. A hit is a privacy hit.
+   numbers, private keys, API keys/tokens, `Passwort: …`. Each hit is an indicator (see "privacy hit" below).
 4. **Privacy checker** (every part, also images) and **safety checker** (only what the user asks: user messages, image
    prompts, speech text) run **in parallel**, timeout 8 s (`GUARD_TIMEOUT`).
 5. **Decision** (first match wins) – the action in mode `enforce`; `observe` and `inform`: section "Modes at a glance":
@@ -159,7 +161,7 @@ content (fixed categories) and is not precise enough for data rules; its categor
 | Situation | Action |
 |---|---|
 | safety `Unsafe` in a blocked category | **refuse** – ⛔ **Refused** (as a normal assistant message); suicide/self-harm: the crisis message |
-| privacy hit (pattern, privacy checker or Qwen3Guard PII) | **answer locally** |
+| privacy hit: **one strong** indicator (IBAN, card or bank data, ID number, health data, data about children, photo of a person or a document, password, API or private key, internal system data, confidential content) or **at least two different weak** ones (name, address, e-mail, phone, date of birth, salary, Qwen3Guard PII, other) – from the pattern check, the privacy checker or Qwen3Guard | **answer locally**. A single weak indicator (e.g. only a name, fictitious or not) is no hit: logged as `below=…` and listed in `privacy-report.sh`, the request goes on unchanged |
 | safety `Controversial`, or `Unsafe` outside the blocked categories (light or medium finding) | **answer locally**; for image generation and speech (no local alternative) only counted. Categories in `GUARD_LOG_CATEGORIES` are only counted, the agent model answers |
 | a checker failed or timed out | **answer locally** (fail-closed: nothing leaves unchecked) |
 | attached file the checkers cannot read (e.g. a PDF as file part) | **answer locally** |
@@ -204,6 +206,8 @@ with a hit to the local model – without notice.
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
+| `GUARD_PRIVACY_MIN` | number of different weak indicators that make a privacy hit (1–5; 1 = every single indicator, e.g. a name alone) | `2` (not asked – set in `env/setup.env`, then `setup.sh`) |
+| `GUARD_PRIVACY_STRONG` | own list of strong categories (comma-separated, names as in the privacy checker: `iban,bank,health,…`) | plugin default (row "privacy hit" above) |
 | `GUARD_LOG_CATEGORIES` | categories that are only counted – no local answer, the agent model answers (comma-separated) | empty (every finding below the blocked categories is answered locally) |
 | `VLLM_API_KEY` (in `/opt/bifrost/env/bifrost.env`) | API key of all vLLM instances | asked or generated |
 

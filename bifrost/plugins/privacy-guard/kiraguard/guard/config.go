@@ -26,35 +26,40 @@ const (
 
 // Config is the plugin configuration from bifrost.json ("plugins" → "config"); secrets come from the environment.
 type Config struct {
-	Mode            string          `json:"mode"`
-	PrivacyURL      string          `json:"privacy_url"`      // vLLM base URL of the privacy checker, e.g. http://10.0.0.50:8101
-	PrivacyModel    string          `json:"privacy_model"`    // served model name, e.g. kira-privacy
-	SafetyURL       string          `json:"safety_url"`       // vLLM base URL of the safety checker (Qwen3Guard-Gen)
-	SafetyModel     string          `json:"safety_model"`     // served model name, e.g. kira-safety
-	AnswerModel     string          `json:"answer_model"`     // Bifrost model ID for local answers, e.g. vllm/kira-answer
-	TitleAlias      string          `json:"title_alias"`      // model name LibreChat uses for titles, e.g. kira/title
-	TitleModel      string          `json:"title_model"`      // external title model, e.g. anthropic/claude-haiku-5-5
-	APIKeyEnv       string          `json:"api_key_env"`      // environment variable with the vLLM API key
-	GuardedKeyEnvs  []string        `json:"guarded_key_envs"` // environment variables with the virtual keys that are checked
-	TimeoutSeconds  int             `json:"timeout_seconds"`
-	BlockCategories []string        `json:"block_categories"` // Qwen3Guard categories that are refused
-	LogCategories   []string        `json:"log_categories"`   // Qwen3Guard categories that are only counted (agent model answers)
-	RemoveTools     []string        `json:"remove_tools"`     // tools removed from locally answered requests
-	Concurrency     int             `json:"concurrency"`      // parallel checker calls per request
-	MaxChunkChars   int             `json:"max_chunk_chars"`  // text per checker call
-	PrivacyBackend  string          `json:"privacy_backend"`  // vllm (default) or bifrost
-	SafetyBackend   string          `json:"safety_backend"`   // vllm (Qwen3Guard-Gen, default) or bifrost (any chat model, JSON answer)
-	BifrostURL      string          `json:"bifrost_url"`      // Bifrost itself for backend bifrost (default http://127.0.0.1:8080)
-	BifrostKeyEnv   string          `json:"bifrost_key_env"`  // environment variable with the virtual key of the checks (default VK_GUARD)
-	Language        string          `json:"language"`         // language of the texts users see: de (default) or en (messages/<language>.json)
-	MessagesJSON    json.RawMessage `json:"messages"`         // own texts replacing single entries of that file (optional)
-	TestMode        bool            `json:"test_mode"`        // test mode: checks by external models, answers like live operation – only where live operation answers locally the agent model answers (same notice)
+	Mode            string   `json:"mode"`
+	PrivacyURL      string   `json:"privacy_url"`      // vLLM base URL of the privacy checker, e.g. http://10.0.0.50:8101
+	PrivacyModel    string   `json:"privacy_model"`    // served model name, e.g. kira-privacy
+	SafetyURL       string   `json:"safety_url"`       // vLLM base URL of the safety checker (Qwen3Guard-Gen)
+	SafetyModel     string   `json:"safety_model"`     // served model name, e.g. kira-safety
+	AnswerModel     string   `json:"answer_model"`     // Bifrost model ID for local answers, e.g. vllm/kira-answer
+	TitleAlias      string   `json:"title_alias"`      // model name LibreChat uses for titles, e.g. kira/title
+	TitleModel      string   `json:"title_model"`      // external title model, e.g. anthropic/claude-haiku-5-5
+	APIKeyEnv       string   `json:"api_key_env"`      // environment variable with the vLLM API key
+	GuardedKeyEnvs  []string `json:"guarded_key_envs"` // environment variables with the virtual keys that are checked
+	TimeoutSeconds  int      `json:"timeout_seconds"`
+	BlockCategories []string `json:"block_categories"` // Qwen3Guard categories that are refused
+	LogCategories   []string `json:"log_categories"`   // Qwen3Guard categories that are only counted (agent model answers)
+	// personal data: a hit needs one strong indicator (privacy_strong, e.g. IBAN, health data, password) or at least
+	// privacy_min_indicators different weak ones (name, address, e-mail, phone …) – a fictitious name alone is no hit
+	PrivacyMin     int             `json:"privacy_min_indicators"`
+	PrivacyStrong  []string        `json:"privacy_strong"`
+	RemoveTools    []string        `json:"remove_tools"`    // tools removed from locally answered requests
+	Concurrency    int             `json:"concurrency"`     // parallel checker calls per request
+	MaxChunkChars  int             `json:"max_chunk_chars"` // text per checker call
+	PrivacyBackend string          `json:"privacy_backend"` // vllm (default) or bifrost
+	SafetyBackend  string          `json:"safety_backend"`  // vllm (Qwen3Guard-Gen, default) or bifrost (any chat model, JSON answer)
+	BifrostURL     string          `json:"bifrost_url"`     // Bifrost itself for backend bifrost (default http://127.0.0.1:8080)
+	BifrostKeyEnv  string          `json:"bifrost_key_env"` // environment variable with the virtual key of the checks (default VK_GUARD)
+	Language       string          `json:"language"`        // language of the texts users see: de (default) or en (messages/<language>.json)
+	MessagesJSON   json.RawMessage `json:"messages"`        // own texts replacing single entries of that file (optional)
+	TestMode       bool            `json:"test_mode"`       // test mode: checks by external models, answers like live operation – only where live operation answers locally the agent model answers (same notice)
 
 	apiKey      string
 	bifrostKey  string
 	guardedKeys map[string]bool
 	timeout     time.Duration
 	block, log  map[string]bool
+	strong      map[string]bool
 	removeTools map[string]bool
 	msg         *Messages
 }
@@ -143,6 +148,13 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 		c.LogCategories = []string{} // default: every finding that is not refused is answered locally
 	}
 	c.block, c.log = lowerSet(c.BlockCategories), lowerSet(c.LogCategories)
+	if c.PrivacyMin <= 0 {
+		c.PrivacyMin = 2
+	}
+	if c.PrivacyStrong == nil {
+		c.PrivacyStrong = DefaultStrong
+	}
+	c.strong = lowerSet(c.PrivacyStrong)
 	if c.RemoveTools == nil {
 		c.RemoveTools = []string{"web_search", "image_gen_oai", "image_edit_oai", "dalle", "flux", "stable-diffusion", "image_generation"}
 	}
