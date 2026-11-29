@@ -36,11 +36,14 @@ FLAGS = [
       "Users can upload files to the chat. The agent does not read them in one piece but looks for the passages that match "
       "the question – that saves costs with large files.")),
     ("INTRANET", ("Intranet-Suche (Onyx)", "Intranet search (Onyx)"),
-     ("Der Agent durchsucht die Quellen, die in Onyx angebunden sind (z. B. das Intranet). Braucht Onyx. Sind „Dokumente je "
-      "Agent“ eingeschaltet, sucht er stattdessen in seinem eigenen Ordner – dann zusätzlich „Eigener Dokumentenordner“ "
-      "anhaken.",
-      "The agent searches the sources connected in Onyx (e.g. the intranet). Needs Onyx. With \"documents per agent\" "
-      "switched on it searches its own folder instead – then tick \"Own document folder\" as well.")),
+     ("Der Agent durchsucht alles, was in Onyx angebunden ist (z. B. das Intranet). Braucht Onyx. Ausnahme: Ist in den "
+      "Einstellungen die Funktion „Dokumente je Agent“ eingeschaltet, liegen in Onyx auch die Ordner aller Agenten – eine "
+      "Suche über alles würde diese Trennung aufheben. Deshalb sucht der Agent dann nur in seinem eigenen Ordner, und Sie "
+      "müssen zusätzlich „Eigener Dokumentenordner“ anhaken; die Intranet-Inhalte gehören dann in diesen Ordner.",
+      "The agent searches everything connected in Onyx (e.g. the intranet). Needs Onyx. Exception: if the function "
+      "\"documents per agent\" is switched on in the settings, Onyx also holds the folders of all agents – a search across "
+      "everything would undo that separation. So the agent then searches its own folder only, and you have to tick \"Own "
+      "document folder\" as well; the intranet content then belongs in that folder.")),
     ("DOCS", ("Eigener Dokumentenordner (NAS)", "Own document folder (NAS)"),
      ("Der Agent bekommt einen Ordner auf dem Dateiserver (Ordnername = technischer Name) und durchsucht dessen Dokumente. "
       "Er erhält passende Textstellen, höchstens 8 je Suche, und nennt die Datei als Link. Braucht „Dokumente je Agent“ "
