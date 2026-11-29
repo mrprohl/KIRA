@@ -53,6 +53,7 @@ def page(ctx, active, title, body, periods=True):
     band = ""
     for u in ctx.unlocks:
         band += (f'<form class="unlock-band" method="post" action="/unlock/end">{ctx.csrf_field()}'
+                 f'<input type="hidden" name="id" value="{e(u["id"])}">'
                  f'<p><strong>{e(tr("Klartext ist freigeschaltet", "Plain text is unlocked"))}</strong> '
                  f'{e(scope_label(u["scope"]))}, {e(tr("bis", "until"))} {e(ctx.clock(u["until"]))}. '
                  f'{e(tr("Begründung", "Reason"))}: {e(u["reason"])}</p>'

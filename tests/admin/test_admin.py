@@ -228,7 +228,25 @@ class WebTests(unittest.TestCase):
         _, _, export = s.request("GET", "/costs?csv=person", user=admin)
         self.assertIn(email, export)
         self.assertEqual([e for e in s.app.audit.entries() if e["action"] == "export"][-1]["detail"]["names"], True)
-        self.assertEqual(s.request("POST", "/unlock/end", user=admin, form={"csrf": token})[0], 303)
+        # two unlocks: the button of one ends that one only – and never the unlock of another admin
+        s.request("POST", "/unlock", user=admin, form={"csrf": token, "scope": "person:Person-0000aaaa", "minutes": "15",
+                                                       "reason": "Ticket 3: Rückfrage zu einer einzelnen Person"})
+        mine = s.app.unlocks.active(admin)
+        self.assertGreaterEqual(len(mine), 2)
+        page = s.request("GET", "/costs", user=admin)[2]
+        self.assertEqual(sorted(re.findall(r'name="id" value="([0-9a-f]{12})"', page)), sorted(u["id"] for u in mine))
+        other = s.app.unlocks.grant("zweite@example.org", "Ticket 4: anderer Admin, andere Freischaltung", "all", 15)
+        single = next(u for u in mine if u["scope"].startswith("person:"))
+        self.assertEqual(s.request("POST", "/unlock/end", user=admin, form={"csrf": token, "id": single["id"]})[0], 303)
+        self.assertEqual([u["id"] for u in s.app.unlocks.active(admin)], [u["id"] for u in mine if u["id"] != single["id"]])
+        self.assertIn(email, s.request("GET", "/costs", user=admin)[2])
+        s.request("POST", "/unlock/end", user=admin, form={"csrf": token, "id": other["id"]})      # not mine: stays
+        s.request("POST", "/unlock/end", user=admin, form={"csrf": token})                         # no id: nothing ends
+        self.assertEqual(len(s.app.unlocks.active(admin)), len(mine) - 1)
+        self.assertEqual(len(s.app.unlocks.active("zweite@example.org")), 1)
+        for rest in s.app.unlocks.active(admin):
+            self.assertEqual(s.request("POST", "/unlock/end", user=admin, form={"csrf": token, "id": rest["id"]})[0], 303)
+        self.assertEqual(s.app.unlocks.active(admin), [])
         self.assertNotIn(email, s.request("GET", "/costs", user=admin)[2])
         self.assertTrue(s.app.audit.verify()[0])
         self.assertIn("Prüfsummen stimmen", s.request("GET", "/audit", user=admin)[2])

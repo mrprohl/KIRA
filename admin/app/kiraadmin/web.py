@@ -845,7 +845,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._plain(403, tr("Das Formular ist abgelaufen – bitte die Seite neu laden.",
                                        "The form has expired – please reload the page."))
         if path == "/unlock/end":
-            ctx.app.unlocks.end(ctx.user)
+            # the button of one unlock ends that one; without an id (older page) nothing is guessed
+            unlock_id = form.get("id", "")
+            if re.fullmatch(r"[0-9a-f]{12}", unlock_id):
+                ctx.app.unlocks.end(ctx.user, unlock_id)
             return self._send(303, "", extra=[("Location", "/chats")])
         if path == "/unlock":
             if ctx.role != "admin":

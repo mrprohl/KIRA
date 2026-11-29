@@ -125,11 +125,13 @@ class Unlocks:
     def active(self, actor):
         return [r for r in self._load() if r.get("actor") == actor]
 
-    def end(self, actor):
+    def end(self, actor, unlock_id=None):
+        """Ends one unlock of this admin (unlock_id) or all of them (None) – never somebody else's."""
         with _lock:
             rows = self._load()
-            mine = [r for r in rows if r.get("actor") == actor]
-            self._save([r for r in rows if r.get("actor") != actor])
+            mine = [r for r in rows if r.get("actor") == actor and unlock_id in (None, r.get("id"))]
+            gone = {r["id"] for r in mine}
+            self._save([r for r in rows if r.get("id") not in gone])
         for r in mine:
             self.audit.append(actor, "unlock_end", id=r["id"], scope=r["scope"])
         return len(mine)
