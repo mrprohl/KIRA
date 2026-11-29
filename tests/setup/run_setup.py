@@ -46,6 +46,7 @@ answers_voll = [
     ("Admin interface on an own domain", "yes"),
     ("Domain for the admin interface", ["admin", "admin.example.de"]),
     ("Allowed IPs for the admin interface", "192.168.50.0/24 203.0.113.10"),
+    ("Keycloak group of the admins of the admin interface", ["kira admins", "kira-admins", "kirahub-admins"]),
     ("client secret of the client kira-admin", "admin-secret-1"),
     ("Product page on an own domain", "yes"),
     ("Domain for the product page", ["www", "example.de"]),

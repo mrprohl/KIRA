@@ -1169,6 +1169,22 @@
      }
     },
     {
+     "key": "ADMIN_UI_GROUP",
+     "type": "text",
+     "pattern": "^[A-Za-z0-9._-]{1,64}$",
+     "when": "ADMIN_ENABLED",
+     "protected": true,
+     "required": true,
+     "label": {
+      "de": "Gruppe der Admins dieser Oberfläche",
+      "en": "Group of the admins of this interface"
+     },
+     "help": {
+      "de": "Keycloak-Gruppe, deren Mitglieder die Admin-Oberfläche nutzen dürfen, z. B. kirahub-admins. Sie ist getrennt von den Admins im Chat (Gruppe der Admins unter „Gruppen“, meist kira-admins) und darf nicht dieselbe sein: Wer den Server verwaltet, ist damit nicht automatisch Admin im Chat – und umgekehrt. Die Gruppe in Keycloak anlegen und die Personen aufnehmen, bevor Sie speichern.",
+      "en": "Keycloak group whose members may use the admin interface, e.g. kirahub-admins. It is separate from the admins in the chat (group of the admins under \"Groups\", usually kira-admins) and must not be the same: whoever manages the server is not automatically admin in the chat – and the reverse. Create the group in Keycloak and add the people before you save."
+     }
+    },
+    {
      "key": "ADMIN_AUDITOR_GROUP",
      "type": "text",
      "label": {

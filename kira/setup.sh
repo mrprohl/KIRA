@@ -394,6 +394,21 @@ if is_true ADMIN_ENABLED; then
   ensure_text ADMIN_DOMAIN "Domain for the admin interface (e.g. admin.example.com)" "$DOMAIN_RE"
   ensure_text ADMIN_ALLOWED_IPS "Allowed IPs for the admin interface (admins only, space-separated)" "$IPLIST_RE"
   setup_has ADMIN_CLIENT_ID || setup_set ADMIN_CLIENT_ID kira-admin
+  # the admins of the admin interface are a group of their own – not the admins of KIRA (ADMIN_GROUP in
+  # agents/groups.env, or the client role admin): who manages the server need not be admin in the chat, and the reverse.
+  # Without questions (--apply) an installation from before this question keeps the group it had.
+  if [ "$APPLY" != true ] || { setup_has ADMIN_UI_GROUP && [ -n "$(setup_get ADMIN_UI_GROUP)" ]; }; then
+    chat_admins=$(env_get "$KIRA/agents/groups.env" ADMIN_GROUP 2>/dev/null); chat_admins=${chat_admins:-$(env_get "$KIRA/agents/groups.env.example" ADMIN_GROUP)}
+    while :; do
+      ensure_text ADMIN_UI_GROUP "Keycloak group of the admins of the admin interface – a group of its own, not the admins of KIRA (e.g. kirahub-admins)" \
+        '^[A-Za-z0-9._-]{1,64}$' "Letters, digits, dot, hyphen and underscore only."
+      [ "$(setup_get ADMIN_UI_GROUP)" != "${chat_admins:-kira-admins}" ] && break
+      [ "$APPLY" = true ] && die "ADMIN_UI_GROUP is the group of the admins of KIRA (${chat_admins:-kira-admins}) – the admin interface needs a group of its own. Change it in $SETUP_ENV."
+      echo "  ${chat_admins:-kira-admins} is the group of the admins of KIRA – the admin interface needs a group of its own." >&2
+      setup_set ADMIN_UI_GROUP ""
+    done
+    unset chat_admins
+  fi
 fi
 # product page (stack "site"): static files served by Caddy on an own domain, "Log in" leads to KIRA
 ensure_yesno SITE_ENABLED "Product page on an own domain: a static page that presents KIRAhub, with a \"Log in\" button that leads to KIRA (site/README.md)?"
@@ -2594,16 +2609,19 @@ if is_true ADMIN_ENABLED; then
   # the queue of change requests: written by admin-web (user 10002), read by root (scripts/admin-apply.py)
   if [ -L "$ADMIN/queue/pending" ]; then rm -f "$ADMIN/queue/pending"; mkdir "$ADMIN/queue/pending"; fi
   chown root:root "$ADMIN/queue"; chown -h 10002:10002 "$ADMIN/queue/pending"; chmod 700 "$ADMIN/queue/pending"
-  # who gets in: with agents per group the admins' Keycloak group, otherwise the client role admin of the KIRA client
-  # (as for the downloads of the documents); optional second group that may only read (ADMIN_AUDITOR_GROUP)
-  if is_true AGENT_GROUPS; then
+  # who gets in: the Keycloak group ADMIN_UI_GROUP – a group of its own, separate from the admins of KIRA. Installations
+  # from before that setting (it is empty): with agents per group the admins' group of KIRA, otherwise the client role
+  # admin. Optional second group that may only read (ADMIN_AUDITOR_GROUP)
+  if [ -n "$(setup_get ADMIN_UI_GROUP)" ]; then
+    a_claim=groups; a_group=$(setup_get ADMIN_UI_GROUP)
+  elif is_true AGENT_GROUPS; then
     a_claim=groups
     a_group=$(env_get "$KIRA/agents/groups.env" ADMIN_GROUP); a_group=${a_group:-$(env_get "$KIRA/agents/groups.env.example" ADMIN_GROUP)}
     a_group=${a_group:-kira-admins}
   else
     a_claim="roles"; a_group="admin"
   fi
-  [ -n "$(setup_get ADMIN_UI_GROUP)" ] && a_group=$(setup_get ADMIN_UI_GROUP)
+  [ -n "$(setup_get ADMIN_UI_GROUP)" ] || warn "Admin interface: its admins are the admins of KIRA ($a_group). Give it a group of its own – run bash $KIRA/setup.sh on the console, it asks for it (ADMIN_UI_GROUP)."
   a_auditor=$(setup_get ADMIN_AUDITOR_GROUP)
   A_SECRET=$(env_get "$WEB_ENV" ADMIN_SECRET); A_SECRET=${A_SECRET:-$(random_hex 32)}
   A_PG_PW=$(env_get "$WEB_ENV" BIFROST_RO_PASSWORD); A_PG_PW=${A_PG_PW:-$(random_hex 24)}

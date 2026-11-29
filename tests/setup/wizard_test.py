@@ -79,7 +79,7 @@ STEPS = [
               "DOCS_VISION_MODE": "cloud", "DOCS_BUDGET_1D": "3", "DOCS_BUDGET_1M": "30", "secret_NAS_PW": "nas-pass-123",
               "secret_DOCS_CLIENT_SECRET": "docs-secret-1"}),
     ("site", {"SITE_ENABLED": "true", "SITE_DOMAIN": "example.de", "SITE_IMPRINT_URL": "https://example.de/impressum"}),
-    ("admin", {"ADMIN_ENABLED": "true", "ADMIN_DOMAIN": "admin.example.de", "ADMIN_ALLOWED_IPS": "192.168.50.0/24", "secret_A_CLIENT_SECRET": "admin-secret-1"}),
+    ("admin", {"ADMIN_ENABLED": "true", "ADMIN_DOMAIN": "admin.example.de", "ADMIN_ALLOWED_IPS": "192.168.50.0/24", "ADMIN_UI_GROUP": "kirahub-admins", "secret_A_CLIENT_SECRET": "admin-secret-1"}),
     ("monitoring", {"SLACK": "true", "secret_SLACK_URL": "https://hooks.slack.com/services/T0/B0/xyz"}),
     ("budgets", {"b_B_LC_5H": "5", "b_B_LC_1W": "10", "b_B_LC_1M": "50,5", "b_ONYX_B1D": "2", "b_ONYX_B1M": "10"}),
 ]
@@ -119,6 +119,8 @@ if os.path.exists("/opt/kira/env/.install-answers"):
     fail("the answers file was not removed")
 if "sk-ant-api03-TESTTESTTEST" not in open("/opt/bifrost/env/bifrost.env").read():
     fail("the provider key did not reach bifrost.env")
+if "ADMIN_GROUPS=kirahub-admins\n" not in open("/opt/admin/env/admin-web.env").read():
+    fail("the admin interface did not get its own group")
 if not os.path.isfile("/opt/kira/config/librechat.yaml") or not os.path.isfile("/opt/caddy/config/sites/admin.caddy"):
     fail("configuration files are missing")
 page = open("/opt/site/public/index.html", encoding="utf-8").read() if os.path.isfile("/opt/site/public/index.html") else ""

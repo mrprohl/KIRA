@@ -139,7 +139,7 @@ Gut zu wissen:
 | `ADMIN_DOMAIN` | eigene Domain, z. B. `admin.example.com` (DNS wie die KIRA-Domain) |
 | `ADMIN_ALLOWED_IPS` | Adressen, die die Oberfläche überhaupt erreichen dürfen (andere: 404) |
 | `ADMIN_CLIENT_ID` | Keycloak-Client, Standard `kira-admin` |
-| `ADMIN_UI_GROUP` | wird nicht gefragt. Wer sich anmelden darf: Standard mit Agenten je Gruppe `ADMIN_GROUP` aus `agents/groups.env` (`kira-admins`), sonst die Client-Rolle `admin` |
+| `ADMIN_UI_GROUP` | Keycloak-Gruppe der Admins der Admin-Oberfläche, z. B. `kirahub-admins` – eine eigene Gruppe, **nicht** die Admins von KIRA (`ADMIN_GROUP` in `agents/groups.env`); denselben Namen lehnt `setup.sh` ab. Leer (Installationen von vor dieser Frage): die Admins von KIRA, bis `setup.sh` auf der Konsole läuft und danach fragt |
 | `ADMIN_AUDITOR_GROUP` | wird nicht gefragt. Optionale zweite Gruppe (oder Rolle), die nur lesen darf |
 | `ADMIN_GUARD_DAYS` | wird nicht gefragt. Wie lange die Entscheidungen des Privacy Guards für die Oberfläche aufbewahrt werden, z. B. `90d` (Standard `180d`) |
 | `ADMIN_EDIT_PROTECTED` | wird nicht gefragt und nur hier auf dem Server gesetzt. `true` lässt die Oberfläche auch die geschützten Einstellungen ändern (Standard: aus) |
@@ -166,8 +166,8 @@ Client scopes → `kira-admin-dedicated` → Add mapper → By configuration:
 | User Client Role | Name `roles`, Client = der KIRA-Client (`OPENID_CLIENT_ID` von LibreChat), Claim `roles`, Multivalued an, ID token, Access token und Userinfo an |
 | Audience | Name `audience`, Included client audience `kira-admin`, Access token an |
 
-Der Admin-Nutzer muss Mitglied der Admin-Gruppe (`kira-admins`) sein – oder, ohne Agenten je Gruppe, die Client-Rolle
-`admin` haben. Die E-Mail-Adresse muss bestätigt sein (`"email_verified": true`); andere weist der Anmeldedienst ab.
+Der Admin-Nutzer muss Mitglied der Gruppe der Admin-Oberfläche sein (`ADMIN_UI_GROUP`, z. B. `kirahub-admins`). Diese
+Gruppe ist getrennt von den Admins von KIRA (`kira-admins`): Die Mitgliedschaft in der einen gibt in der anderen nichts. Die E-Mail-Adresse muss bestätigt sein (`"email_verified": true`); andere weist der Anmeldedienst ab.
 Wer aus der Gruppe entfernt wird, behält den Zugang höchstens 30 Minuten (Erneuerung der Sitzung); sofort:
 `https://<Admin-Domain>/oauth2/sign_out` oder `admin-login` neu starten.
 

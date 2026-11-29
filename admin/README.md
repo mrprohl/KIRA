@@ -129,7 +129,7 @@ Good to know:
 | `ADMIN_DOMAIN` | own domain, e.g. `admin.example.com` (DNS like the KIRA domain) |
 | `ADMIN_ALLOWED_IPS` | addresses that may reach the interface at all (others: 404) |
 | `ADMIN_CLIENT_ID` | Keycloak client, default `kira-admin` |
-| `ADMIN_UI_GROUP` | not asked. Who may log in: default with agents per group `ADMIN_GROUP` from `agents/groups.env` (`kira-admins`), otherwise the client role `admin` |
+| `ADMIN_UI_GROUP` | Keycloak group of the admins of the admin interface, e.g. `kirahub-admins` – a group of its own, **not** the admins of KIRA (`ADMIN_GROUP` in `agents/groups.env`); `setup.sh` refuses the same name. Empty (installations from before this question): the admins of KIRA, until `setup.sh` is run on the console and asks |
 | `ADMIN_AUDITOR_GROUP` | not asked. Optional second group (or role) that may only read |
 | `ADMIN_GUARD_DAYS` | not asked. How long the decisions of the privacy guard are kept for the interface, e.g. `90d` (default `180d`) |
 | `ADMIN_EDIT_PROTECTED` | not asked, and only to be set here on the server. `true` lets the interface change the protected settings as well (default: off) |
@@ -156,8 +156,8 @@ Client scopes → `kira-admin-dedicated` → Add mapper → By configuration:
 | User Client Role | name `roles`, client = the KIRA client (`OPENID_CLIENT_ID` of LibreChat), claim `roles`, multivalued on, ID token, access token and userinfo on |
 | Audience | name `audience`, included client audience `kira-admin`, access token on |
 
-The admin user must be a member of the admin group (`kira-admins`) – or, without agents per group, have the client
-role `admin`. The e-mail address must be verified (`"email_verified": true`); the login service refuses others.
+The admin user must be a member of the group of the admin interface (`ADMIN_UI_GROUP`, e.g. `kirahub-admins`). That
+group is separate from the admins of KIRA (`kira-admins`): membership in one gives nothing in the other. The e-mail address must be verified (`"email_verified": true`); the login service refuses others.
 A user removed from the group keeps access for at most 30 minutes (session refresh); at once:
 `https://<admin domain>/oauth2/sign_out`, or restart `admin-login`.
 

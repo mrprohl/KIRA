@@ -35,7 +35,7 @@ Have ready (do not paste into chats or tickets):
 - [ ] decision: code interpreter yes/no – Python in a KVM sandbox, documents (Word, Excel, PowerPoint, PDF) directly
       in the chat (`codeinterpreter/README.md`)
 - [ ] decision: admin interface yes/no – own domain, the admins' addresses, and in Keycloak the client `kira-admin`
-      with its secret ([admin/README.md](../admin/README.md), section "Keycloak client")
+      with its secret and a group of its own for its admins (e.g. `kirahub-admins`, separate from `kira-admins`) ([admin/README.md](../admin/README.md), section "Keycloak client")
 - [ ] decision: product page yes/no – a public page on the main domain; KIRA then gets a subdomain such as
       `chat.example.com`; addresses of imprint and privacy policy ([site/README.md](../site/README.md))
 - [ ] **server:** Ubuntu Server 24.04 LTS, fixed address <KIRA-IP>, 4 vCPU, 8 GB RAM, 60 GB disk (more per optional
@@ -140,7 +140,7 @@ Answers for this server:
 | Onyx / images / speech | as decided in step 1; image model `openai/gpt-image-2` (OpenAI) or `azure/gpt-image-2` (Azure OpenAI, after `azure/` the deployment name); speech output e.g. `gpt-4o-mini-tts`, leave the default voice empty (= `fable`) |
 | Code interpreter? | as decided in step 1; parallel runs empty = `4` |
 | Document search per agent? | as decided in step 1 (only offered with Onyx); NAS address, share, domain, account and password, more excluded folders (empty), image model `yes` (scans, photos, handwriting – without it such pages stay empty), then `cloud` with its budget or `local` with the vLLM address of `kira-vision`, download log `yes` / empty = 90 days, client secret of `kira-docs`; **both Onyx keys empty** – the one with admin rights for the document sync and the one for the document search (they come in step 8d) |
-| Admin interface? | as decided in step 1; domain (e.g. `admin.example.com`), allowed IPs of the admins, client secret of `kira-admin` |
+| Admin interface? | as decided in step 1; domain (e.g. `admin.example.com`), allowed IPs of the admins, Keycloak group of its admins (e.g. `kirahub-admins` – a group of its own, not `kira-admins`), client secret of `kira-admin` |
 | Product page? | as decided in step 1; domain of the page (not the domain of KIRA), links to imprint and privacy policy (empty = no link) |
 | Privacy guard? | as decided in step 1; with `yes`: test mode `no` and the four vLLM addresses from step 1b, mode `observe`, Slack counts `yes`; vLLM API key empty = generate. **Without GPU servers yet:** test mode `yes` (answers like live operation, the agent model instead of the local one; mode `enforce` to see refusals and notices), the two check models (empty = defaults; `azure/<deployment>` asks for endpoint and key), budget per day/month; asked after the API keys: own API key only for the checks (`yes` = separate costs at the provider, asks for the key) – details in `PRIVACY-GUARD.md`, section "Test mode" |
 | Restrict agents per Keycloak group? | `yes` if the groups are set up in Keycloak – mapper `groups`, default group `kira-users-default` under *Realm settings* → *User registration* → *Default groups* (README, section "Agents per Keycloak group"), otherwise `no` |
