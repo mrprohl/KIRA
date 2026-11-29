@@ -255,7 +255,7 @@ services:
       backend: {}
       kira-proxy-onyx: {}        # Caddy -> onyx-nginx:80
     volumes:
-      - /opt/onyx/nginx:/nginx-templates:ro   # templates unchanged from Onyx v5.1.3 (deployment/data/nginx, MIT licence)
+      - /opt/onyx/nginx:/nginx-templates:ro   # templates unchanged from Onyx v5.1.3 (deployment/data/nginx, MIT licence – nginx/LICENSE)
     # as in the official package, but without the sed line-ending fix (setup.sh already strips CRLF)
     command:
       - /bin/sh

@@ -71,4 +71,6 @@ Secrets and everything generated on the server stay out (see [.gitignore](.gitig
 ## License
 
 [MIT](LICENSE). The configuration templates are examples – domains and IP addresses are placeholders
-(`example.com`, `203.0.113.x`, `<KIRA-IP>`, `<KEYCLOAK-IP>`, `<PROXY-IP>`).
+(`example.com`, `203.0.113.x`, `<KIRA-IP>`, `<KEYCLOAK-IP>`, `<PROXY-IP>`). The components KIRA sets up (LibreChat,
+Bifrost, Onyx, SearXNG, Firecrawl …) are not part of this repository and have licences of their own – overview in
+[THIRD-PARTY.md](THIRD-PARTY.md).
