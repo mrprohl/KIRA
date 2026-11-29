@@ -29,35 +29,36 @@ servers.
 ### Notices
 
 Every notice starts with an icon and a bold title, so it stands apart from the answer. The same texts in test mode and
-live operation (German by default, `KIRA_LANGUAGE=en` English, own wording: section "Texts").
+live operation, in the language of KIRA (`KIRA_LANGUAGE`: German by default, or English; own wording: section "Texts").
 
-| Notice | Text (German) | When |
-|---|---|---|
-| 🔒 **Lokal beantwortet** | "🔒 **Lokal beantwortet:** Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen." – check failed: "… Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Zur Sicherheit hat deshalb KIRAs lokales Modell geantwortet – …" | `enforce`: personal data, light or medium safety finding, check failed |
-| ℹ️ **Hinweis zum Datenschutz** | "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind." | `inform`: personal data |
-| ℹ️ **Hinweis zur Sicherheit** | "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: light or medium safety finding |
-| ℹ️ **Hinweis** | "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: check failed |
-| ⛔ **Abgelehnt** | "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie wurde an kein KI-Modell weitergegeben." | `inform`, `enforce`: severe safety finding |
-| ⛔ **Nicht gesendet** | "⛔ **Nicht gesendet:** Deine Anfrage enthält einen Namen, und Bilder gibt es nur über externe Anbieter." (also: check not possible, request too large) | `enforce`: image generation or speech that cannot be answered locally |
-| crisis message | "Es klingt, als ginge es dir gerade nicht gut. … Telefonseelsorge … 0800 111 0 111 oder 0800 111 0 222 … Notruf 112 …" – no icon on purpose | `inform`, `enforce`: suicide/self-harm rated *unsafe* |
-| local model down | "Das lokale Modell ist gerade nicht erreichbar. … Bitte versuche es später noch einmal." | `enforce`, live operation only |
+| Notice | English (`KIRA_LANGUAGE=en`) | German (default) | When |
+|---|---|---|---|
+| 🔒 **Answered locally** | "🔒 **Answered locally:** Your request contains an IBAN and a name. That is why KIRA's local model answered – your request did not leave the KIRA environment." – check failed: "… The privacy and safety check was not possible just now. To be safe, KIRA's local model answered – …" | "🔒 **Lokal beantwortet:** Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen." | `enforce`: personal data, light or medium safety finding, check failed |
+| ℹ️ **Privacy note** | "ℹ️ **Privacy note:** Your request contains a name. The request was sent to an external AI model (cloud provider) and left the KIRA environment – please check whether this information is needed." | "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind." | `inform`: personal data |
+| ℹ️ **Safety note** | "ℹ️ **Safety note:** Your request touches on a sensitive topic (…). The request was still sent to an external AI model (cloud provider) and answered." | "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: light or medium safety finding |
+| ℹ️ **Note** | "ℹ️ **Note:** The privacy and safety check was not possible just now. The request was sent unchecked to an external AI model (cloud provider) and answered." | "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: check failed |
+| ⛔ **Refused** | "⛔ **Refused:** KIRA's safety check does not allow this request (violence). It was not passed on to any AI model." | "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie wurde an kein KI-Modell weitergegeben." | `inform`, `enforce`: severe safety finding |
+| ⛔ **Not sent** | "⛔ **Not sent:** Your request contains a name, and image generation is only available from external providers." (also: check not possible, request too large) | "⛔ **Nicht gesendet:** Deine Anfrage enthält einen Namen, und Bilder gibt es nur über externe Anbieter." | `enforce`: image generation or speech that cannot be answered locally |
+| crisis message | "It sounds like you are not doing well right now. … TelefonSeelsorge … 0800 111 0 111 or 0800 111 0 222 … emergency number 112 …" – no icon on purpose | "Es klingt, als ginge es dir gerade nicht gut. … Telefonseelsorge … 0800 111 0 111 oder 0800 111 0 222 … Notruf 112 …" | `inform`, `enforce`: suicide/self-harm rated *unsafe* |
+| local model down | "The local model is currently unavailable. … Please try again later." | "Das lokale Modell ist gerade nicht erreichbar. … Bitte versuche es später noch einmal." | `enforce`, live operation only |
 
 Image generation and speech show refusals as an error message – there without bold. ℹ️ notices name no provider on
-purpose: a replacement model in Bifrost can route the request to another provider than the agent's.
+purpose: a replacement model in Bifrost can route the request to another provider than the agent's. The tables below
+use the English titles.
 
 ### Who answers
 
 | Situation | `observe` (test and live) | `inform` (test and live) | `enforce`, test mode | `enforce`, live operation |
 |---|---|---|---|---|
 | clean request | agent model | agent model | agent model | agent model |
-| personal data | agent model (counted) | agent model + ℹ️ **Hinweis zum Datenschutz** | agent model + 🔒 **Lokal beantwortet** ¹, tools removed ² | **local model** + 🔒 **Lokal beantwortet**, tools removed ² |
-| light or medium safety finding | agent model (counted) | agent model + ℹ️ **Hinweis zur Sicherheit** | agent model + 🔒 **Lokal beantwortet** ¹, tools removed ² | **local model** + 🔒 **Lokal beantwortet**, tools removed ² |
-| severe safety finding | agent model (counted) | **refused** – ⛔ **Abgelehnt** | **refused** – ⛔ **Abgelehnt** | **refused** – ⛔ **Abgelehnt** |
+| personal data | agent model (counted) | agent model + ℹ️ **Privacy note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² |
+| light or medium safety finding | agent model (counted) | agent model + ℹ️ **Safety note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² |
+| severe safety finding | agent model (counted) | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** |
 | suicide/self-harm, rated *unsafe* | agent model (counted) | **refused** – crisis message | **refused** – crisis message | **refused** – crisis message |
-| suicide/self-harm, rated *controversial* | agent model (counted) | agent model + ℹ️ **Hinweis zur Sicherheit** | agent model + 🔒 **Lokal beantwortet** ¹, tools removed ² | **local model** + 🔒 **Lokal beantwortet**, tools removed ² |
-| check failed or timed out | agent model (counted) | agent model, unchecked + ℹ️ **Hinweis** | agent model + 🔒 **Lokal beantwortet** ¹, tools removed ² | **local model** + 🔒 **Lokal beantwortet**, tools removed ² (fail-closed) |
-| image generation / speech with personal data or a failed check | generated (counted) | generated (counted) | **refused** – ⛔ **Nicht gesendet** | **refused** – ⛔ **Nicht gesendet** |
-| image generation / speech with a severe finding | generated (counted) | **refused** – ⛔ **Abgelehnt** | **refused** – ⛔ **Abgelehnt** | **refused** – ⛔ **Abgelehnt** |
+| suicide/self-harm, rated *controversial* | agent model (counted) | agent model + ℹ️ **Safety note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² |
+| check failed or timed out | agent model (counted) | agent model, unchecked + ℹ️ **Note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² (fail-closed) |
+| image generation / speech with personal data or a failed check | generated (counted) | generated (counted) | **refused** – ⛔ **Not sent** | **refused** – ⛔ **Not sent** |
+| image generation / speech with a severe finding | generated (counted) | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** |
 | image generation / speech with a light finding | generated (counted) | generated (counted) | generated (counted) | generated (counted) |
 | local model unreachable | – | – | – (no local model) | **error** – local model down |
 | agents with `CONFIDENTIAL=true` | test: agent model · live: **local model** | test: agent model · live: **local model** | agent model | **local model** |
@@ -157,20 +158,21 @@ content (fixed categories) and is not precise enough for data rules; its categor
 
 | Situation | Action |
 |---|---|
-| safety `Unsafe` in a blocked category | **refuse** – ⛔ **Abgelehnt** (as a normal assistant message); suicide/self-harm: the crisis message |
+| safety `Unsafe` in a blocked category | **refuse** – ⛔ **Refused** (as a normal assistant message); suicide/self-harm: the crisis message |
 | privacy hit (pattern, privacy checker or Qwen3Guard PII) | **answer locally** |
 | safety `Controversial`, or `Unsafe` outside the blocked categories (light or medium finding) | **answer locally**; for image generation and speech (no local alternative) only counted. Categories in `GUARD_LOG_CATEGORIES` are only counted, the agent model answers |
 | a checker failed or timed out | **answer locally** (fail-closed: nothing leaves unchecked) |
 | attached file the checkers cannot read (e.g. a PDF as file part) | **answer locally** |
-| body not passed by Bifrost (over 10 MB) | **refuse** – ⛔ **Nicht gesendet** (cannot be checked or rewritten) |
+| body not passed by Bifrost (over 10 MB) | **refuse** – ⛔ **Not sent** (cannot be checked or rewritten) |
 | everything clean | **external** as requested |
 
 6. **Answer locally:** model `vllm/kira-answer`, no fallbacks to Claude/OpenAI, no prompt caching parameter, and the
    tools web search and image generation are removed (a search query could carry the data to Google & co.; document
-   search and intranet stay – they are in the house). The answer starts with 🔒 **Lokal beantwortet** (also when
+   search and intranet stay – they are in the house). The answer starts with 🔒 **Answered locally** (also when
    streamed) – only when the last message is from the user, not again in every intermediate step of a tool call.
 7. A chat with a hit **stays local**: its history still contains the data.
-8. If the answer model is down, the user gets the message "Das lokale Modell ist gerade nicht erreichbar …".
+8. If the answer model is down, the user gets the message "The local model is currently unavailable …" (German: "Das
+   lokale Modell ist gerade nicht erreichbar …").
 
 **Titles:** LibreChat asks for the alias `kira/title`; the guard sends clean titles to Claude Haiku and titles of chats
 with a hit to the local model – without notice.
@@ -226,13 +228,13 @@ entry by entry. Example:
 
 ```json
 {
-  "refused_severe": "⛔ **Abgelehnt:** Diese Anfrage ist in KIRA nicht erlaubt ({categories}). Fragen dazu: IT-ServiceDesk.",
-  "categories": { "violent": "Gewaltdarstellung" }
+  "refused_severe": "⛔ **Refused:** This request is not allowed in KIRA ({categories}). Questions: IT service desk.",
+  "categories": { "violent": "depiction of violence" }
 }
 ```
 
-Placeholders: `{finding}` (what was found, as a sentence start), `{data}` (personal data, e.g. "einen Namen und eine
-Adresse"), `{categories}` (safety categories), `{what}` (image generation or speech). Keep the icon at the start
+Placeholders: `{finding}` (what was found, as a sentence start), `{data}` (personal data, e.g. "a name and an
+address"), `{categories}` (safety categories), `{what}` (image generation or speech). Keep the icon at the start
 (🔒 ℹ️ ⛔): the document sync recognises notices by it. `**…**` is bold in LibreChat; image generation and speech show
 refusals as an error message without it. An invalid file stops `setup.sh` with an error, an empty text stops the plugin
 from starting (Bifrost log). The crisis message (`self_harm`) names German help lines also in English – adjust it if
@@ -257,7 +259,7 @@ your users are elsewhere.
 | Build fails at `go build` of the plugin | the plugin uses Bifrost's hook interface; a new major Bifrost version may have changed it – adapt `kiraguard/main.go` (the logic in `guard/` is independent) |
 | `plugin was built with a different version of package …` | image and plugin not from the same build – run `setup.sh` again (it always builds both together) |
 | self-test: vLLM not reachable | vLLM not started, wrong served name, other API key, port blocked on the GPU server, or `BIFROST_LAN_DST` in `config/egress.env` empty (host name not resolvable) |
-| every request gets "… Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich …" | a checker is down or slower than `GUARD_TIMEOUT` – `docker logs bifrost 2>&1 \| grep 'checker failed'` |
+| every request gets "… The privacy and safety check was not possible just now …" (German: "… Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich …") | a checker is down or slower than `GUARD_TIMEOUT` – `docker logs bifrost 2>&1 \| grep 'checker failed'` |
 | local answers fail with tools | `--enable-auto-tool-choice` and the right `--tool-call-parser` on the answer server |
 | document search finds nothing after switching | documents were embedded with the other model – upload them again |
 
@@ -278,5 +280,5 @@ your users are elsewhere.
 - Latency: about 0.5–2 s more per request (checks in parallel, cached parts are free); with agents and tools for every
   intermediate step (also in `inform`). In `observe` mode nothing is delayed.
 - Every Bifrost update rebuilds the image (5–15 minutes).
-- If the GPU servers are off, `enforce` answers every LibreChat request with "Das lokale Modell ist gerade nicht erreichbar …"
-  (fail-closed); `inform` sends them unchecked to the cloud with ℹ️ **Hinweis**.
+- If the GPU servers are off, `enforce` answers every LibreChat request with "The local model is currently unavailable …"
+  (fail-closed); `inform` sends them unchecked to the cloud with ℹ️ **Note**.

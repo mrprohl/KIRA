@@ -195,17 +195,17 @@ Field description in `agents/README.md`. Users only see these agents, no raw mod
 Titles, descriptions and instructions are German; with `KIRA_LANGUAGE=en` the English variants are used (`TITLE_EN`,
 `DESCRIPTION_EN`, `NN-name.en.md`) where they exist.
 
-| Agent (`NAME`) | Title (as shipped) | Model | Web search | Files | Intranet | Images | Code | Documents |
+| Agent (`NAME`) | Title (as shipped, German; `KIRA_LANGUAGE=en`: `TITLE_EN`) | Model | Web search | Files | Intranet | Images | Code | Documents |
 |---|---|---|---|---|---|---|---|---|
 | `kira` (default) | KIRA | Claude Sonnet 5.5 | yes | yes | – | – | yes¹ | – |
 | `code` | Code | Claude Opus 5.5 | yes | yes | – | – | yes¹ | – |
 | `intranet` | Intranet | GPT-6.1 Terra | – | – | yes (Onyx)³ | – | – | yes² |
-| `images` | as `TITLE` in `40-images.env` | Claude Haiku 5.5 (prompt), image: `IMAGE_MODEL` | – | yes | – | yes | – | – |
-| `writing` | Textwerkstatt | Claude Sonnet 5.5 | – | yes | – | – | yes¹ | yes², templates |
-| `minutes` | Protokoll | Claude Sonnet 5.5 | – | yes | – | – | yes¹ | – |
+| `images` | as `TITLE` in `40-images.env` (Bilder / Images) | Claude Haiku 5.5 (prompt), image: `IMAGE_MODEL` | – | yes | – | yes | – | – |
+| `writing` | Textwerkstatt / Writing | Claude Sonnet 5.5 | – | yes | – | – | yes¹ | yes², templates |
+| `minutes` | Protokoll / Minutes | Claude Sonnet 5.5 | – | yes | – | – | yes¹ | – |
 
 ¹ only with `CODE_INTERPRETER=true` – runs Python and writes documents (section "Code interpreter").
-² only with `DOCS_ENABLED=true` – searches its own NAS folder (`DOCS`), templates from `_vorlagen` (`TEMPLATES`) –
+² only with `DOCS_ENABLED=true` – searches its own NAS folder (`DOCS`), templates from `_vorlagen` (German for "templates", `TEMPLATES`) –
 [docs/README.md](../docs/README.md). ³ with `DOCS_ENABLED=true` replaced by the agent's own folder.
 
 Titles of chats and summaries of long chats: Claude Haiku 5.5. Opus ignores `TEMPERATURE` (Bifrost drops it).
@@ -216,7 +216,7 @@ In LibreChat the image tool only exists for agents from the database, not for ag
 Create the image agent once:
 
 1. `/opt/kira/scripts/agent-builder.sh on` (temporarily allows creating/sharing and shows the endpoint selection)
-2. As admin in KIRA: side panel **Agent Builder** ("Agenten erstellen") → new agent: name and description as
+2. As admin in KIRA: side panel **Agent Builder** (German interface: "Agenten erstellen") → new agent: name and description as
    `TITLE`/`DESCRIPTION` in `agents/40-images.env`, endpoint **Bild-Agent**, model `anthropic/claude-haiku-5-5`
    (the image comes from `IMAGE_MODEL`),
    copy the instruction from `agents/40-images.md`, add the tool **"OpenAI Image Tools"**, upload
@@ -312,7 +312,7 @@ How it works:
 - LibreChat knows only one role per user and does not take over Keycloak groups by itself (only with Entra ID).
   Therefore `scripts/builder-sync.py` reads the members of `BUILDER_GROUP` and the model groups every 5 minutes via the Keycloak admin
   API (cron, syslog `journalctl -t kira-builders`) and gives each member a personal LibreChat profile (user config,
-  priority 137): builder visible, their providers and models, own agents selectable ("Meine Agenten" next to the fixed agents).
+  priority 137): builder visible, their providers and models, own agents selectable ("My Agents" next to the fixed agents).
   Changes apply within about 5 minutes plus 1 minute cache and a page reload – no restart. Users who have never logged in
   get their profile after their first login (next run). Leaving `BUILDER_GROUP` or all model groups removes the profile; their own
   agents stay stored but cannot be used any more.
@@ -324,11 +324,12 @@ How it works:
 - Tool library: only "OpenAI Image Tools" (with image generation on), no Google, Wolfram, Tavily, Flux …
   (`includedTools`). Everyone who can build agents may add the image tool to their own agents (images go over the
   same Bifrost key and budget).
-- "Übergaben" (handoffs) is always in the tool library: LibreChat v0.8.9 has no capability or role permission for it
+- "Handoffs" (German interface: "Übergaben") are always in the tool library: LibreChat v0.8.9 has no capability or role permission for it
   (intentionally – it ignores `capabilities`). Uncritical: a builder can only hand over to agents they can see
   themselves (their own and the image agent, not the fixed KIRA agents), so no model of a higher tier can be reached.
   Normal users never see the agent builder.
-- Kept simple: in the model parameters only **Temperatur** and **Denkaufwand** (reasoning effort; more quality for
+- Kept simple: in the model parameters only **Temperature** and **Reasoning effort** (German interface: Temperatur,
+  Denkaufwand; more quality for
   hard tasks, but more tokens and time) can be set; everything else (token limits, reasoning summary, stop sequences,
   Responses API, …) is hidden and not sent (`dropParams`). Long chats are summarised from `COMPACT_AT`
   like the fixed agents (`tokenConfig` of the endpoint). The endpoint "Bifrost" never appears for builders – only
@@ -336,7 +337,7 @@ How it works:
 - **Admins** (members of `ADMIN_GROUP`, e.g. `kira-admins`) get the builder without `BUILDER_GROUP` or a model group (as
   soon as at least one `builder.…` line exists): all models and all parameters (only the Responses API and OpenAI's own
   web search stay off – Bifrost does not serve them). Extra parameters only take effect when the admin chats with the
-  agent; for everyone else LibreChat drops them again (their profile only allows Temperatur and Denkaufwand).
+  agent; for everyone else LibreChat drops them again (their profile only allows temperature and reasoning effort).
 - Errors of the sync go to Slack once (language of KIRA) and again when it works again.
 
 Once in Keycloak (realm `kira`):
@@ -412,7 +413,7 @@ troubleshooting: [docs/README.md](../docs/README.md).
 
 ## Code interpreter
 
-With `CODE_INTERPRETER=true` the agents with `CODE=true` (KIRA, Code, Textwerkstatt, Protokoll) run Python in a
+With `CODE_INTERPRETER=true` the agents with `CODE=true` (KIRA, Code, Writing, Minutes) run Python in a
 sandbox. That covers calculations, analyses of uploaded files, charts – and **documents**: the model writes the file
 with python-docx, openpyxl, python-pptx or reportlab to `/mnt/data`, and LibreChat shows it **in the chat** – Word,
 Excel and PowerPoint with a preview in the side panel, every file with a download button. The files are stored in
@@ -522,7 +523,7 @@ KIRA app may have to be installed again.
 | MongoDB does not start ("Illegal instruction") | CPU without AVX (e.g. Proxmox CPU type kvm64) – CPU type `host` |
 | OpenSearch exits | `vm.max_map_count` too small (see Onyx) or too little RAM |
 | many users cannot get in | limits for shared IPs are already raised (`LOGIN_MAX`, no IP bans); `docker logs librechat` |
-| builder sees no "Agenten erstellen" | `python3 /opt/kira/scripts/builder-sync.py` (errors, members); user must be in `BUILDER_GROUP` and a model group, have logged in once and be in an agent group; wait 1 minute |
+| builder sees no "Agent Builder" | `python3 /opt/kira/scripts/builder-sync.py` (errors, members); user must be in `BUILDER_GROUP` and a model group, have logged in once and be in an agent group; wait 1 minute |
 | user sees no agents / wrong agents | `bash /opt/kira/scripts/user-check.sh <e-mail>` – role, agent list, builder profile; role `USER` = no matching group at the last login (fix in Keycloak, log out and in) |
 | `builder-sync.py`: Keycloak HTTP 401/403 | `bash /opt/kira/scripts/keycloak-check.sh` – token content and groups API (401 = client scope `kc-admin-api` missing, 403 = roles `view-users`/`query-groups` or `/admin` blocked by the proxy in front of Keycloak) |
 | "An error occurred while processing the audio" | the speech recognition returned no text (silence, microphone, sensitivity) or a server error – `docker logs librechat \| grep -i stt` |

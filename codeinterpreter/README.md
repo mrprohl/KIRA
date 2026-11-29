@@ -37,11 +37,11 @@ bash /opt/kira/scripts/self-test.sh   # section "Code interpreter": containers, 
 1. clones `CODEAPI_VERSION` (`env/versions.env`, default v1.10.13) to `src/` and checks its commit (`CODEAPI_COMMIT`),
 2. generates the secrets into `env/codeapi.env` (600) and puts the public key of LibreChat there,
 3. sets the code interpreter variables in `/opt/kira/env/librechat.env` (private key, `http://codeapi:3112/v1`),
-4. switches on code execution for the agents with `CODE=true` (KIRA, Code, Textwerkstatt, Protokoll),
+4. switches on code execution for the agents with `CODE=true` (KIRA, Code, Writing, Minutes),
 5. builds the images (only when the version changed) and starts the stack before LibreChat,
 6. sets the expiry of its storage: files there are deleted after 2 days (they are only used for 24 hours).
 
-In KIRA: "Erstelle eine Word-Datei mit einer Einladung zum Sommerfest" → the `.docx` appears in the chat.
+In KIRA: "Create a Word file with an invitation to the summer party" → the `.docx` appears in the chat.
 
 Letters and documents from the organisation's own templates (agents with `TEMPLATES=true`) also run here: the template
 skill `vorlagen-<agent>` brings the files into the sandbox (`/mnt/data/skills/…`) – [docs/README.md](../docs/README.md).

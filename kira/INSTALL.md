@@ -176,7 +176,8 @@ Keycloak admin (`https://id.example.com`) → realm **kira** → Clients → **k
    ```
    Expected: the admin account with `role: 'ADMIN'`, all others `USER` (with agents per group: their group's name).
 3. Select agent **KIRA**: "Welche Version hat LibreChat aktuell?" → answer with sources (web search).
-4. Agent **Textwerkstatt**: upload a PDF, "Fasse das Dokument zusammen" → answer with a quote (document search).
+4. Agent **Writing** (German: Textwerkstatt): upload a PDF, "Summarise the document" → answer with a quote (document
+   search).
 5. Search the sidebar for a word from the first chat → the chat is found (chat search).
 6. Check the Bifrost web interface: `https://bifrost.example.com` from an allowed IP (fallback: SSH tunnel
    `ssh -L 8080:127.0.0.1:8080 root@<host>`, then `http://localhost:8080`) (login: `grep ^BIFROST_ADMIN /opt/bifrost/env/bifrost.env`) → the logs show the requests (with user, if enabled).
@@ -262,10 +263,11 @@ bash /opt/kira/scripts/self-test.sh --request          # section "Privacy guard"
 docker logs bifrost 2>&1 | grep 'privacy-guard mode=' | tail -5
 ```
 
-In KIRA: "Schreib eine Mahnung an Herrn Max Müller, IBAN DE89 3704 0044 0532 0130 00" – in mode `observe` the answer
+In KIRA: "Write a payment reminder to Mr Max Miller, IBAN DE89 3704 0044 0532 0130 00" – in mode `observe` the answer
 comes from Claude as usual and the log shows `decision=local`; in mode `inform` Claude answers and the answer
-starts with "ℹ️ **Hinweis zum Datenschutz:** …"; in mode `enforce` it starts with "🔒 **Lokal
-beantwortet:** …" (in test mode the same notice, the answer comes from the agent model) – all modes:
+starts with "ℹ️ **Privacy note:** …" (German: "Hinweis zum Datenschutz"); in mode `enforce` it starts with
+"🔒 **Answered locally:** …" (German: "Lokal beantwortet"; in test mode the same notice, the answer comes from the agent
+model) – all modes:
 `PRIVACY-GUARD.md`, section "Modes at a glance". After one or two weeks: `scripts/privacy-report.sh`, then `GUARD_MODE=inform` or `enforce` in `env/setup.env` and
 `setup.sh` again.
 
@@ -281,9 +283,9 @@ bash /opt/kira/scripts/self-test.sh                     # section "Code interpre
 ```
 
 In KIRA (agent **KIRA**):
-1. "Erstelle eine Word-Datei mit einer Einladung zum Sommerfest am 3. Juli" → the `.docx` appears in the chat; click
+1. "Create a Word file with an invitation to the summer party on 3 July" → the `.docx` appears in the chat; click
    it → preview in the side panel, download works.
-2. "Erstelle eine Excel-Tabelle mit den Monaten 2027 und einer Summenzeile" → `.xlsx` with formulas.
+2. "Create an Excel sheet with the months of 2027 and a total row" → `.xlsx` with formulas.
 3. Upload a CSV, "Zeichne ein Diagramm der Werte" → chart in the chat.
 
 **Checkpoint:** self-test section "Code interpreter" OK, all three files open.
@@ -304,10 +306,10 @@ docker logs -f docs-sync                                   # first pass – "ind
 bash /opt/kira/scripts/self-test.sh                        # section "Documents"
 ```
 
-3. In KIRA (agent **Textwerkstatt**): ask about one of the documents in `writing` → the answer names the source as a
+3. In KIRA (agent **Writing**): ask about one of the documents in `writing` → the answer names the source as a
    link; click it → Keycloak login (usually without input) → the file opens or downloads. With a user who does not see
    the agent the link answers "Nicht gefunden".
-4. Templates: "Schreib dem Betrieb Müller eine Erinnerung als Brief" – the template skill is active after the nightly
+4. Templates: "Write a reminder letter to the Miller company" – the template skill is active after the nightly
    restart, at once with `bash /opt/kira/scripts/templates-reload.sh`.
 
 **Checkpoint:** self-test section "Documents" OK, source link and download work, the template letter appears as `.docx`.

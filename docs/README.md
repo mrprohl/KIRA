@@ -26,11 +26,11 @@ The image `kira/docs:<hash>` (Python, poppler) is built by `setup.sh` from `docs
 
 ```
 \\nas.example.local\kira-docs\
-  writing\                    ← agent "Textwerkstatt" (NAME=writing)
-    Hausstil.pdf
-    Merkblätter\…              sub-folders are read as well
+  writing\                    ← agent "Writing" (NAME=writing)
+    House-style.pdf
+    Guidelines\…               sub-folders are read as well
     _archiv\…                  skipped (more in DOCS_EXCLUDE)
-    _vorlagen\                 templates (TEMPLATES=true) – never part of the search, never downloadable
+    _vorlagen\                 templates (German folder name; TEMPLATES=true) – never part of the search, never downloadable
       Brief_HWK.docx
       Brief_HWK.md             optional hint for the model (purpose, salutation, signature)
   intranet\
@@ -71,7 +71,8 @@ There is no OCR on the KIRA server: without an image model (`DOCS_VISION=false`)
   `vllm/vision.env.example`, served name `kira-vision`); `setup.sh` asks for its address (`DOCS_VISION_URL`) and the
   vLLM API key, adds it to Bifrost (key `vllm-vision`) and to the firewall exception. Nothing leaves the house, so the
   privacy guard does not check `vk-docs` then; also used for `CONFIDENTIAL` agents.
-- Text from the image model is marked "Automatisch übertragen – Lesefehler möglich"; the agents point this out.
+- Text from the image model is marked "Transcribed automatically – reading errors possible" (German: "Automatisch
+  übertragen – Lesefehler möglich"); the agents point this out.
 - Results are kept per file (`state.db`): only new or changed files are read again. Files that were not sent
   (privacy guard) or failed are tried again after a day.
 - Estimate before the first real run: `docker exec docs-sync python -m kiradocs.sync --estimate` (counts pages and
@@ -95,7 +96,7 @@ There is no OCR on the KIRA server: without an image model (`DOCS_VISION=false`)
 - **When do changes take effect?** LibreChat reads skills only when it starts. `/etc/cron.d/kira` restarts LibreChat at
   **03:15** if the skills changed (running chats would be cut off during the day). At once:
   `bash /opt/kira/scripts/templates-reload.sh`; status: `templates-reload.sh --status`.
-- In the chat: "Schreib dem Betrieb Müller eine Erinnerung als Brief" → the model loads the skill, fills the template
+- In the chat: "Write a reminder letter to the Miller company" → the model loads the skill, fills the template
   in the code interpreter and the `.docx` appears in the chat with preview and download – as a draft to be checked.
 
 ## Downloads (links in the answers)
@@ -121,7 +122,7 @@ Once in the realm of KIRA (labels of Keycloak 26):
 
 | Setting | Value |
 |---|---|
-| Client type / Client ID / Name | OpenID Connect / `kira-docs` / KIRA Dokumente |
+| Client type / Client ID / Name | OpenID Connect / `kira-docs` / KIRA Documents |
 | Client authentication | **On** (secret – `setup.sh` asks for it) |
 | Standard flow | **On**; Direct access grants, Implicit flow, Service accounts, Device grant, CIBA: Off |
 | PKCE method | S256 |
@@ -198,8 +199,8 @@ bash /opt/kira/scripts/self-test.sh                        # section "Documents"
 |---|---|
 | `NAS … not readable` | address/share/account in `env/setup.env`, password in `env/docs-sync.env`; SMB 2/3 enabled on the NAS; `egress-firewall.sh status` shows the NAS IP under `KIRA-EGRESS-DOCS` |
 | `ONYX_ADMIN_KEY is empty` / HTTP 401/403 from Onyx | admin key in `env/docs-sync.env` (setup.sh asks again when empty) |
-| agent answers "Die Dokumentensuche ist gerade nicht erreichbar" | `docker logs docs-search`, Onyx running, `ONYX_SEARCH_KEY` |
-| "Für diese Dokumente fehlt die Berechtigung" | the user's group does not see this agent (`agents/groups.env`) |
+| agent answers "The document search is currently unavailable" (German: "Die Dokumentensuche ist gerade nicht erreichbar") | `docker logs docs-search`, Onyx running, `ONYX_SEARCH_KEY` |
+| "You are not allowed to use these documents" (German: "Für diese Dokumente fehlt die Berechtigung") | the user's group does not see this agent (`agents/groups.env`) |
 | download ends at the Keycloak error page | redirect URI of `kira-docs`, client secret, `email_verified` |
 | download: "502 Bad Gateway" from an upstream nginx right after the login (`/dokumente/oauth2/callback`) | the login sets large session cookies – nginx log "upstream sent too big header"; in the server block of the KIRA domain `proxy_buffer_size 32k; proxy_buffers 8 32k; proxy_busy_buffers_size 64k;` |
 | download 404 although logged in | group mapping (`groups`/`roles` mapper), document still in the index (`docker exec docs-sync cat /data/mirror/<agent>.index.json`) |
