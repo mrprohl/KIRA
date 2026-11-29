@@ -452,8 +452,22 @@ def page_findings(ctx):
     want_cat = want_cat if want_cat in all_cats else ""
     want_dec = want_dec if want_dec in ("local", "refuse", "failed") else ""
     want_kind = want_kind if want_kind in ("chat", "title") else ""
+
+    def day(name):
+        """A day of the filter (from/to) inside the period of the page, otherwise None."""
+        try:
+            value = datetime.date.fromisoformat(ctx.query.get(name, [""])[0])
+        except ValueError:
+            return None
+        return value if first_day <= value <= last_day else None
+    first_day, last_day = local(ctx.start).date(), local(ctx.end).date()
+    want_from, want_to = day("from"), day("to")
+    if want_from and want_to and want_from > want_to:
+        want_from, want_to = want_to, want_from
     latest = [ev for ev in found
-              if (not want_cat or want_cat in (ev.get("categories") or []))
+              if (not want_from or local(ev["ts"]).date() >= want_from)
+              and (not want_to or local(ev["ts"]).date() <= want_to)
+              and (not want_cat or want_cat in (ev.get("categories") or []))
               and (not want_dec or (ev.get("failed") if want_dec == "failed" else ev.get("decision") == want_dec))
               and (not want_kind or (ev.get("endpoint") == "title") == (want_kind == "title"))]
     matches = len(latest)
@@ -461,7 +475,8 @@ def page_findings(ctx):
 
     def options(pairs, chosen):
         return "".join(f'<option value="{e(v)}"{" selected" if v == chosen else ""}>{e(label)}</option>' for v, label in pairs)
-    active = bool(want_cat or want_dec or want_kind)
+    active = bool(want_cat or want_dec or want_kind or want_from or want_to)
+    span = f'min="{first_day.isoformat()}" max="{last_day.isoformat()}"'
     filters = (
         f'<form class="filters" method="get" action="/findings"><input type="hidden" name="d" value="{ctx.days}">'
         f'<span><label for="f_cat">{e(tr("Kategorie", "Category"))}</label><select id="f_cat" name="cat">'
@@ -471,6 +486,10 @@ def page_findings(ctx):
                    ("failed", tr("Prüfung fehlgeschlagen", "Check failed"))], want_dec) + "</select></span>"
         f'<span><label for="f_kind">{e(tr("Art", "Kind"))}</label><select id="f_kind" name="kind">'
         + options([("", tr("alle", "all")), ("chat", kinds["chat"]), ("title", kinds["title"])], want_kind) + "</select></span>"
+        f'<span><label for="f_from">{e(tr("Von", "From"))}</label><input type="date" id="f_from" name="from" {span} '
+        f'value="{want_from.isoformat() if want_from else ""}"></span>'
+        f'<span><label for="f_to">{e(tr("Bis", "To"))}</label><input type="date" id="f_to" name="to" {span} '
+        f'value="{want_to.isoformat() if want_to else ""}"></span>'
         f'<button>{e(tr("Filtern", "Filter"))}</button>'
         + (f' <a href="/findings?d={ctx.days}">{e(tr("Filter aufheben", "Clear filter"))}</a>' if active else "")
         + f'</form><p class="hint" role="status">{e(tr(f"{fmt_num(matches)} Befunde", f"{fmt_num(matches)} findings"))}'
@@ -488,10 +507,12 @@ def page_findings(ctx):
                                           empty=tr("Kein Befund passt zu diesem Filter.", "No finding matches this filter.") if active else None),
                        tr("Zu jedem neuen Chat lässt KIRA automatisch einen Titel erzeugen. Der Privacy Guard prüft auch diese "
                           "Anfrage und entscheidet wie bei der Nachricht – deshalb steht eine abgelehnte erste Nachricht hier zweimal. "
-                          "In den Zahlen oben zählt sie einmal.",
+                          "In den Zahlen oben zählt sie einmal. „Von“ und „Bis“ grenzen die Liste auf Tage innerhalb des oben "
+                          "gewählten Zeitraums ein; für ältere Befunde dort einen längeren Zeitraum wählen.",
                           "For every new chat KIRA has a title created automatically. The privacy guard checks that request as well "
                           "and decides as for the message – so a refused first message appears twice here. In the numbers above it "
-                          "counts once."))
+                          "counts once. \"From\" and \"To\" narrow the list to days inside the period chosen above; for older "
+                          "findings choose a longer period there."))
     return ui.page(ctx, "findings", tr("Datenschutz und Sicherheit", "Privacy and safety"), body)
 
 
