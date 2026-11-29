@@ -58,6 +58,7 @@ func extract(endpoint string, body parsed) (pieces []Piece, lastIsUser bool) {
 	switch endpoint {
 	case EndpointChat:
 		msgs, _ := body["messages"].([]any)
+		calls := map[string]string{} // id of a tool call → name of the tool
 		for i, m := range msgs {
 			mm, _ := m.(map[string]any)
 			if mm == nil {
@@ -66,13 +67,23 @@ func extract(endpoint string, body parsed) (pieces []Piece, lastIsUser bool) {
 			role, _ := mm["role"].(string)
 			p := Piece{Role: role}
 			p.Text, p.Images, p.Files = contentOf(mm["content"])
-			if calls, ok := mm["tool_calls"].([]any); ok { // arguments the model passed to tools
-				for _, c := range calls {
-					if fn, ok := c.(map[string]any)["function"].(map[string]any); ok {
+			if list, ok := mm["tool_calls"].([]any); ok { // arguments the model passed to tools
+				for _, c := range list {
+					cm, _ := c.(map[string]any)
+					if fn, ok := cm["function"].(map[string]any); ok {
 						if args, ok := fn["arguments"].(string); ok {
 							p.Text = joinText(p.Text, args)
 						}
+						if id, ok := cm["id"].(string); ok {
+							calls[id], _ = fn["name"].(string)
+						}
 					}
+				}
+			}
+			if role == "tool" {
+				if p.Tool, _ = mm["name"].(string); p.Tool == "" {
+					id, _ := mm["tool_call_id"].(string)
+					p.Tool = calls[id]
 				}
 			}
 			if p.Text != "" || len(p.Images) > 0 || p.Files > 0 {
@@ -91,6 +102,7 @@ func extract(endpoint string, body parsed) (pieces []Piece, lastIsUser bool) {
 			pieces = append(pieces, Piece{Role: "user", Text: in})
 			lastIsUser = true
 		case []any:
+			calls := map[string]string{}
 			for i, item := range in {
 				mm, _ := item.(map[string]any)
 				if mm == nil {
@@ -103,9 +115,14 @@ func extract(endpoint string, body parsed) (pieces []Piece, lastIsUser bool) {
 				case typ == "function_call_output":
 					p.Role = "tool"
 					p.Text, p.Images, p.Files = contentOf(mm["output"])
+					id, _ := mm["call_id"].(string)
+					p.Tool = calls[id]
 				case typ == "function_call":
 					p.Role = "assistant"
 					p.Text, _ = mm["arguments"].(string)
+					if id, ok := mm["call_id"].(string); ok {
+						calls[id], _ = mm["name"].(string)
+					}
 				default:
 					p.Text, p.Images, p.Files = contentOf(mm["content"])
 				}
@@ -197,7 +214,7 @@ func chunks(p Piece, n int) []Piece {
 	}
 	var out []Piece
 	for i := 0; i < len(r); i += n {
-		q := Piece{Role: p.Role, Text: string(r[i:min(i+n, len(r))])}
+		q := Piece{Role: p.Role, Text: string(r[i:min(i+n, len(r))]), Tool: p.Tool, Quiet: p.Quiet}
 		if i == 0 {
 			q.Images = p.Images
 		}

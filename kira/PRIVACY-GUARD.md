@@ -278,6 +278,7 @@ How it works:
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (only count, checks in the background) · `inform` (notice, refuse what the strictness refuses, the agent model answers everything else) · `enforce` (answer locally, refuse) – section "Modes at a glance" | `observe` |
 | `GUARD_LANGUAGE` | language of the notices and refusals users see, only if it should differ from `KIRA_LANGUAGE` (section "Texts") | `KIRA_LANGUAGE` |
+| `GUARD_DOCS_QUIET` | `true` = what an agent finds in its own document folder (`dokumente_suchen`, `dokument_lesen`) is still checked and counted (`docs=…` in the log line, listed in the admin interface), but causes no notice and no local answer – also not when the model quotes from it. For folders whose content is provided on purpose (e.g. statutes with a bank account). What users write or upload is checked as before. Personal data from these documents then goes to the agent's model without asking – for folders with personal data use `CONFIDENTIAL=true` instead | `false` |
 | `GUARD_SLACK` | weekly counts to Slack (only with `SLACK=true`) | asked (with Slack) |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_SAFETY_LEVEL` | strictness of the safety check, 1 (lax) to 10 (strict) – section "Strictness of the safety check" | `5` (asked) |

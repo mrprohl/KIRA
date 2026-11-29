@@ -697,6 +697,54 @@ func TestAgentInstructionsAreNotChecked(t *testing.T) {
 	}
 }
 
+// quiet_tools: what an agent finds in its own document folder is checked and counted, but no reason for a notice or a
+// local answer – also not once the model has quoted it. What the user writes still is.
+func TestDocumentsOfAnAgentAreQuiet(t *testing.T) {
+	f := newFake(t)
+	call := map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c1", "type": "function",
+		"function": map[string]any{"name": "dokumente_suchen_mcp_Dokumentensuche-Stiftung", "arguments": `{"frage":"Spendenkonto"}`}}}}
+	result := map[string]any{"role": "tool", "tool_call_id": "c1", "content": "Spendenkonto der Stiftung: DE89 3704 0044 0532 0130 00, Ansprechpartnerin Frau Müller"}
+	answer := msg("assistant", "Das Spendenkonto lautet DE89 3704 0044 0532 0130 00 (Frau Müller).")
+	ask, more := msg("user", "Wie lautet das Spendenkonto?"), msg("user", "Danke. Und die Adresse?")
+	for _, mode := range []string{ModeEnforce, ModeInform} {
+		g, logs := newGuard(t, f, mode, map[string]any{"quiet_tools": []string{"dokumente_suchen", "dokument_lesen"}})
+		// right after the search (last message is the tool result) and in the next turn, with the model's answer in between
+		for name, msgs := range map[string][]map[string]any{"after the search": {ask, call, result}, "next turn": {ask, call, result, answer, more}} {
+			if res := handle(g, "/v1/chat/completions", chatBody(false, msgs...)); res.Response != nil || res.Body != nil || res.Notice != nil {
+				t.Fatalf("%s, %s: a document of the agent was acted on: %+v", mode, name, res)
+			}
+		}
+		if !strings.Contains(strings.Join(*logs, "\n"), "decision=external endpoint=chat categories=- below=- safety=safe safety_categories=- safety_below=- docs=address,iban,name,phone") {
+			t.Fatalf("%s: the finding must still be counted: %v", mode, *logs)
+		}
+		// the user's own words count as before, with or without documents in the chat
+		res := handle(g, "/v1/chat/completions", chatBody(false, ask, call, result, answer, msg("user", "Schreib einen Brief an Frau Müller.")))
+		if res.Notice == nil {
+			t.Fatalf("%s: personal data from the user must still be a finding: %+v", mode, res)
+		}
+	}
+	// another tool with the same content (e.g. the web search), or the setting off: a finding as before
+	g, _ := newGuard(t, f, ModeEnforce, map[string]any{"quiet_tools": []string{"dokumente_suchen"}})
+	web := map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c1", "type": "function",
+		"function": map[string]any{"name": "web_search", "arguments": `{}`}}}}
+	if res := handle(g, "/v1/chat/completions", chatBody(false, ask, web, result, answer, more)); res.Body == nil || decode(t, res.Body)["model"] != "vllm/kira-answer" {
+		t.Fatalf("result of another tool: %+v", res)
+	}
+	g0, _ := newGuard(t, f, ModeEnforce)
+	if res := handle(g0, "/v1/chat/completions", chatBody(false, ask, call, result, answer, more)); res.Body == nil {
+		t.Fatal("without quiet_tools the documents count like everything else")
+	}
+	// responses format
+	raw, _ := json.Marshal(map[string]any{"model": "openai/gpt-6.1-sol", "input": []any{
+		map[string]any{"role": "user", "content": "Wie lautet das Spendenkonto?"},
+		map[string]any{"type": "function_call", "call_id": "c9", "name": "dokument_lesen_mcp_Dokumentensuche-Stiftung", "arguments": "{}"},
+		map[string]any{"type": "function_call_output", "call_id": "c9", "output": "IBAN DE89 3704 0044 0532 0130 00, Frau Müller"}}})
+	g, _ = newGuard(t, f, ModeEnforce, map[string]any{"quiet_tools": []string{"dokumente_suchen", "dokument_lesen"}})
+	if res := handle(g, "/v1/responses", raw); res.Response != nil || res.Body != nil || res.Notice != nil {
+		t.Fatalf("responses: %+v", res)
+	}
+}
+
 // An agent that answers with a local model anyway (CONFIDENTIAL=true): nothing leaves the KIRA environment, so no
 // notice claims a cloud provider or a redirect; refusals and the removed web search stay.
 func TestAgentWithLocalModel(t *testing.T) {

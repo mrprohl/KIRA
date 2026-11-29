@@ -166,6 +166,11 @@ class WebTests(unittest.TestCase):
             self.assertIn('<option value="illegal" selected>', page)
             self.assertIn("Filter aufheben", page)
             self.assertNotIn("<script>", page)
+            # a finding only in an agent's own documents (GUARD_DOCS_QUIET): listed as sent out, with where it was found
+            demo.events.append(dict(base, decision="external", endpoint="chat", categories=[], docs=["iban", "name"]))
+            self.assertEqual(len(rows("")), 4)
+            self.assertIn("in Dokumenten des Agenten: iban, name", rows("&cat=name")[0])
+            self.assertIn("Nach außen gesendet", rows("&cat=name")[0])
             # … and by day inside the period of the page: from, to, both (in either order); other values are ignored
             from kiraadmin.common import local
             old = ts - datetime.timedelta(days=3)

@@ -53,6 +53,7 @@ type Verdict struct {
 	Unreadable  bool // content the checkers cannot read (body missing, attached files)
 	SelfHarm    bool
 	Below       []string // privacy indicators below the threshold (one weak indicator) – only logged
+	Docs        []string // privacy indicators in quiet pieces (an agent's own documents) – only logged
 	SafetyBelow []string // safety findings below the strictness (safety_level) – only logged
 	Elapsed     time.Duration
 }
@@ -124,6 +125,17 @@ func (g *Guard) Handle(ctx context.Context, req Request) Result {
 					kept = append(kept, p)
 				}
 				pieces = kept
+				// results of the agents' document search (quiet_tools), and what the model wrote once it had them:
+				// checked and counted, no reason to act – the model's text adds nothing that was not checked before
+				seen := false
+				for i := range pieces {
+					switch p := &pieces[i]; {
+					case p.Role == "tool" && g.cfg.isQuietTool(p.Tool):
+						p.Quiet, seen = true, true
+					case seen && p.Role == "assistant":
+						p.Quiet = true
+					}
+				}
 			}
 		}
 	}
@@ -169,13 +181,18 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 	start := g.now()
 	v := Verdict{Unreadable: unreadable}
 	cats := map[string]bool{}
+	quiet := map[string]bool{} // found in quiet pieces: counted, not acted on
 	var all []Piece
 	for _, p := range pieces {
 		if p.Files > 0 {
 			v.Unreadable = true
 		}
 		for _, c := range Patterns(p.Text) {
-			cats[c] = true
+			if p.Quiet {
+				quiet[c] = true
+			} else {
+				cats[c] = true
+			}
 		}
 		all = append(all, chunks(p, g.cfg.MaxChunkChars)...)
 	}
@@ -206,7 +223,9 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 				defer func() { <-sem }()
 			case <-ctx.Done():
 				mu.Lock()
-				v.Failed = true
+				if !j.piece.Quiet {
+					v.Failed = true
+				}
 				mu.Unlock()
 				return
 			}
@@ -234,12 +253,18 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				v.Failed = true
+				if !j.piece.Quiet { // a quiet piece is no reason to act, checked or not
+					v.Failed = true
+				}
 				g.Logf("privacy-guard: privacy checker failed: %v", err)
 				return
 			}
 			for _, c := range r.Categories { // every indicator counts – whether it is enough is decided below
-				cats[c] = true
+				if j.piece.Quiet {
+					quiet[c] = true
+				} else {
+					cats[c] = true
+				}
 			}
 		}(j)
 	}
@@ -250,6 +275,7 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 		v.Safety = ""
 	}
 	v.SafetyCats = sortedKeys(safetyCats)
+	v.Docs = sortedKeys(quiet)
 	v.Elapsed = g.now().Sub(start)
 
 	// safety findings by strictness (safety_level): refuse, answer locally or only count. Qwen3Guard also recognises
@@ -556,8 +582,12 @@ func (g *Guard) logVerdict(endpoint string, v Verdict, isTitle bool) {
 	if sbelow == "" {
 		sbelow = "-"
 	}
-	g.Logf("privacy-guard mode=%s decision=%s endpoint=%s categories=%s below=%s safety=%s safety_categories=%s safety_below=%s failed=%t ms=%d",
-		mode, v.Decision, kind, cats, below, safety, sc, sbelow, v.Failed, v.Elapsed.Milliseconds())
+	docs := strings.Join(slugs(v.Docs), ",")
+	if docs == "" {
+		docs = "-"
+	}
+	g.Logf("privacy-guard mode=%s decision=%s endpoint=%s categories=%s below=%s safety=%s safety_categories=%s safety_below=%s docs=%s failed=%t ms=%d",
+		mode, v.Decision, kind, cats, below, safety, sc, sbelow, docs, v.Failed, v.Elapsed.Milliseconds())
 }
 
 // Notice is the first line of a locally answered reply; it is added once (first text of the answer).

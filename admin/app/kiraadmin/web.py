@@ -443,9 +443,10 @@ def page_findings(ctx):
                                    tr("Befunde", "Findings"),
                                    [(tr(*DECISIONS["local"]), "local", fmt_num), (tr(*DECISIONS["refuse"]), "refuse", fmt_num)]))
     kinds = {"chat": tr("Nachricht", "Message"), "title": tr("Chat-Titel (automatisch)", "Chat title (automatic)")}
-    found = [ev for ev in every if ev.get("decision") in ("local", "refuse") or ev.get("failed")]
+    # also listed: what the guard found only in an agent's own documents (GUARD_DOCS_QUIET) – counted, not acted on
+    found = [ev for ev in every if ev.get("decision") in ("local", "refuse") or ev.get("failed") or ev.get("docs")]
     # filter of the list: category, decision, kind – offered are the values that occur in the period
-    all_cats = sorted({c for ev in found for c in ev.get("categories") or []}, key=str.lower)
+    all_cats = sorted({c for ev in found for c in (ev.get("categories") or []) + (ev.get("docs") or [])}, key=str.lower)
     want_cat = ctx.query.get("cat", [""])[0]
     want_dec = ctx.query.get("dec", [""])[0]
     want_kind = ctx.query.get("kind", [""])[0]
@@ -467,7 +468,7 @@ def page_findings(ctx):
     latest = [ev for ev in found
               if (not want_from or local(ev["ts"]).date() >= want_from)
               and (not want_to or local(ev["ts"]).date() <= want_to)
-              and (not want_cat or want_cat in (ev.get("categories") or []))
+              and (not want_cat or want_cat in (ev.get("categories") or []) + (ev.get("docs") or []))
               and (not want_dec or (ev.get("failed") if want_dec == "failed" else ev.get("decision") == want_dec))
               and (not want_kind or (ev.get("endpoint") == "title") == (want_kind == "title"))]
     matches = len(latest)
@@ -499,7 +500,10 @@ def page_findings(ctx):
              e(tr(*DECISIONS["external"])) if ev.get("decision") == "external" else
              ui.pill("critical" if ev.get("decision") == "refuse" else "warning",
                      tr(*DECISIONS.get(ev.get("decision"), ("?", "?")))),
-             e(", ".join(ev.get("categories") or []) or "–"), e(kinds.get(ev.get("endpoint"), ev.get("endpoint") or "")), e(ev.get("mode") or ""),
+             e("; ".join(x for x in (", ".join(ev.get("categories") or []),
+                                     tr("in Dokumenten des Agenten: ", "in the agent's documents: ") + ", ".join(ev["docs"])
+                                     if ev.get("docs") else "") if x) or "–"),
+             e(kinds.get(ev.get("endpoint"), ev.get("endpoint") or "")), e(ev.get("mode") or ""),
              ui.pill("warning", tr("fehlgeschlagen", "failed")) if ev.get("failed") else ""] for ev in latest]
     body += ui.section(tr("Letzte Befunde", "Latest findings"),
                        filters + ui.table([tr("Zeit", "Time"), tr("Entscheidung", "Decision"), tr("Kategorien", "Categories"),

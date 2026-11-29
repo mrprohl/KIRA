@@ -214,7 +214,7 @@ if setup.get("PRIVACY_GUARD") == "true":
         if f.get("decision") == "local":       # safety findings answered locally by the strictness (as privacy-report.sh)
             cats += [c for c in lst("safety_categories") if c not in lst("safety_below") and c not in cats]
         new.append({"ts": m.group(1), "mode": f.get("mode", ""), "decision": f.get("decision", ""),
-                    "endpoint": f.get("endpoint", ""), "categories": cats, "below": lst("below"),
+                    "endpoint": f.get("endpoint", ""), "categories": cats, "below": lst("below"), "docs": lst("docs"),
                     "safety_below": lst("safety_below"), "failed": f.get("failed") == "true",
                     "ms": int(f["ms"]) if f.get("ms", "").isdigit() else None})
         last = max(last, m.group(1))
