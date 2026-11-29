@@ -64,11 +64,15 @@
 <h2>Sie legen fest, was das Haus verlässt</h2>
 <p class="intro">Mit dem Privacy Guard durchläuft jede Anfrage eine Prüfung auf dem eigenen Server. Danach gibt es drei Wege:</p>
 <div class="split">
+<div>
+<h3>Wohin eine Anfrage geht</h3>
 <ul class="plain route">
 <li><strong>Cloud-Modell</strong>Unkritische Anfragen gehen an das Modell des Agenten bei Anthropic, OpenAI oder Azure.</li>
 <li><strong>Lokales Modell</strong>Anfragen mit personenbezogenen oder geheimen Daten beantwortet ein Modell auf eigenen GPU-Servern.</li>
 <li><strong>Abgelehnt</strong>Schädliche Anfragen werden nicht beantwortet.</li>
 </ul>
+<p class="note">Ohne Privacy Guard gehen alle Anfragen an das Cloud-Modell des Agenten. Der Privacy Guard braucht eigene GPU-Server; ob und wie Sie personenbezogene Daten verarbeiten dürfen, klären Sie mit Ihrem Datenschutzbeauftragten.</p>
+</div>
 <div>
 <h3>Was sonst zum Schutz gehört</h3>
 <ul class="plain">
@@ -79,7 +83,6 @@
 </ul>
 </div>
 </div>
-<p class="note">Ohne Privacy Guard gehen alle Anfragen an das Cloud-Modell des Agenten. Der Privacy Guard braucht eigene GPU-Server; ob und wie Sie personenbezogene Daten verarbeiten dürfen, klären Sie mit Ihrem Datenschutzbeauftragten.</p>
 </div></section>
 
 <section id="run"><div class="wrap">

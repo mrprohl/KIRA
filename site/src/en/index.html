@@ -64,11 +64,15 @@
 <h2>You decide what leaves the house</h2>
 <p class="intro">With the privacy guard every request passes a check on your own server. After that there are three ways:</p>
 <div class="split">
+<div>
+<h3>Where a request goes</h3>
 <ul class="plain route">
 <li><strong>Cloud model</strong>Uncritical requests go to the agent&#x27;s model at Anthropic, OpenAI or Azure.</li>
 <li><strong>Local model</strong>Requests with personal or secret data are answered by a model on GPU servers of your own.</li>
 <li><strong>Refused</strong>Harmful requests are not answered.</li>
 </ul>
+<p class="note">Without the privacy guard all requests go to the agent&#x27;s cloud model. The privacy guard needs GPU servers of your own; whether and how you may process personal data is a question for your data protection officer.</p>
+</div>
 <div>
 <h3>What else belongs to the protection</h3>
 <ul class="plain">
@@ -79,7 +83,6 @@
 </ul>
 </div>
 </div>
-<p class="note">Without the privacy guard all requests go to the agent&#x27;s cloud model. The privacy guard needs GPU servers of your own; whether and how you may process personal data is a question for your data protection officer.</p>
 </div></section>
 
 <section id="run"><div class="wrap">

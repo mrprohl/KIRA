@@ -62,7 +62,8 @@ h3 { font-size: 1.05rem; margin: 0 0 6px; }
 .plain.route li:nth-child(2)::before { background: var(--local); }
 .plain.route li:nth-child(3)::before { background: var(--stop); }
 .plain strong { display: block; }
-.note { border-left: 4px solid var(--warn); background: var(--surface); padding: 14px 18px; margin: 28px 0 0; max-width: 44em; color: var(--muted); }
+.note { border-left: 4px solid var(--warn); background: var(--surface); padding: 14px 18px; margin: 24px 0 0; color: var(--muted); font-size: .95rem; }
+.split h3 { margin-bottom: 12px; }
 
 .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
 .steps li { counter-increment: step; border-top: 3px solid var(--brand); padding-top: 14px; }
