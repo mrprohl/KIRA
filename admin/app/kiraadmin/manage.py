@@ -30,69 +30,68 @@ FLAGS = [
       "auch bei einem vertraulichen Agenten.",
       "The agent searches the internet when needed and names its sources as links. Search terms leave the server for that – "
       "also with a confidential agent.")),
-    ("FILE_SEARCH", ("Suche in hochgeladenen Dateien", "Search in uploaded files"),
+    ("FILE_SEARCH", ("Hochgeladene Dateien durchsuchen", "Search uploaded files"),
      ("Nutzer können Dateien in den Chat hochladen. Der Agent liest sie nicht am Stück, sondern sucht darin die Stellen, die "
       "zur Frage passen – das spart Kosten bei großen Dateien.",
       "Users can upload files to the chat. The agent does not read them in one piece but looks for the passages that match "
       "the question – that saves costs with large files.")),
-    ("INTRANET", ("Intranet-Suche (Onyx)", "Intranet search (Onyx)"),
+    ("INTRANET", ("Intranet durchsuchen (Onyx)", "Search the intranet (Onyx)"),
      ("Der Agent durchsucht alles, was in Onyx angebunden ist (z. B. das Intranet). Braucht Onyx. Ausnahme: Ist in den "
       "Einstellungen die Funktion „Dokumente je Agent“ eingeschaltet, liegen in Onyx auch die Ordner aller Agenten – eine "
       "Suche über alles würde diese Trennung aufheben. Deshalb sucht der Agent dann nur in seinem eigenen Ordner, und Sie "
-      "müssen zusätzlich „Eigener Dokumentenordner“ anhaken; die Intranet-Inhalte gehören dann in diesen Ordner.",
+      "müssen zusätzlich „Dokumente aus eigenem Ordner durchsuchen“ anhaken; die Intranet-Inhalte gehören dann in diesen Ordner.",
       "The agent searches everything connected in Onyx (e.g. the intranet). Needs Onyx. Exception: if the function "
       "\"documents per agent\" is switched on in the settings, Onyx also holds the folders of all agents – a search across "
-      "everything would undo that separation. So the agent then searches its own folder only, and you have to tick \"Own "
-      "document folder\" as well; the intranet content then belongs in that folder.")),
-    ("DOCS", ("Eigener Dokumentenordner (NAS)", "Own document folder (NAS)"),
+      "everything would undo that separation. So the agent then searches its own folder only, and you have to tick \"Search documents "
+      "in its own folder\" as well; the intranet content then belongs in that folder.")),
+    ("DOCS", ("Dokumente aus eigenem Ordner durchsuchen", "Search documents in its own folder"),
      ("Der Agent bekommt einen Ordner auf dem Dateiserver (Ordnername = technischer Name) und durchsucht dessen Dokumente. "
       "Er erhält passende Textstellen, höchstens 8 je Suche, und nennt die Datei als Link. Braucht „Dokumente je Agent“ "
       "(Einstellungen).",
       "The agent gets a folder on the file server (folder name = technical name) and searches its documents. It receives "
       "matching passages, at most 8 per search, and names the file as a link. Needs \"documents per agent\" (Settings).")),
-    ("DOCS_READ", ("Ganze Dokumente lesen", "Read whole documents"),
+    ("DOCS_READ", ("Dokumente aus eigenem Ordner ganz lesen", "Read documents in its own folder in full"),
      ("Zusätzlich zur Suche darf der Agent ein gefundenes Dokument am Stück lesen – für Zusammenfassungen und lange "
       "Abschnitte, bei denen Textstellen nicht reichen. Dabei geht deutlich mehr Text an das Modell: höhere Kosten, und bei "
-      "einem Cloud-Modell mehr Inhalt an den Anbieter. Braucht „Eigener Dokumentenordner“.",
+      "einem Cloud-Modell mehr Inhalt an den Anbieter. Braucht „Dokumente aus eigenem Ordner durchsuchen“.",
       "Besides searching, the agent may read a document it found in one piece – for summaries and long sections where "
       "passages are not enough. Much more text goes to the model for that: higher costs, and with a cloud model more "
-      "content at the provider. Needs \"Own document folder\".")),
-    ("TEMPLATES", ("Vorlagen für Dokumente", "Templates for documents"),
+      "content at the provider. Needs \"Search documents in its own folder\".")),
+    ("TEMPLATES", ("Dateien nach Vorlagen erstellen", "Create files from templates"),
      ("Der Agent schreibt Briefe und Dokumente als Datei nach den Vorlagen im Unterordner _vorlagen seines Ordners (Word, "
-      "Excel, PowerPoint). Braucht „Code-Ausführung und Dokumente“ und „Dokumente je Agent“.",
+      "Excel, PowerPoint). Braucht „Code ausführen und Dateien erstellen“ und „Dokumente je Agent“.",
       "The agent writes letters and documents as files from the templates in the subfolder _vorlagen of its folder (Word, "
-      "Excel, PowerPoint). Needs \"Code execution and documents\" and \"documents per agent\".")),
-    ("CODE", ("Code-Ausführung und Dokumente", "Code execution and documents"),
+      "Excel, PowerPoint). Needs \"Run code and create files\" and \"documents per agent\".")),
+    ("CODE", ("Code ausführen und Dateien erstellen", "Run code and create files"),
      ("Der Agent kann Python ausführen: rechnen, Daten auswerten, Diagramme zeichnen und Dateien erzeugen (Word, Excel, "
       "PDF). Jeder Lauf ist abgeschottet und hat kein Netzwerk. Braucht den Code-Interpreter (Einstellungen); ohne diesen "
       "Haken kann der Agent keine Dateien erstellen.",
       "The agent can run Python: calculate, analyse data, draw charts and create files (Word, Excel, PDF). Every run is "
       "isolated and has no network. Needs the code interpreter (Settings); without this tick the agent cannot create "
       "files.")),
-    ("CONFIDENTIAL", ("Vertraulich: nur das lokale Modell", "Confidential: local model only"),
+    ("CONFIDENTIAL", ("Nur lokales Modell (vertraulich)", "Local model only (confidential)"),
      ("Alle Antworten kommen vom lokalen Modell auf dem eigenen Server, nichts geht an einen Cloud-Anbieter – das oben "
       "gewählte Modell gilt dann nicht. Braucht den Privacy Guard mit lokalem Modell. Die Websuche sendet weiterhin "
       "Suchbegriffe ins Internet.",
       "All answers come from the local model on your own server, nothing goes to a cloud provider – the model chosen above "
       "does not apply then. Needs the privacy guard with a local model. The web search still sends search terms to the "
       "internet.")),
-    ("GUARD_EXEMPT", ("Ohne Prüfung durch den Privacy Guard – nur für Mitglieder der Gruppe ohne Prüfung",
-                      "Not checked by the privacy guard – only for members of the group without the check"),
-     ("Für Mitglieder der Gruppe ohne Prüfung (Seite „Gruppen“) gehen die Chats dieses Agenten ungeprüft an sein Modell – "
+    ("GUARD_EXEMPT", ("Privacy Guard für Sondergruppe aus", "Privacy guard off for the special group"),
+     ("Für Mitglieder der Sondergruppe (Seite „Gruppen“) gehen die Chats dieses Agenten ungeprüft an sein Modell – "
       "gedacht für Daten, die der Guard sonst zurückhalten würde, etwa Logs mit IP-Adressen. Für alle anderen wird der "
-      "Agent geprüft wie jeder andere. Nicht zusammen mit „Vertraulich“.",
-      "For members of the group without the check (page \"Groups\") the chats of this agent go to its model unchecked – "
+      "Agent geprüft wie jeder andere. Nicht zusammen mit „Nur lokales Modell“.",
+      "For members of the special group (page \"Groups\") the chats of this agent go to its model unchecked – "
       "meant for data the guard would otherwise hold back, such as logs with IP addresses. For everyone else the agent "
-      "is checked like any other. Not together with \"Confidential\".")),
-    ("DEFAULT", ("Vorausgewählt", "Preselected"),
+      "is checked like any other. Not together with \"Local model only\".")),
+    ("DEFAULT", ("Standard-Agent im neuen Chat", "Default agent in a new chat"),
      ("Dieser Agent ist in einem neuen Chat schon ausgewählt. Nur ein Agent kann das sein; sieht ein Nutzer ihn nicht, "
       "bekommt er den ersten seiner Liste.",
       "This agent is already selected in a new chat. Only one agent can be; a user who does not see it gets the first of "
       "their list.")),
-    ("ENABLED", ("Sichtbar", "Visible"),
-     ("Aus = der Agent bleibt gespeichert, erscheint aber bei niemandem. Wer ihn sieht, wenn er sichtbar ist, legen die "
+    ("ENABLED", ("Aktiv", "Active"),
+     ("Aus = der Agent bleibt gespeichert, erscheint aber bei niemandem. Wer ihn sieht, wenn er aktiv ist, legen die "
       "Gruppen fest (Seite „Gruppen“).",
-      "Off = the agent stays stored but appears for nobody. Who sees it when it is visible is set by the groups (page "
+      "Off = the agent stays stored but appears for nobody. Who sees it when it is active is set by the groups (page "
       "\"Groups\").")),
 ]
 AGENT_ORDER = ["NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
@@ -389,10 +388,10 @@ def page_agents(ctx):
             title = f'<img class="agent-icon" src="/agent-icon/{e(env["ICON"])}" alt="" width="28" height="28"> ' + title
         # title, name, model and each group stay on one line; the abilities take the rest of the width
         rows.append([f'<span class="nowrap">{title}</span>'
-                     + (f'<br><span class="muted">{e(tr("vorausgewählt", "preselected"))}</span>' if env.get("DEFAULT") == "true" else ""),
+                     + (f'<br><span class="muted">{e(tr("Standard-Agent", "default agent"))}</span>' if env.get("DEFAULT") == "true" else ""),
                      f'<code class="nowrap">{e(name)}</code>', f'<span class="nowrap">{e(env.get("MODEL", ""))}</span>',
                      e(", ".join(on) or "–"), "<br>".join(f'<span class="nowrap">{e(g)}</span>' for g in seen) or "–",
-                     ui.pill("off", tr("ausgeblendet", "hidden")) if hidden else ui.pill("good", tr("sichtbar", "visible"))])
+                     ui.pill("off", tr("inaktiv", "inactive")) if hidden else ui.pill("good", tr("aktiv", "active"))])
     new = f'<p class="export"><a href="/agents/edit">{e(tr("Neuen Agenten anlegen", "Create a new agent"))}</a></p>' if ctx.role == "admin" else ""
     body = ui.section(tr("Agenten", "Agents"),
                       ui.table([tr("Titel", "Title"), tr("Name", "Name"), tr("Modell", "Model"), tr("Fähigkeiten", "Abilities"),
@@ -461,7 +460,7 @@ def agent_form(ctx, cfg, agent, values=None):
 <p class="hint" id="icon_note" role="status"></p>
 <label class="radio"><input type="checkbox" name="_icon_generate" value="true"> {e(tr("Oder: Symbol aus dem Titel erzeugen (KI)", "Or: create the icon from the title (AI)"))}</label>
 <p class="hint">{e(icon_hint)}</p></fieldset>
-<fieldset><legend>{e(tr("Fähigkeiten und Sichtbarkeit", "Abilities and visibility"))}</legend>{flags}</fieldset>
+<fieldset><legend>{e(tr("Fähigkeiten und Status", "Abilities and state"))}</legend>{flags}</fieldset>
 <label for="_md">{e(tr("Anweisung (Systemprompt)", "Instruction (system prompt)"))}</label>
 <textarea id="_md" name="_md" rows="16" required>{e(md)}</textarea>
 <details><summary>{e(tr("Englische Fassung (nur mit KIRA_LANGUAGE=en)", "English version (only with KIRA_LANGUAGE=en)"))}</summary>
@@ -475,7 +474,7 @@ def agent_form(ctx, cfg, agent, values=None):
         delete = ui.section(tr("Agent löschen", "Delete agent"),
                             f'<form class="form" method="post" action="/agents/delete">{ctx.csrf_field()}<input type="hidden" name="_file" value="{e(agent["file"])}">'
                             f'<button class="danger">{e(tr("Löschen vorbereiten", "Prepare deletion"))}</button></form>',
-                            tr("Zum Ausblenden genügt es, „Sichtbar“ abzuwählen. Agenten aus dem Paket kommen mit dem nächsten Paket-Update zurück.",
+                            tr("Zum Ausblenden genügt es, „Aktiv“ abzuwählen. Agenten aus dem Paket kommen mit dem nächsten Paket-Update zurück.",
                                "To hide an agent, unticking \"Visible\" is enough. Agents of the package come back with the next package update."))
     title = tr("Neuer Agent", "New agent") if new else tr("Agent bearbeiten", "Edit agent")
     return ui.page(ctx, "agents", title, ui.section(title, body) + delete, periods=False)
@@ -541,11 +540,11 @@ def save_agent(ctx, form):
         if len(md.strip()) < 20:
             raise FormError(tr("Die Anweisung fehlt (mindestens 20 Zeichen).", "The instruction is missing (at least 20 characters)."))
         if env.get("DOCS_READ") == "true" and env.get("DOCS") != "true":
-            raise FormError(tr("„Ganze Dokumente lesen“ braucht „Eigener Dokumentenordner“.",
-                               "\"Read whole documents\" needs \"Own document folder\"."))
+            raise FormError(tr("„Dokumente aus eigenem Ordner ganz lesen“ braucht „Dokumente aus eigenem Ordner durchsuchen“.",
+                               "\"Read documents in its own folder in full\" needs \"Search documents in its own folder\"."))
         if env.get("CONFIDENTIAL") == "true" and env.get("GUARD_EXEMPT") == "true":
-            raise FormError(tr("„Vertraulich“ und „Ohne Prüfung durch den Privacy Guard“ schließen sich aus.",
-                               "\"Confidential\" and \"Not checked by the privacy guard\" exclude each other."))
+            raise FormError(tr("„Nur lokales Modell (vertraulich)“ und „Privacy Guard für Sondergruppe aus“ schließen sich aus.",
+                               "\"Local model only (confidential)\" and \"Privacy guard off for the special group\" exclude each other."))
     except FormError as err:
         ctx.notes.append(("critical", str(err)))
         values = dict(env, _md=md, _md_en=md_en, _number=form.get("_number", ""))
@@ -610,15 +609,15 @@ def page_groups(ctx, values=None):
         else tr("Zurzeit ist das bei keinem Agenten eingeschaltet.", "At present no agent has it switched on.")
     exempt_help = tr(
         "Ein Schalter, keine Agentenliste: Für Mitglieder dieser Keycloak-Gruppe laufen die Agenten ohne Prüfung, bei denen unter "
-        "„Agenten“ der Schalter „Ohne Prüfung durch den Privacy Guard“ an ist. " + which + " Welche Agenten jemand sieht, bestimmen "
+        "„Agenten“ der Schalter „Privacy Guard für Sondergruppe aus“ an ist. " + which + " Welche Agenten jemand sieht, bestimmen "
         "weiterhin seine anderen Gruppen in der Tabelle oben – ein solcher Agent wird dort wie jeder andere angehakt und für alle "
         "geprüft, die nicht in dieser Gruppe sind. Das gilt auch für Admins: ohne Prüfung nur als Mitglied. Die Gruppe braucht keine "
         "Zeile in der Tabelle; wer nur in ihr ist, kann sich nicht anmelden. Wirkt bis zu fünf Minuten nach der Änderung in Keycloak "
         "(bis dahin sehen Mitglieder die Agenten, die alle Gruppen gemeinsam haben, sonst nur den Hinweis „Agenten werden eingerichtet“) "
         "und braucht das Keycloak-Dienstkonto (env/keycloak-sync.env). Beim ersten Einschalten bekommen diese Agenten ein eigenes "
         "Budget in Höhe der Budgets von KIRA – ändern unter „Zugänge und Budgets“.",
-        "A switch, not a list of agents: for members of this Keycloak group the agents run unchecked that have the switch \"Not "
-        "checked by the privacy guard\" on under \"Agents\". " + which + " Which agents somebody sees is still decided by their "
+        "A switch, not a list of agents: for members of this Keycloak group the agents run unchecked that have the switch \"Privacy "
+        "guard off for the special group\" on under \"Agents\". " + which + " Which agents somebody sees is still decided by their "
         "other groups in the table above – such an agent is ticked there like any other and is checked for everyone who is not in "
         "this group. That applies to admins as well: unchecked only as members. The group needs no row in the table; whoever is "
         "only in it cannot log in. Takes effect up to five minutes after the change in Keycloak (until then members see the "
@@ -636,7 +635,7 @@ def page_groups(ctx, values=None):
                "the Keycloak service account, env/keycloak-sync.env; without it one group stays). Admins see all agents."))}
 {ui.section(tr("Besondere Gruppen", "Special groups"),
             _field(tr("Gruppe der Admins", "Group of the admins"), "admin", g["admin"], attrs="required")
-            + _field(tr("Gruppe ohne Prüfung durch den Privacy Guard (leer = niemand)", "Group without the check by the privacy guard (empty = nobody)"), "exempt", g["exempt"],
+            + _field(tr("Sondergruppe: ohne Prüfung durch den Privacy Guard (leer = niemand)", "Special group: without the check by the privacy guard (empty = nobody)"), "exempt", g["exempt"],
                      exempt_help))}
 {ui.section(tr("Eigene Agenten (Modellsteuerung)", "Own agents (model control)"),
             _field(tr("Gruppe, die eigene Agenten bauen darf (leer = niemand)", "Group that may build own agents (empty = nobody)"), "builder", g["builder"])
@@ -671,9 +670,9 @@ def save_groups(ctx, form):
                                "The group of the admins and at least one group with agents are needed."))
         # what librechat-config.py refuses on the server, said here already and in plain words
         if g["exempt"] and g["exempt"].lower() == g["admin"].lower():
-            raise FormError(tr("Die Gruppe ohne Prüfung darf nicht die Gruppe der Admins sein. Admins, die Agenten ohne Prüfung "
+            raise FormError(tr("Die Sondergruppe darf nicht die Gruppe der Admins sein. Admins, die Agenten ohne Prüfung "
                                "nutzen sollen, kommen in Keycloak in beide Gruppen.",
-                               "The group without the check must not be the group of the admins. Admins who are to use agents "
+                               "The special group must not be the group of the admins. Admins who are to use agents "
                                "without the check join both groups in Keycloak."))
         for line in form.get("model_groups", "").replace("\r", "").split("\n"):
             if not line.strip():
