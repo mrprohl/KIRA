@@ -143,7 +143,7 @@ class ApplyTests(unittest.TestCase):
         write(os.path.join(OPT, "bifrost/env/bifrost.env"), 'ANTHROPIC_API_KEY="alt"\nBIFROST_ENCRYPTION_KEY="bleibt"\n')
         # ordinary settings in the form of the schema; a key goes to its file and to setup.sh as an answer
         self.submit([{"op": "settings", "values": {"MESSAGE_LIMIT": "30", "CHAT_RETENTION": "90d", "TERMS_ENABLED": "true"}},
-                     {"op": "secret", "id": "ANTHROPIC", "value": "sk-ant-api03-NEUERSCHLUESSEL"},
+                     {"op": "secret", "id": "ANTHROPIC", "value": "sk-ant-test-NEUERSCHLUESSEL"},
                      {"op": "secret", "id": "NAS_PW", "value": "nas-kennwort-1"}], "a" * 16)
         apply.main()
         last = self.results()[-1]
@@ -151,7 +151,7 @@ class ApplyTests(unittest.TestCase):
         setup = self.read("kira/env/setup.env")
         self.assertIn('MESSAGE_LIMIT="30"', setup)
         self.assertIn('LAN_BLOCK="true"', setup)
-        self.assertEqual(self.read("bifrost/env/bifrost.env"), 'ANTHROPIC_API_KEY="sk-ant-api03-NEUERSCHLUESSEL"\nBIFROST_ENCRYPTION_KEY="bleibt"\n')
+        self.assertEqual(self.read("bifrost/env/bifrost.env"), 'ANTHROPIC_API_KEY="sk-ant-test-NEUERSCHLUESSEL"\nBIFROST_ENCRYPTION_KEY="bleibt"\n')
         self.assertIn("(ANTHROPIC)", last["files"])
         everything = json.dumps(self.results()) + " ".join(os.listdir(apply.ADMIN))
         self.assertNotIn("NEUERSCHLUESSEL", everything)                                        # never in results
