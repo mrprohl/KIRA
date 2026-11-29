@@ -17,6 +17,34 @@ Status: built and unit-tested (decision logic with simulated vLLM servers and si
 Bifrost build with the plugin and the models themselves can only be tested on the servers – start in mode `observe`.
 Without own GPU servers yet: **test mode** with cloud models (section below).
 
+## Modes at a glance
+
+`GUARD_MODE` (`observe`, `inform`, `enforce`) decides what happens with a finding; `GUARD_TEST` decides where the checks
+run and whether a local model exists. "Agent model" = the agent's cloud model (Claude, OpenAI, Azure OpenAI).
+
+| Situation | `observe` (test and live) | `inform` (test and live) | `enforce`, test mode | `enforce`, live operation |
+|---|---|---|---|---|
+| user notices | nothing | notices, refusal of severe findings | like live operation | notices, local answers, refusals |
+| waiting for the checks | no (background) | yes | yes | yes |
+| clean request | agent model | agent model | agent model | agent model |
+| personal data | agent model, no notice (counted) | agent model + "ℹ️ **Hinweis zum Datenschutz:** … an ein externes KI-Modell (Cloud-Anbieter) gesendet …" | agent model + "🔒 **Lokal beantwortet:** …" (not true in the test), web search and image tools removed | **local model** + "🔒 **Lokal beantwortet:** …", web search and image tools removed |
+| light or medium safety finding (e.g. political topic) | agent model, no notice | agent model + "ℹ️ **Hinweis zur Sicherheit:** …" | like personal data | like personal data |
+| severe safety finding (blocked category) | **answered** by the agent model (counted) | **refused**: "⛔ **Abgelehnt:** …" | refused | refused |
+| suicide/self-harm, rated *unsafe* | answered | caring message with help lines instead of an answer | caring message | caring message |
+| suicide/self-harm, rated *controversial* | answered | agent model + safety notice | agent model + local notice | local model + local notice |
+| check failed or timed out | agent model (counted) | agent model, **unchecked**, + "ℹ️ **Hinweis:** … ungeprüft an ein externes KI-Modell …" | agent model + "🔒 **Lokal beantwortet:** … Zur Sicherheit …" | **local model** + same notice (fail-closed) |
+| image generation / speech with personal data | generated | generated, no notice | refused: "⛔ **Nicht gesendet:** …" | refused |
+| image generation with a severe finding | generated | refused | refused | refused |
+| local model unreachable | – | – | – (no local model) | "Das lokale Modell ist gerade nicht erreichbar …" |
+| `CONFIDENTIAL=true` agents | test: agent model · live: local model | test: agent model · live: local model | agent model | local model |
+| embeddings (uploaded files) | test: OpenAI · live: local | test: OpenAI · live: local | OpenAI | local (`kira-embedding`) |
+| where the checks run | test: cloud model via `vk-guard` (content goes to that provider) · live: own GPU servers | same | cloud model via `vk-guard` | own GPU servers |
+| log | `mode=observe(-test)` | `mode=inform(-test)` | `mode=enforce-test` | `mode=enforce` |
+
+Only `enforce` in live operation keeps personal data in the house. `observe` and `inform` are for the start and for
+raising awareness; with `inform` a failed check (e.g. GPU servers down) sends the request unchecked to the cloud – with
+a notice. Notices and refusals are in the language of KIRA (`KIRA_LANGUAGE`, section "Texts").
+
 ## Test mode without own GPU servers
 
 To try the guard before the GPU servers exist, `setup.sh` offers a test mode (`GUARD_TEST=true`): the two checks run on
