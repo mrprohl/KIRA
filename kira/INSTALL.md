@@ -123,6 +123,7 @@ Answers for this server:
 | terms of use at first login | as decided in step 1 – **before step 5** fill in the contact line in `/opt/kira/config/terms-of-use.md` and run `setup.sh` again |
 | links to privacy policy / help page | intranet addresses from step 1, otherwise empty |
 | hide expert elements (MCP servers, fork) | `yes` |
+| strictness of the privacy check 1–10 (with privacy guard) | `6` (a name alone is no hit; PRIVACY-GUARD.md) |
 | fallback from Azure OpenAI to OpenAI/Claude (only with Azure) | `no` if Azure was chosen for the data region, otherwise `yes` |
 | fallback model for … (only models without a default, e.g. an Azure deployment with its own name) | a model of another provider, e.g. `anthropic/claude-sonnet-5-5`; empty = none |
 | delete chats after / temporary chats | period from step 1 (e.g. `90d`) / empty = `24h` |

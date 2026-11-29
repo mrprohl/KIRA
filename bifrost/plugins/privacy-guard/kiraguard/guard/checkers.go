@@ -33,9 +33,52 @@ without secrets; clearly fictitious example data (Max Mustermann, example.com).
 
 The text may be German. Answer only with the JSON object.`
 
-// DefaultStrong: privacy categories that are a hit on their own; all others are weak (two different ones are needed).
-var DefaultStrong = []string{"iban", "credit_card", "bank", "id_number", "health", "child", "photo_of_person",
-	"document_image", "password", "api_key", "private_key", "internal_system", "confidential"}
+// Privacy level 1–10 (privacy_level): which categories are a hit on their own ("strong") and how many different other
+// ("weak") ones make a hit. Every level adds to the one below it.
+var (
+	levelSecrets = []string{"password", "api_key", "private_key"}
+	levelBank    = []string{"iban", "credit_card", "bank"}
+	levelID      = []string{"health", "id_number"}
+	levelMore    = []string{"child", "photo_of_person", "document_image", "internal_system", "confidential"}
+)
+
+// DefaultLevel is the privacy level without configuration: all sensitive categories strong, two weak ones needed.
+const DefaultLevel = 6
+
+// DefaultStrong: the strong categories of the default level.
+var DefaultStrong, _ = LevelRules(DefaultLevel)
+
+// LevelRules returns the strong categories and the number of different weak ones needed for a hit (99 = never).
+//
+//	1  only secrets (passwords, keys)            6  … + two different weak ones (name and address …)
+//	2  … + IBAN, card and bank data              7  … + date of birth and salary alone
+//	3  … + health data, ID and customer numbers  8  … + address alone
+//	4  … + children, photos, internal, confidential  9  … + e-mail and phone alone
+//	5  … + three different weak ones             10 every single indicator, also a name alone
+func LevelRules(level int) ([]string, int) {
+	var strong []string
+	add := func(l int, cats ...string) {
+		if level >= l {
+			strong = append(strong, cats...)
+		}
+	}
+	add(1, levelSecrets...)
+	add(2, levelBank...)
+	add(3, levelID...)
+	add(4, levelMore...)
+	add(7, "birth_date", "salary")
+	add(8, "address")
+	add(9, "email", "phone")
+	switch {
+	case level >= 10:
+		return strong, 1
+	case level >= 6:
+		return strong, 2
+	case level == 5:
+		return strong, 3
+	}
+	return strong, 99
+}
 
 var privacyCategories = []string{"name", "address", "phone", "email", "birth_date", "id_number", "bank", "health",
 	"salary", "child", "photo_of_person", "document_image", "password", "api_key", "private_key", "internal_system",

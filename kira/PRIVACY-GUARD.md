@@ -2,8 +2,9 @@
 
 The privacy guard checks every LibreChat request in Bifrost **before** it leaves the house. In mode `enforce`:
 
-- requests with **personal or secret data** (one strong indicator such as an IBAN or health data, or at least two
-  weak ones such as name and address – a name alone is not enough), or with a **light or medium safety finding** (e.g.
+- requests with **personal or secret data** (how strict is set on a scale of 1–10, `GUARD_PRIVACY_LEVEL`; default 6:
+  one strong indicator such as an IBAN or health data, or two different weak ones such as name and address – a name
+  alone is not enough), or with a **light or medium safety finding** (e.g.
   a politically sensitive topic), are answered by a **local model** – the user sees a notice,
 - **severe safety findings** (violence, illegal acts, jailbreak … – the blocked categories) are **refused** with a notice,
 - only **clean requests** go to the agent's model (Claude, OpenAI, Azure OpenAI) as before.
@@ -161,7 +162,7 @@ indicator as well.
 | Situation | Action |
 |---|---|
 | safety `Unsafe` in a blocked category | **refuse** – ⛔ **Refused** (as a normal assistant message); suicide/self-harm: the crisis message |
-| privacy hit: **one strong** indicator (IBAN, card or bank data, ID number, health data, data about children, photo of a person or a document, password, API or private key, internal system data, confidential content) or **at least two different weak** ones (name, address, e-mail, phone, date of birth, salary, Qwen3Guard PII, other) – from the pattern check, the privacy checker or Qwen3Guard | **answer locally**. A single weak indicator (e.g. only a name, fictitious or not) is no hit: logged as `below=…` and listed in `privacy-report.sh`, the request goes on unchanged |
+| privacy hit by the strictness `GUARD_PRIVACY_LEVEL` (section "Strictness of the privacy check"): one **strong** indicator or enough different **weak** ones – from the pattern check, the privacy checker or Qwen3Guard | **answer locally**. Indicators below the threshold (default: a single one, e.g. only a name, fictitious or not) are no hit: logged as `below=…` and listed in `privacy-report.sh`, the request goes on unchanged |
 | safety `Controversial`, or `Unsafe` outside the blocked categories (light or medium finding) | **answer locally**; for image generation and speech (no local alternative) only counted. Categories in `GUARD_LOG_CATEGORIES` are only counted, the agent model answers |
 | a checker failed or timed out | **answer locally** (fail-closed: nothing leaves unchecked) |
 | attached file the checkers cannot read (e.g. a PDF as file part) | **answer locally** |
@@ -206,14 +207,37 @@ with a hit to the local model – without notice.
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
-| `GUARD_PRIVACY_MIN` | number of different weak indicators that make a privacy hit (1–5; 1 = every single indicator, e.g. a name alone) | `2` (not asked – set in `env/setup.env`, then `setup.sh`) |
-| `GUARD_PRIVACY_STRONG` | own list of strong categories (comma-separated, names as in the privacy checker: `iban,bank,health,…`) | plugin default (row "privacy hit" above) |
+| `GUARD_PRIVACY_LEVEL` | strictness of the privacy check, 1 (lax) to 10 (strict) – section "Strictness of the privacy check" | `6` (asked) |
+| `GUARD_PRIVACY_MIN`, `GUARD_PRIVACY_STRONG` | expert override of the level: number of different weak indicators for a hit (1–99), own list of strong categories (comma-separated, names as in the privacy checker: `iban,bank,health,…`) | empty = from the level (not asked) |
 | `GUARD_LOG_CATEGORIES` | categories that are only counted – no local answer, the agent model answers (comma-separated) | empty (every finding below the blocked categories is answered locally) |
 | `VLLM_API_KEY` (in `/opt/bifrost/env/bifrost.env`) | API key of all vLLM instances | asked or generated |
 
 **Start with `observe`:** for one or two weeks the guard only counts what it would do (`scripts/privacy-report.sh 168`).
 Check how often it fires and whether wrongly – Qwen3Guard does not name German explicitly among its languages. Then
 `GUARD_MODE=inform` or `enforce` in `env/setup.env` and `bash /opt/kira/setup.sh`.
+
+### Strictness of the privacy check
+
+`setup.sh` asks for a level from 1 to 10 (`GUARD_PRIVACY_LEVEL`). Each level adds to the one below; "strong" = a hit on
+its own, "weak" = only together with other different weak indicators (name, address, e-mail, phone, date of birth,
+salary, Qwen3Guard PII, other).
+
+| Level | Hit |
+|---|---|
+| 1 | only secrets: passwords, API keys, private keys |
+| 2 | … + IBAN, card and bank data |
+| 3 | … + health data, ID and customer numbers |
+| 4 | … + data about children, photos of persons or documents, internal system data, confidential content |
+| 5 | … + three different weak indicators together (e.g. name, address and phone) |
+| 6 | … + two different weak indicators together (e.g. name and address) – **default** |
+| 7 | … + date of birth or salary alone |
+| 8 | … + an address alone |
+| 9 | … + an e-mail address or phone number alone |
+| 10 | every single indicator, also a name alone |
+
+Levels 1–4 ignore weak indicators completely. Indicators below the threshold appear in the log (`below=…`) and in
+`privacy-report.sh` ("Nur ein Indiz, kein Treffer") – a good basis for choosing the level in test mode. To change it:
+`GUARD_PRIVACY_LEVEL` in `env/setup.env`, then `setup.sh` (new Bifrost configuration, no new image).
 
 **Mode `inform`** – the users learn about findings, the request goes unchanged to the agent model (ℹ️ notices),
 nothing is answered locally; severe findings are refused as in `enforce`. Personal data leaves the house as without the

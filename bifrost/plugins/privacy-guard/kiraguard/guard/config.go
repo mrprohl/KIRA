@@ -39,8 +39,10 @@ type Config struct {
 	TimeoutSeconds  int      `json:"timeout_seconds"`
 	BlockCategories []string `json:"block_categories"` // Qwen3Guard categories that are refused
 	LogCategories   []string `json:"log_categories"`   // Qwen3Guard categories that are only counted (agent model answers)
-	// personal data: a hit needs one strong indicator (privacy_strong, e.g. IBAN, health data, password) or at least
-	// privacy_min_indicators different weak ones (name, address, e-mail, phone …) – a fictitious name alone is no hit
+	// personal data: a hit needs one strong indicator (e.g. IBAN, health data, password) or a number of different weak
+	// ones (name, address, e-mail, phone …) – set by privacy_level 1–10 (LevelRules, default 6: two weak ones, a name
+	// alone is no hit); privacy_min_indicators and privacy_strong override the level
+	PrivacyLevel   int             `json:"privacy_level"`
 	PrivacyMin     int             `json:"privacy_min_indicators"`
 	PrivacyStrong  []string        `json:"privacy_strong"`
 	RemoveTools    []string        `json:"remove_tools"`    // tools removed from locally answered requests
@@ -148,11 +150,18 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 		c.LogCategories = []string{} // default: every finding that is not refused is answered locally
 	}
 	c.block, c.log = lowerSet(c.BlockCategories), lowerSet(c.LogCategories)
+	if c.PrivacyLevel == 0 {
+		c.PrivacyLevel = DefaultLevel
+	}
+	if c.PrivacyLevel < 1 || c.PrivacyLevel > 10 {
+		return nil, fmt.Errorf("privacy-guard: privacy_level must be 1–10, not %d", c.PrivacyLevel)
+	}
+	lvlStrong, lvlMin := LevelRules(c.PrivacyLevel)
 	if c.PrivacyMin <= 0 {
-		c.PrivacyMin = 2
+		c.PrivacyMin = lvlMin
 	}
 	if c.PrivacyStrong == nil {
-		c.PrivacyStrong = DefaultStrong
+		c.PrivacyStrong = lvlStrong
 	}
 	c.strong = lowerSet(c.PrivacyStrong)
 	if c.RemoveTools == nil {

@@ -881,3 +881,66 @@ func TestPrivacyNeedsSeveralIndicators(t *testing.T) {
 		t.Fatalf("privacy_min_indicators: %v", err)
 	}
 }
+
+func TestPrivacyLevels(t *testing.T) {
+	hit := func(level int, cats ...string) bool {
+		strong, min := LevelRules(level)
+		s, w := 0, 0
+		for _, c := range cats {
+			if lowerSet(strong)[c] {
+				s++
+			} else {
+				w++
+			}
+		}
+		return s > 0 || w >= min
+	}
+	cases := []struct {
+		cats []string
+		want string // hit per level 1..10
+	}{
+		{[]string{"name"}, "0000000001"},
+		{[]string{"name", "address"}, "0000011111"},
+		{[]string{"name", "address", "email"}, "0000111111"},
+		{[]string{"address"}, "0000000111"},
+		{[]string{"email"}, "0000000011"},
+		{[]string{"birth_date"}, "0000001111"},
+		{[]string{"iban"}, "0111111111"},
+		{[]string{"health"}, "0011111111"},
+		{[]string{"photo_of_person"}, "0001111111"},
+		{[]string{"password"}, "1111111111"},
+	}
+	for _, c := range cases {
+		got := ""
+		for l := 1; l <= 10; l++ {
+			if hit(l, c.cats...) {
+				got += "1"
+			} else {
+				got += "0"
+			}
+		}
+		if got != c.want {
+			t.Fatalf("%v: levels 1–10 = %s, want %s", c.cats, got, c.want)
+		}
+	}
+	// configuration: level sets the rules, an explicit value overrides, out of range is refused
+	env := func(k string) string { return map[string]string{"VK_LIBRECHAT": vk}[k] }
+	for _, tc := range []struct {
+		cfg     map[string]any
+		min     int
+		wantErr bool
+	}{
+		{map[string]any{}, 2, false},
+		{map[string]any{"privacy_level": 10}, 1, false},
+		{map[string]any{"privacy_level": 5}, 3, false},
+		{map[string]any{"privacy_level": 8, "privacy_min_indicators": 3}, 3, false},
+		{map[string]any{"privacy_level": 11}, 0, true},
+	} {
+		tc.cfg["privacy_url"], tc.cfg["safety_url"], tc.cfg["answer_model"] = "http://a", "http://b", "x"
+		raw, _ := json.Marshal(tc.cfg)
+		cfg, err := ParseConfig(raw, env)
+		if (err != nil) != tc.wantErr || (err == nil && cfg.PrivacyMin != tc.min) {
+			t.Fatalf("%v: %+v %v", tc.cfg, cfg, err)
+		}
+	}
+}
