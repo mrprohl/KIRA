@@ -2278,7 +2278,7 @@ fi
 section "Next steps (README)"
 info "1. Keycloak: in client $(env_get "$LC_ENV" OPENID_CLIENT_ID) allow the redirect URI https://$DOMAIN/oauth/openid/callback"
 info "   and add https://$DOMAIN/login as post-logout redirect URI."
-info "2. DNS: $DOMAIN${LD:+, $LD}$(is_true ONYX_ENABLED && printf ', %s' "$(setup_get ONYX_DOMAIN)") pointing to this server or the upstream proxy."
+info "2. DNS: $DOMAIN${LD:+, $LD}${BD:+, $BD}$(is_true ONYX_ENABLED && printf ', %s' "$(setup_get ONYX_DOMAIN)") pointing to this server or the upstream proxy."
 info "3. Log in at https://$DOMAIN – users with the Keycloak role admin become admins."
 is_true AGENT_GROUPS && info "   Agents per group: in Keycloak add the mapper \"groups\" (full group path off) and set the default group (e.g. kira-users-default) under Realm settings → User registration → Default groups; admins = members of the ADMIN_GROUP (e.g. kira-admins) – no group, no login (README)."
 is_true IMAGE_GENERATION && info "4. Create the image agent once: README, section \"Image agent\"."
