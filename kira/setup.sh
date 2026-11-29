@@ -604,6 +604,17 @@ if [ "${mem_kb:-0}" -lt $((need_gb * 1024 * 1024 * 9 / 10)) ]; then
 fi
 
 DOMAIN=$(setup_get KIRA_DOMAIN)
+# every site needs a domain of its own – two sites on one name would leave Caddy without a valid configuration
+declare -A DOMAIN_OF=()
+for pair in KIRA_DOMAIN: LLM_API_DOMAIN: BIFROST_UI_DOMAIN: ONYX_DOMAIN:ONYX_ENABLED ADMIN_DOMAIN:ADMIN_ENABLED SITE_DOMAIN:SITE_ENABLED; do
+  key=${pair%%:*}; switch=${pair#*:}; value=$(setup_get "$key")
+  [ -n "$value" ] || continue
+  [ -z "$switch" ] || is_true "$switch" || continue
+  value=${value,,}
+  [ -z "${DOMAIN_OF[$value]:-}" ] || die "$key and ${DOMAIN_OF[$value]} are the same domain ($value) – every one needs its own. Change one of them in $SETUP_ENV."
+  DOMAIN_OF[$value]=$key
+done
+unset DOMAIN_OF pair key switch value
 UPSTREAM_IP=$(setup_get UPSTREAM_PROXY_IP)
 KC_IP=$(setup_get KEYCLOAK_INTERNAL_IP)
 
@@ -747,6 +758,8 @@ GUARD_KEY_PROVIDERS=""
 if is_true PRIVACY_GUARD && is_true GUARD_TEST; then
   gm="$(setup_get GUARD_TEST_PRIVACY_MODEL) (privacy), $(setup_get GUARD_TEST_SAFETY_MODEL) (safety)"
   [ "$(setup_get GUARD_TEST_PRIVACY_MODEL)" = "$(setup_get GUARD_TEST_SAFETY_MODEL)" ] && gm=$(setup_get GUARD_TEST_PRIVACY_MODEL)
+  # without questions (--apply): no own key for the checks – that needs the key itself, on the console
+  [ "$APPLY" = true ] && ! setup_has GUARD_TEST_OWN_KEY && setup_set GUARD_TEST_OWN_KEY false
   ensure_yesno GUARD_TEST_OWN_KEY "Test mode: own provider API key only for the privacy and safety checks – $gm (costs separate from the agents; with own GPU servers this is not needed)?"
   if is_true GUARD_TEST_OWN_KEY; then
     for prov in $(printf '%s\n' "$(setup_get GUARD_TEST_PRIVACY_MODEL)" "$(setup_get GUARD_TEST_SAFETY_MODEL)" | cut -d/ -f1 | sort -u); do

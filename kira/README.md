@@ -228,6 +228,7 @@ restarts the affected services.
 | `UPTIME_KUMA` | optional monitoring with Uptime Kuma: push monitors "KIRA Container" (every 5 min) and "KIRA Backup"; the push URLs are in `env/monitoring.env`. `false`: container problems go to Slack when they start, change or end, failed backups always go to Slack; without Slack only to syslog (`journalctl -t kira-monitor`, `-t kira-backup`) |
 | `UPSTREAM_PROXY_IP` | upstream reverse proxy: Caddy only trusts it for the client IP, certificates via HTTP-01 only |
 | `UPSTREAM_PROXY_CERTS` | `true` = the upstream proxy gets the certificates (Let's Encrypt there); Caddy uses an internal certificate (`local_certs`), needs no Let's Encrypt and no port 80 from the internet – the proxy connects with HTTPS; to check Caddy's certificate there, trust Caddy's root (`docker exec caddy cat /data/caddy/pki/authorities/local/root.crt`, nginx: `proxy_ssl_verify on; proxy_ssl_trusted_certificate …`) |
+| `ACME_EMAIL` | e-mail address for Let's Encrypt (notices about certificates that could not be renewed); asked unless the upstream proxy gets the certificates |
 | `KEYCLOAK_INTERNAL_IP` | Keycloak directly in the LAN (extra_hosts + exception in the LAN block); LibreChat then gets no internet, only Keycloak:443 and DNS |
 | `LLM_API_DOMAIN`, `BIFROST_UI_DOMAIN` (+ `…_ALLOWED_IPS`) | LLM API for external applications and Bifrost web interface from outside; empty `LLM_API_DOMAIN` = the LLM API is switched off (`sites/llm.caddy` removed) |
 | `AGENT_BUILDER` | only switch via `scripts/agent-builder.sh on|off` |

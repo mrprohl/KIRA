@@ -1,6 +1,6 @@
 # KIRA – security review
 
-Review of the KIRA stack package (stacks `caddy`, `kira`, `bifrost`, `websearch`, `onyx`, `codeinterpreter`, `docs`) as of
+Review of the KIRA stack package (stacks `caddy`, `kira`, `bifrost`, `websearch`, `onyx`, `codeinterpreter`, `docs`, `admin`, `site`) as of
 **29.11.2026**, versions LibreChat v0.8.9 (latest release), Bifrost v2.6.0, Firecrawl 2.11, code interpreter v1.10.13. Checked: code,
 scripts, generated configuration and the network rules (firewall rules tested with real traffic in network
 namespaces). Not checked: the running server, Keycloak, the hypervisor, the upstream proxy – see "Outside the package".
@@ -104,7 +104,9 @@ No critical finding. The controls are listed by area below; some small residual 
   puts the files back if it refuses – a compromised interface can at most request what an admin could, never
   read a secret, write a script, or change a protected setting (allowed IPs, LAN block, privacy guard, logging –
   only with `ADMIN_EDIT_PROTECTED=true`, set on the server). The first installation in the browser
-  (`setup.sh --web`) listens on 127.0.0.1 only and asks for a one-time code – [admin/README.md](../admin/README.md).
+  (`setup.sh --web`) listens on 127.0.0.1 only and asks for a one-time code (five wrong codes end it) –
+  [admin/README.md](../admin/README.md). `setup.sh --web-lan` opens it to the network instead: same code, requests
+  only by IP address (no name – DNS rebinding), but without encryption – see "Accepted residual risks".
 - LAN block (`kira-egress-firewall`): containers with internet cannot reach the LAN or the host. Exceptions:
   DNS servers of the host (port 53), Keycloak on port 443 – **only for LibreChat, Onyx and the documents' login
   service** – and the NAS on port 445 **only for the document sync** (which gets nothing else).
@@ -239,6 +241,7 @@ Tested with real traffic (network namespaces, iptables as on the server):
 | Documents: template skills are deployment skills; with the capability `skills` on, a builder could try to enable them for an own agent by a hand-made request | the skills area and API are off for users (`SKILLS` permission); only fixed agents list them; templates (letterheads) are not secret |
 | Privacy guard in test mode (`GUARD_TEST`): checks by cloud models, the agent model stands in for the local model – all chat content reaches the chosen providers; refusals, notices and removed tools as in live operation | for testing only, with invented data or approved providers – the notice "did not leave the KIRA environment" (German: "hat die KIRA-Umgebung nicht verlassen") is not true in the test, the testers must know it is a test; `vk-guard` with its own budget (optionally its own provider key) |
 | Privacy guard in mode `inform`: personal data and safety findings answered locally in `enforce` are not kept in the house – they reach the agent model, users only get a notice (what the strictness refuses is refused) | for awareness and the test phase; the provider's own moderation still applies; `enforce` for protection |
+| `setup.sh --web-lan`: the first installation in the browser over the network is not encrypted – whoever can listen in between the admin's computer and the server reads the provider keys and client secrets that are typed in | opt-in, with a warning on the console; only for a network you trust, only until the installation is done (the page ends itself afterwards). Default is `--web` with an SSH tunnel. Keys that travelled this way through a network you do not fully control: replace them afterwards |
 | Upstream proxy with `UPSTREAM_PROXY_CERTS=true`: the proxy connects to Caddy with HTTPS, but does not check Caddy's internal certificate by default – someone in the LAN between proxy and KIRA server could read along | firewall: 443 on the KIRA server only from the proxy; to check it, trust Caddy's root on the proxy (`docker exec caddy cat /data/caddy/pki/authorities/local/root.crt`, nginx `proxy_ssl_verify on`) |
 | vLLM servers (privacy guard, local image model) speak plain HTTP with an API key – requests and page images cross the LAN unencrypted | own VLAN or firewall rules between KIRA and GPU servers; in an untrusted LAN a TLS proxy in front of vLLM (`https://…` in `setup.sh`) |
 | Bifrost v2.7.0 (27.11.2026) is out; the package stays on v2.6.0 until the plugin build is tested with it | v2.7.0 lists no security fixes relevant here (relay features, not used); the known critical Bifrost CVEs (CVE-2026-90898, CVE-2026-86242) are fixed since v2.1.0, and the admin login is on |

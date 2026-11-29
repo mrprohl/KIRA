@@ -33,6 +33,10 @@ Bereithalten (nicht in Chats oder Tickets einfügen):
       (Schritt 1b)
 - [ ] Entscheidung: Code-Interpreter ja/nein – Python in einer KVM-Sandbox, Dokumente (Word, Excel, PowerPoint, PDF)
       direkt im Chat (Kapitel „Code-Interpreter“)
+- [ ] Entscheidung: Admin-Oberfläche ja/nein – eigene Domain, die Adressen der Admins und in Keycloak der Client
+      `kira-admin` mit seinem Secret ([Admin-Oberfläche](../admin/README.md), Abschnitt „Keycloak-Client“)
+- [ ] Entscheidung: Produktseite ja/nein – eine öffentliche Seite auf der Hauptdomain; KIRA bekommt dann eine Subdomain
+      wie `chat.example.com`; Adressen von Impressum und Datenschutzerklärung ([Produktseite](../site/README.md))
 - [ ] **Server:** Ubuntu Server 24.04 LTS, feste Adresse <KIRA-IP>, 4 vCPU, 8 GB RAM, 60 GB Platte (mehr je optionalem
       Modul: Kapitel „KIRA“, Abschnitt „Systemvoraussetzungen“). Als VM: CPU-Typ `host` (AVX für MongoDB) und für den Code-Interpreter
       **verschachtelte Virtualisierung** auf dem Hypervisor – auf dem Server prüfen: `ls -l /dev/kvm` existiert
@@ -132,6 +136,8 @@ Antworten für diesen Server:
 | Onyx / Bilder / Sprache | wie in Schritt 1 entschieden; Bildmodell `openai/gpt-image-2` (OpenAI) oder `azure/gpt-image-2` (Azure OpenAI, nach `azure/` der Deployment-Name); Sprachausgabe z. B. `gpt-4o-mini-tts`, die Standardstimme leer lassen (= `fable`) |
 | Code-Interpreter? | wie in Schritt 1 entschieden; parallele Läufe leer = `4` |
 | Dokumentensuche je Agent? | wie in Schritt 1 entschieden (nur mit Onyx angeboten); NAS-Adresse, Freigabe, Domäne, Konto und Passwort, weitere ausgeschlossene Ordner (leer), Bildmodell `yes` (Scans, Fotos, Handschrift – ohne es bleiben solche Seiten leer), dann `cloud` mit seinem Budget oder `local` mit der vLLM-Adresse von `kira-vision`, Download-Protokoll `yes` / leer = 90 Tage, Client-Secret von `kira-docs`; **beide Onyx-Schlüssel leer** – den mit Admin-Rechten für den Dokumenten-Sync und den für die Dokumentensuche (sie kommen in Schritt 8d) |
+| Admin-Oberfläche? | wie in Schritt 1 entschieden; Domain (z. B. `admin.example.com`), erlaubte IPs der Admins, Client-Secret von `kira-admin` |
+| Produktseite? | wie in Schritt 1 entschieden; Domain der Seite (nicht die Domain von KIRA), Links zu Impressum und Datenschutzerklärung (leer = kein Link) |
 | Privacy Guard? | wie in Schritt 1 entschieden; bei `yes`: Testbetrieb `no` und die vier vLLM-Adressen aus Schritt 1b, Modus `observe`, Slack-Zahlen `yes`; vLLM-API-Schlüssel leer = erzeugen. **Noch ohne GPU-Server:** Testbetrieb `yes` (antwortet wie im Echtbetrieb, das Modell des Agenten statt des lokalen; Modus `enforce`, um Ablehnungen und Hinweise zu sehen), die beiden Prüfmodelle (leer = Standard; `azure/<deployment>` fragt nach Endpunkt und Schlüssel), Budget je Tag/Monat; nach den API-Schlüsseln gefragt: eigener API-Schlüssel nur für die Prüfungen (`yes` = getrennte Kosten beim Anbieter, fragt nach dem Schlüssel) – Einzelheiten im Kapitel „Privacy Guard“, Abschnitt „Testbetrieb“ |
 | Agenten je Keycloak-Gruppe beschränken? | `yes`, wenn die Gruppen in Keycloak eingerichtet sind – Mapper `groups`, Standardgruppe `kira-users-default` unter *Realm settings* → *User registration* → *Default groups* (Überblick, Abschnitt „Agenten je Keycloak-Gruppe“), sonst `no` |
 | Wie lange gilt eine Anmeldung? | leer = `30d` (möglich `8h` bis `365d`) |
@@ -321,6 +327,23 @@ bash /opt/kira/scripts/self-test.sh                        # Abschnitt „Docume
 
 **Prüfpunkt:** Self-Test-Abschnitt „Documents“ OK, Quellenlink und Download funktionieren, der Vorlagenbrief erscheint
 als `.docx`.
+
+## Schritt 8e – Admin-Oberfläche und Produktseite (nur wenn eingeschaltet)
+
+1. **Admin-Oberfläche:** `https://<Admin-Domain>` von einer erlaubten Adresse öffnen → Keycloak-Anmeldung → der
+   Überblick. Der Zustand des Servers erscheint nach höchstens zwei Minuten (der Sammler läuft per Cron). Einen
+   Agententext ändern, die Unterschiede prüfen, bestätigen – unter „Änderungen“ ist er nach etwa einer Minute angewendet.
+2. **Produktseite:** `https://<Domain der Seite>` und `/en/` öffnen; „Anmelden“ führt zu KIRA. Ohne Link zum Impressum
+   warnt `setup.sh` – ihn nachtragen (`SITE_IMPRINT_URL`), bevor die Seite öffentlich wird.
+
+```bash
+docker logs --tail 20 admin-login                          # Anmeldungen der Admin-Oberfläche
+journalctl -t kira-admin-apply -n 20                       # Änderungen, die der Server angewendet hat
+curl -sI https://<Domain der Seite> | grep -i content-security-policy   # default-src 'none' …
+```
+
+**Prüfpunkt:** Die Admin-Oberfläche zeigt den Systemzustand und wendet eine Änderung an; die Produktseite antwortet in
+beiden Sprachen, und ihr „Anmelden“ öffnet KIRA.
 
 ## Schritt 9 – Abschluss
 

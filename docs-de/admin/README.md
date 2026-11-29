@@ -149,7 +149,7 @@ Einmalig im Realm von KIRA (Bezeichnungen von Keycloak 26):
 
 | Einstellung | Wert |
 |---|---|
-| Client type / Client ID / Name | OpenID Connect / `kira-admin` / KIRA Admin |
+| Client type / Client ID / Name | OpenID Connect / `kira-admin` / KIRAhub Admin |
 | Client authentication | **On** (Secret – `setup.sh` fragt danach) |
 | Standard flow | **On**; Direct access grants, Implicit flow, Service accounts, Device grant, CIBA: Off |
 | PKCE method | S256 |

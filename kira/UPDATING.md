@@ -27,7 +27,8 @@ the AI models and the KIRA package itself. The versions are pinned in `/opt/<sta
 - Stays: every `env/` folder (secrets, `setup.env`, own model names in `env/models.env`), `kira/config/`,
   `kira/agents/groups.env`, `bifrost/config/bifrost.json`, Caddy site files edited by hand (`setup.sh` writes
   `<name>.new` next to them). Replaced: every file of the package, also `kira/models.env` and the agents of the
-  package – own agents under own file names (e.g. `65-sales.env`) stay.
+  package – own agents under own file names (e.g. `65-sales.env`) stay. Also replaced: the texts of the product
+  page (`site/src`) – keep changed pages elsewhere and copy them back, then run `setup.sh`.
 - Changes to the code of this repository: run the tests first ([tests/README.md](../tests/README.md); the CI runs them on
   every push).
 

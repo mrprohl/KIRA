@@ -28,7 +28,8 @@ Was zu prüfen ist, wenn eine Komponente eine neue Version bekommt – LibreChat
 - Bleibt erhalten: jeder `env/`-Ordner (Secrets, `setup.env`, eigene Modellnamen in `env/models.env`), `kira/config/`,
   `kira/agents/groups.env`, `bifrost/config/bifrost.json`, von Hand geänderte Caddy-Site-Dateien (`setup.sh` legt
   `<name>.new` daneben). Ersetzt: jede Datei des Pakets, auch `kira/models.env` und die Agenten des Pakets – eigene
-  Agenten unter eigenen Dateinamen (z. B. `65-vertrieb.env`) bleiben.
+  Agenten unter eigenen Dateinamen (z. B. `65-vertrieb.env`) bleiben. Ebenfalls ersetzt: die Texte der Produktseite
+  (`site/src`) – geänderte Seiten woanders aufbewahren, zurückkopieren und `setup.sh` ausführen.
 - Änderungen am Code dieses Repositorys: vorher die Tests laufen lassen (`tests/README.md`; die CI führt sie bei jedem
   Push aus).
 
