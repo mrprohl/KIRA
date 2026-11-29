@@ -115,7 +115,7 @@ Answers for this server:
 | internal IP of the Keycloak server | `<KEYCLOAK-IP>` |
 | Onyx / images / speech | as decided in step 1; image model `openai/gpt-image-2` (OpenAI) or `azure/gpt-image-2` (Azure OpenAI, after `azure/` the deployment name); speech output e.g. `gpt-4o-mini-tts`, leave the default voice empty (= `fable`) |
 | Code interpreter? | as decided in step 1; parallel runs empty = `4` |
-| Document search per agent? | as decided in step 1 (only offered with Onyx); NAS address, share, domain, account and password, more excluded folders (empty), image model `yes` (scans, photos, handwriting – without it such pages stay empty), then `cloud` with its budget or `local` with the vLLM address of `kira-vision`, download log `yes` / empty = 90 days, client secret of `kira-docs`; **Onyx admin and search API key empty** (they come in step 8d) |
+| Document search per agent? | as decided in step 1 (only offered with Onyx); NAS address, share, domain, account and password, more excluded folders (empty), image model `yes` (scans, photos, handwriting – without it such pages stay empty), then `cloud` with its budget or `local` with the vLLM address of `kira-vision`, download log `yes` / empty = 90 days, client secret of `kira-docs`; **both Onyx keys empty** – the one with admin rights for the document sync and the one for the document search (they come in step 8d) |
 | Privacy guard? | as decided in step 1; with `yes`: test mode `no` and the four vLLM addresses from step 1b, mode `observe`, Slack counts `yes`; vLLM API key empty = generate. **Without GPU servers yet:** test mode `yes` (answers like live operation, the agent model instead of the local one; mode `enforce` to see refusals and notices), the two check models (empty = defaults; `azure/<deployment>` asks for endpoint and key), budget per day/month; asked after the API keys: own API key only for the checks (`yes` = separate costs at the provider, asks for the key) – details in `PRIVACY-GUARD.md`, section "Test mode" |
 | Restrict agents per Keycloak group? | `yes` if the groups are set up in Keycloak – mapper `groups`, default group `kira-users-default` under *Realm settings* → *User registration* → *Default groups* (README, section "Agents per Keycloak group"), otherwise `no` |
 | How long does a login stay active? | empty = `30d` (possible `8h` to `365d`) |
@@ -142,7 +142,7 @@ Answers for this server:
 | Replacement model for … | only if a provider is missing: for each model in use of that provider (agents, model groups of own agents, titles, embeddings, images, speech …) a model of an available provider, e.g. `anthropic/claude-sonnet-5-5` or `azure/<deployment>`; for images, speech and embeddings empty = function off |
 | Name of the external service | one name per service (e.g. `automation`, `crm`), then its existing key; empty = done |
 | budgets | from step 1 |
-| Onyx API key | leave **empty** (comes in step 7) |
+| Onyx: key for KIRA | leave **empty** (comes in step 7 – Onyx only exists after the first start) |
 | Monitoring with Uptime Kuma? | `yes` (or `no` – then container problems only to Slack) |
 | Uptime Kuma push URLs | from step 1, internal IP of Uptime Kuma |
 | Start the stacks now? | `yes` |
