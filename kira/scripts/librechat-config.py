@@ -82,8 +82,8 @@ TEXTS = {
 }
 
 
-def T(key):
-    return TEXTS[LANG][key]
+def T(text_id):
+    return TEXTS[LANG][text_id]
 
 
 DOCS_SEARCH_URL = "http://docs-search:8095/mcp"
@@ -137,11 +137,11 @@ def read_env(path, required=True):
                 continue
             if "=" not in line:
                 fail(f"{path}, line {no}: expected KEY=VALUE (the line is not shown – it may contain a secret).")
-            key, value = line.split("=", 1)
-            key, value = key.strip(), value.strip()
+            var, value = line.split("=", 1)
+            var, value = var.strip(), value.strip()
             if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
                 value = value[1:-1]
-            values[key] = value
+            values[var] = value
     return values
 
 
@@ -237,8 +237,8 @@ def fill_terms(lines, s, chat_retention, temp_retention):
         }
     out = []
     for line in lines:
-        for key, val in values.items():
-            line = line.replace("{{" + key + "}}", val)
+        for placeholder, val in values.items():
+            line = line.replace("{{" + placeholder + "}}", val)
         left = re.findall(r"\{\{[A-Z_]+\}\}", line)
         if left:
             fail(f"{where}: unknown placeholder {left[0]} – known: " + ", ".join("{{%s}}" % k for k in values))
@@ -284,8 +284,8 @@ def emit(value, indent=0):
     if isinstance(value, dict):
         if not value:
             return [pad + "{}"]
-        for key, val in value.items():
-            k = key if KEY_RE.match(key) else json.dumps(key)
+        for field, val in value.items():
+            k = field if KEY_RE.match(field) else json.dumps(field)
             if isinstance(val, str) and "\n" in val:
                 out.append(f"{pad}{k}: |-")
                 out.extend((pad + "  " + line) if line else "" for line in val.split("\n"))
@@ -609,8 +609,8 @@ def load_groups(specs, notes):
             fail(f"{where}: BUILDER_GROUP={builder_group!r} must be a group of its own (not an agent group or "
                  "ADMIN_GROUP).")
     builders = {}
-    for key, value in builder_raw.items():
-        group = key.split(".", 1)[1]
+    for line_name, value in builder_raw.items():     # builder.<model group>=…
+        group = line_name.split(".", 1)[1]
         if not GROUP_RE.match(group):
             fail(f"{where}: model group name {group!r} – allowed are letters, digits, . _ - (max. 64 characters).")
         if group.lower() in seen or group.lower() in (admin_group.lower(), builder_group.lower()):
