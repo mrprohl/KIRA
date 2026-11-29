@@ -9,7 +9,7 @@ brauchen zusätzlich den Code-Interpreter.
 NAS  \\<nas>\<share>\<agent>\…            ── docs-sync (alle 15 min, SMB 2/3, nur lesend) ──┐
                        \<agent>\_vorlagen\ ── Skill vorlagen-<agent> ──> LibreChat (Skills)  │
                                                                                             v
-LibreChat ── MCP docs-<agent> ──> docs-search ── Onyx-Suche, Document Set kira-<agent> <── Onyx
+LibreChat ── MCP je Agent ──────> docs-search ── Onyx-Suche, Document Set kira-<agent> <── Onyx
 Browser ── /dokumente/<agent>/<id> ──> Caddy ── Anmeldung (docs-login, Keycloak) ──> docs-download (Kopie)
 ```
 
@@ -54,7 +54,7 @@ Das Image `kira/docs:<hash>` (Python, poppler) baut `setup.sh` aus `docs/app/`; 
 
 | Feld | Bedeutung |
 |---|---|
-| `DOCS=true` | der Agent durchsucht seinen Ordner `<NAME>` (Werkzeug `dokumente_suchen`, Quellen als Links) – Textstellen, keine ganzen Dateien |
+| `DOCS=true` | der Agent durchsucht seinen Ordner `<NAME>` (Werkzeug `dokumente_suchen`, Quellen als Links) – Textstellen, keine ganzen Dateien. Während der Suche zeigt der Chat `Dokumente-<Titel des Agenten>`, z. B. `Dokumente-Textwerkstatt` |
 | `DOCS_READ=true` | zusätzlich liest der Agent einzelne Dokumente ganz, für Zusammenfassungen und lange Abschnitte (Werkzeug `dokument_lesen`); dabei geht deutlich mehr Text an das Modell. Vorgabe: aus |
 | `TEMPLATES=true` | der Agent nutzt die Vorlagen aus `<NAME>/_vorlagen` (Skill `vorlagen-<NAME>`; braucht `CODE=true`) |
 | `CONFIDENTIAL=true` | Antworten, Titel und Bildtranskription nur mit dem lokalen Modell (Privacy Guard). Ohne `PRIVACY_GUARD=true` gibt es kein lokales Modell – `setup.sh` bricht mit einem Hinweis ab |

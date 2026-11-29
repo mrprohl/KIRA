@@ -2,7 +2,7 @@
 match a question, from Onyx) and, for agents with DOCS_READ=true, dokument_lesen (the text of one document found that
 way, page by page, from the texts docs-sync extracted – for summaries and long sections, where passages are not enough).
 
-LibreChat has one MCP server entry per agent (docs-<agent>), all pointing here; the entry sets fixed headers:
+LibreChat has one MCP server entry per agent ("Dokumente-<title>" / "Documents-<title>"), all pointing here; the entry sets fixed headers:
   Authorization: Bearer <DOCS_SEARCH_KEY>     only LibreChat knows it
   X-Kira-Agent:  <agent>                       which document set – from the configuration, not from the model
   X-Kira-Role:   {{LIBRECHAT_USER_ROLE}}       role of the user (group role with agents per group)

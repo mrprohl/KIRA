@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 KIRA_DIR = os.environ.get("KIRA_DIR", "/opt/kira")
 CONFIG_VERSION = "1.3.19"          # matches LibreChat v0.8.9
@@ -65,6 +66,8 @@ TEXTS = {
                       "wenn der Nutzer ein Schreiben oder Dokument als Datei möchte, und erstelle die Datei damit in der "
                       "Code-Ausführung."),
         "welcome": "Willkommen bei KIRA – wie kann ich helfen?",
+        # first part of the name of an agent's document search, shown in the chat while it runs (docs_server_name)
+        "docs_server": "Dokumente",
         # stand-in agent for members of GUARD_EXEMPT_GROUP until their own list of agents is set (load_groups)
         "setup_label": "Agenten werden eingerichtet",
         "setup_description": "Ihre Agenten erscheinen in wenigen Minuten – bitte die Seite dann neu laden",
@@ -99,6 +102,7 @@ TEXTS = {
                       "Load it when the user wants a letter or document as a file, and create the file with it in the "
                       "code execution."),
         "welcome": "Welcome to KIRA – how can I help?",
+        "docs_server": "Documents",
         "setup_label": "Agents are being set up",
         "setup_description": "Your agents appear in a few minutes – please reload the page then",
         "setup_prompt": ("You are a stand-in. Answer every message with this sentence only, nothing else: \"Your agents are "
@@ -370,6 +374,7 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
     agents_dir = os.path.join(KIRA_DIR, "agents")
     files = sorted(f for f in os.listdir(agents_dir) if f.endswith(".env") and f != "groups.env")
     specs, models, notes, names = [], [], [], set()
+    docs_servers = set()                 # names of the document searches, each once (docs_server_name)
     image_on = setup["IMAGE_GENERATION"]
     for order, fname in enumerate(files, 1):
         path = os.path.join(agents_dir, fname)
@@ -483,6 +488,7 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
                          "to the local model there (docs/README.md)")
         if uses_docs or uses_templates:
             docs[name] = {"label": title, "docs": uses_docs, "read": uses_docs and want_read, "templates": uses_templates,
+                          "server": docs_server_name(title, name, docs_servers) if uses_docs else "",
                           "confidential": confidential}
         if exempt:
             EXEMPT_AGENTS.append(name)      # unchecked only for members of GUARD_EXEMPT_GROUP (main/load_groups)
@@ -511,7 +517,7 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         spec["webSearch"] = is_yes(a.get("WEB_SEARCH"), "WEB_SEARCH", where)
         spec["fileSearch"] = is_yes(a.get("FILE_SEARCH"), "FILE_SEARCH", where)
         spec["executeCode"] = with_code
-        spec["mcpServers"] = (["intranet"] if is_intranet else []) + ([f"docs-{name}"] if uses_docs else [])
+        spec["mcpServers"] = (["intranet"] if is_intranet else []) + ([docs[name]["server"]] if uses_docs else [])
         if docs is not None:
             # skills: only the agent's own template skill; false = hard off (the request cannot switch it on)
             spec["skills"] = [f"vorlagen-{name}"] if uses_templates else False
@@ -542,6 +548,22 @@ def all_agent_names(agents_dir):
             if name:
                 names.add(name)
     return names
+
+
+def docs_server_name(title, name, used):
+    """Name of an agent's document search in LibreChat (MCP server). The chat shows it while the agent searches
+    ("Dokumente-Mathe-Oberstufe aktiv"), and it is part of the tool names the model sees: letters, digits and hyphens
+    only, short enough for the 64 characters a tool name may have."""
+    text = title
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"), ("Ü", "Ue"), ("ß", "ss")):
+        text = text.replace(a, b)
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    slug = re.sub(r"-+", "-", re.sub(r"[^A-Za-z0-9]+", "-", text)).strip("-")[:28].strip("-")
+    server = f"{T('docs_server')}-{slug or name}"
+    if not slug or server.lower() in used:
+        server = f"{T('docs_server')}-{name}"[:40]
+    used.add(server.lower())
+    return server
 
 
 def spec_list(visible):
@@ -1144,7 +1166,7 @@ def main():
             continue
         # one entry per agent: the agent name is fixed here (not chosen by the model); docs-search also checks the
         # user's role and refuses own agents (X-Agent-Id is only set for stored agents)
-        mcp[f"docs-{name}"] = {
+        mcp[d["server"]] = {
             "type": "streamable-http",
             "url": DOCS_SEARCH_URL,
             "headers": {"Authorization": "Bearer ${DOCS_SEARCH_KEY}", "X-Kira-Agent": name,

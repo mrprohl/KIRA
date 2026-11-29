@@ -379,7 +379,7 @@ festen Agenten), weil Model Specs für sie nicht erzwungen werden – die Oberfl
 ebenfalls angeboten, weil der Bild-Agent ihn braucht. Mit Onyx können Builder auch den MCP-Server „intranet“ zu eigenen
 Agenten hinzufügen – sie durchsuchen dann das Intranet, auch wenn ihre Agentengruppe den Agenten „Intranet“ nicht
 enthält. Nur Personen zu Buildern machen, die die Intranet-Inhalte sehen dürfen. Mit der Dokumentensuche
-(`DOCS_ENABLED=true`) ist der MCP-Server „intranet“ gar nicht konfiguriert; die Dokumentensuchen `docs-<agent>` lehnen
+(`DOCS_ENABLED=true`) ist der MCP-Server „intranet“ gar nicht konfiguriert; die Dokumentensuchen (`Dokumente-<Titel>`) lehnen
 eigene Agenten ab, auch wenn ein Builder sie hinzufügt.
 
 ## Onyx (Intranet-Suche)

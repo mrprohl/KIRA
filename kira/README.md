@@ -440,7 +440,7 @@ the same key and budget as the fixed agents. The endpoint "Bild-Agent" (Haiku) i
 because the image agent needs it. With Onyx, builders can also add the MCP server "intranet" to their own agents –
 they then search the intranet even if their agent group does not include the agent "Intranet". Only make people
 builders who may see the intranet content. With the document search (`DOCS_ENABLED=true`) the MCP server "intranet"
-is not configured at all; the document searches `docs-<agent>` refuse own agents, even if a builder adds them.
+is not configured at all; the document searches (`Documents-<title>`, German `Dokumente-<Titel>`) refuse own agents, even if a builder adds them.
 
 ## Onyx (intranet search)
 
