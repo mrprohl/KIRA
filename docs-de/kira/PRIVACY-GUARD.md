@@ -240,7 +240,8 @@ So funktioniert es:
   anderen; die beiden Gruppen müssen verschieden sein.
 - Die Gruppe allein ist keine Anmeldung: Wer nur in `GUARD_EXEMPT_GROUP` und in keiner Gruppe mit Agenten ist, kann
   sich nicht anmelden. Bis ihr Profil gesetzt ist (erste Anmeldung, neue Mitgliedschaft), sehen Mitglieder die
-  Agenten, die alle Gruppen gemeinsam haben – `setup.sh` bricht ab, wenn es keinen gibt. Code ausführen: Ihre Rolle
+  Agenten, die alle Gruppen gemeinsam haben – gibt es keinen, nur den Platzhalter „Agenten werden eingerichtet“, der
+  darum bittet, die Seite in einigen Minuten neu zu laden. Code ausführen: Ihre Rolle
   darf es, wenn irgendeine Gruppe einen Agenten mit `CODE=true` hat.
 - Wie bisher darf die Gruppe auch selbst mit Agenten aufgeführt sein (`kira-wo-guard=security,kira,…`): Dann ist sie
   zugleich eine normale Gruppe, ihre Mitglieder brauchen keine andere, und es geht ohne das Dienstkonto.

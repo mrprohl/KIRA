@@ -226,7 +226,7 @@ How it works:
   everybody else; the two groups must differ.
 - The group alone is no login: whoever is only in `GUARD_EXEMPT_GROUP` and in no group with agents cannot log in.
   Until their profile is set (first login, new membership), members see the agents that all groups share –
-  `setup.sh` stops if there is none. Running code: their role may run code if any group has an agent with `CODE=true`.
+  if there is none, only a stand-in "Agents are being set up" that asks them to reload the page in a few minutes. Running code: their role may run code if any group has an agent with `CODE=true`.
 - As before, the group may also be listed with agents of its own (`kira-wo-guard=security,kira,…`): then it is a
   normal group as well, its members need no other one, and it works without the service account.
 - Still checked: image generation, speech output (they use the normal key) and the titles of other agents. The search

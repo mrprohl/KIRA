@@ -30,6 +30,7 @@ LOCAL_MODEL = "vllm/kira-answer"
 # does not check (BIFROST_EXEMPT_API_KEY = vk-librechat-exempt) on own endpoints "Bifrost Direkt …", which everyone
 # else gets removed. Without agents per group such an agent stays hidden.
 EXEMPT_LABEL = "Direkt"
+SETUP_AGENT = "kira-setup"         # stand-in in the role of GUARD_EXEMPT_GROUP when the groups share no agent (load_groups)
 EXEMPT_AGENTS, EXEMPT_MODELS = [], []
 BIFROST_JSON = os.environ.get("BIFROST_JSON", "/opt/bifrost/config/bifrost.json")
 TITLE_MODEL = ""                                    # SMALL_MODEL in kira/models.env (main)
@@ -64,6 +65,12 @@ TEXTS = {
                       "wenn der Nutzer ein Schreiben oder Dokument als Datei möchte, und erstelle die Datei damit in der "
                       "Code-Ausführung."),
         "welcome": "Willkommen bei KIRA – wie kann ich helfen?",
+        # stand-in agent for members of GUARD_EXEMPT_GROUP until their own list of agents is set (load_groups)
+        "setup_label": "Agenten werden eingerichtet",
+        "setup_description": "Ihre Agenten erscheinen in wenigen Minuten – bitte die Seite dann neu laden",
+        "setup_prompt": ("Du bist ein Platzhalter. Antworte auf jede Nachricht nur mit diesem Satz, ohne Zusatz: „Ihre Agenten "
+                         "werden gerade eingerichtet. Bitte laden Sie die Seite in etwa fünf Minuten neu und wählen Sie dann "
+                         "einen Agenten aus.“ Beantworte keine Fragen und erledige keine Aufgaben."),
         "terms_title": "Nutzungsbedingungen für KIRA",
         # title of a chat: LibreChat's own prompt is English, small models then often answer in English
         "title_prompt": "Gib diesem Gespräch einen kurzen Titel. Schreibe den Titel in der Sprache, in der der Nutzer "
@@ -92,6 +99,11 @@ TEXTS = {
                       "Load it when the user wants a letter or document as a file, and create the file with it in the "
                       "code execution."),
         "welcome": "Welcome to KIRA – how can I help?",
+        "setup_label": "Agents are being set up",
+        "setup_description": "Your agents appear in a few minutes – please reload the page then",
+        "setup_prompt": ("You are a stand-in. Answer every message with this sentence only, nothing else: \"Your agents are "
+                         "being set up. Please reload the page in about five minutes and then choose an agent.\" Do not answer "
+                         "questions and do not carry out tasks."),
         "terms_title": "Terms of use for KIRA",
         "title_prompt": "Give this conversation a short title. Write the title in the language the user writes in – "
                         "if in doubt in English. Five words at most, no punctuation and no quotation marks.\n\n{convo}",
@@ -631,8 +643,14 @@ def load_groups(specs, notes):
             # the profile away. Not a login group of its own: without another group, no login.
             common = [sp for sp in specs if all(sp["name"] in names[g] for g in order)]
             if not common:
-                fail(f"{where}: GUARD_EXEMPT_GROUP={exempt_group!r} needs at least one agent that all groups share (its "
-                     f"members start with those) – or list it as a group with agents ({exempt_group}=…).")
+                # no agent that everyone has: a stand-in that only says the list is on its way (small model, no tools)
+                common = [{"name": SETUP_AGENT, "label": T("setup_label"), "description": T("setup_description"), "order": 0,
+                           "preset": {"endpoint": fixed_endpoint_name(TITLE_MODEL), "model": TITLE_MODEL,
+                                      "promptPrefix": T("setup_prompt")},
+                           "webSearch": False, "fileSearch": False, "executeCode": False, "mcpServers": [],
+                           **({"skills": False} if "skills" in specs[0] else {}), "hideBadgeRow": True}]
+                notes.append(f"{where}: the groups share no agent – until their profile is set, members of {exempt_group} "
+                             f"see only \"{T('setup_label')}\" (a note that their agents are being set up)")
             groups[exempt_group] = spec_list(common)
             role_code[exempt_group] = any(has_code.values())
         priority = [exempt_group] + [g for g in priority if g != exempt_group]
@@ -1207,7 +1225,7 @@ def main():
                   "login or a change in Keycloak; until then the first of their groups in the order above)")
         else:
             print("  Note: no Keycloak service account (env/keycloak-sync.env) – users in several groups only get one of "
-                  "them" + (f", and members of {plan['exempt_group']} only the agents all groups share"
+                  "them" + (f", and members of {plan['exempt_group']} only what all groups share"
                             if plan.get("exempt_group") and plan["exempt_group"] not in plan["groups"] else "")
                   + " (README, section \"Agents per group\")")
         print("  without one of these groups: no login, no agent")

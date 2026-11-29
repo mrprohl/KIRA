@@ -611,13 +611,15 @@ def page_groups(ctx, values=None):
         "weiterhin seine anderen Gruppen in der Tabelle oben – ein solcher Agent wird dort wie jeder andere angehakt und für alle "
         "geprüft, die nicht in dieser Gruppe sind. Das gilt auch für Admins: ohne Prüfung nur als Mitglied. Die Gruppe braucht keine "
         "Zeile in der Tabelle; wer nur in ihr ist, kann sich nicht anmelden. Wirkt bis zu fünf Minuten nach der Änderung in Keycloak "
+        "(bis dahin sehen Mitglieder die Agenten, die alle Gruppen gemeinsam haben, sonst nur den Hinweis „Agenten werden eingerichtet“) "
         "und braucht das Keycloak-Dienstkonto (env/keycloak-sync.env). Beim ersten Einschalten bekommen diese Agenten ein eigenes "
         "Budget in Höhe der Budgets von KIRA – ändern unter „Zugänge und Budgets“.",
         "A switch, not a list of agents: for members of this Keycloak group the agents run unchecked that have the switch \"Not "
         "checked by the privacy guard\" on under \"Agents\". " + which + " Which agents somebody sees is still decided by their "
         "other groups in the table above – such an agent is ticked there like any other and is checked for everyone who is not in "
         "this group. That applies to admins as well: unchecked only as members. The group needs no row in the table; whoever is "
-        "only in it cannot log in. Takes effect up to five minutes after the change in Keycloak and needs the Keycloak service "
+        "only in it cannot log in. Takes effect up to five minutes after the change in Keycloak (until then members see the "
+        "agents all groups share, otherwise only the note \"Agents are being set up\") and needs the Keycloak service "
         "account (env/keycloak-sync.env). When it is switched on for the first time, these agents get a budget of their own as "
         "high as the budgets of KIRA – change it under \"Access and budgets\".")
     body = f"""<form class="form form-wide" method="post" action="/groups/save">{ctx.csrf_field()}
@@ -670,13 +672,6 @@ def save_groups(ctx, form):
                                "nutzen sollen, kommen in Keycloak in beide Gruppen.",
                                "The group without the check must not be the group of the admins. Admins who are to use agents "
                                "without the check join both groups in Keycloak."))
-        unchecked = [a["env"].get("NAME", "") for a in cfg.get("agents", [])
-                     if a["env"].get("GUARD_EXEMPT") == "true" and a["env"].get("ENABLED") != "false"]
-        if g["exempt"] and unchecked and g["exempt"] not in g["groups"] and not set.intersection(*(set(a) for a in g["groups"].values())):
-            raise FormError(tr(f"Die Gruppe {g['exempt']} hat keine eigene Zeile – dann braucht es mindestens einen Agenten, den alle "
-                               "Gruppen der Tabelle haben: Mit ihm starten ihre Mitglieder, bis ihre Agentenliste übertragen ist.",
-                               f"The group {g['exempt']} has no row of its own – then at least one agent is needed that all groups "
-                               "of the table have: its members start with it until their list of agents has been transferred."))
         for line in form.get("model_groups", "").replace("\r", "").split("\n"):
             if not line.strip():
                 continue

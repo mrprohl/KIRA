@@ -185,9 +185,20 @@ def main():
     lists = sync.agent_lists(plan, {"kira-wo-guard": [("jan", "jan@example.org")], "kira-users-it": [("jan", "jan@example.org")]})
     assert sorted(shown(lists["jan"]["list"])) == ["kira@Bifrost", f"security@{DIREKT}"], shown(lists["jan"]["list"])
 
-    # 4. the switch needs a start list: an agent all groups share
-    config(head + "GUARD_EXEMPT_GROUP=kira-wo-guard\nkira-users-it=code,security\nkira-users-min=minutes\n",
-           expect_error="needs at least one agent that all groups share")
+    # 4. the groups share no agent: members of the switch group start with a stand-in that only says so – never with an
+    # agent of a group they may not be in
+    plan, out = config(head + "GUARD_EXEMPT_GROUP=kira-wo-guard\nkira-users-it=code,security\nkira-users-min=minutes\n")
+    assert [i["name"] for i in plan["roles"]["kira-wo-guard"]] == ["kira-setup"] and "share no agent" in out, out[-500:]
+    assert all(sp["name"] != "kira-setup" for sp in plan["specs"])
+    lists = sync.agent_lists(plan, {"kira-wo-guard": [("kai", "kai@example.org")], "kira-users-min": [("kai", "kai@example.org")]})
+    assert shown(lists["kai"]["list"]) == ["minutes@Bifrost"], shown(lists["kai"]["list"])
+    stand_in = shown(plan["roles"]["kira-wo-guard"])
+    merge([{"name": "no shared agent: the stand-in until the profile is set", "role": "kira-wo-guard", "list": None,
+            "expect": stand_in},
+           {"name": "no shared agent: then the agents of the member's groups", "role": "kira-wo-guard",
+            "list": lists["kai"]["list"], "expect": ["minutes@Bifrost"]},
+           {"name": "no shared agent: other groups never see the stand-in", "role": "kira-users-min", "list": None,
+            "expect": ["minutes@Bifrost"], "without": [DIREKT]}])
     config(head + "GUARD_EXEMPT_GROUP=kira-admins\n" + rows, expect_error="must not be ADMIN_GROUP")
     print("agents per group: several groups and GUARD_EXEMPT_GROUP ok")
 
