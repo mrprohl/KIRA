@@ -2086,15 +2086,34 @@ HASH_CADDY_AFTER=$(file_hash "$CADDY/config/Caddyfile" "$SITES"/*.caddy "$SITES"
 
 # ---------------------------------------------------------------- 8. Docker networks between the stacks
 section "Docker networks"
+net_with_subnet() {   # net_with_subnet <subnet> – name(s) of the Docker networks that already use it
+  docker network ls -q | xargs -r docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null \
+    | awk -v s="$1" '{for (i = 2; i <= NF; i++) if ($i == s) print $1}'
+}
 create_net() {   # create_net <name> <subnet> [ip-range]
   if docker network inspect "$1" >/dev/null 2>&1; then
     info "Network $1 exists."
   else
-    docker network create --internal --subnet "$2" ${3:+--ip-range "$3"} "$1" >/dev/null \
-      || die "network $1 ($2) could not be created – subnet already in use? docker network ls"
+    if ! docker network create --internal --subnet "$2" ${3:+--ip-range "$3"} "$1" >/dev/null; then
+      local other; other=$(net_with_subnet "$2" | tr '\n' ' ')
+      die "network $1 ($2) could not be created – the subnet is already used by: ${other:-another network (docker network ls)}.
+  Remove that network (docker network rm <name>; stop its containers first) or free the subnet, then run setup.sh again."
+    fi
     info "Network $1 (internal, $2) created."
   fi
 }
+# networks of earlier KIRA versions (before one network per client) – they occupy the same subnets
+for old in kira-proxy kira-llm kira-docsweb; do
+  docker network inspect "$old" >/dev/null 2>&1 || continue
+  users=$(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "$old" 2>/dev/null | sed 's/ $//')
+  if [ -z "$users" ]; then
+    docker network rm "$old" >/dev/null && info "Old network $old (earlier KIRA version, unused) removed."
+  else
+    die "the old network $old (earlier KIRA version) is still used by: $users.
+  Stop these containers first, e.g. docker compose -f /opt/<stack>/docker-compose.yml down for each stack
+  (caddy, bifrost, kira, onyx, docs) – the data in the volumes stays – then run setup.sh again."
+  fi
+done
 # one network per client of Caddy and Bifrost: the clients reach the service, but not each other
 create_net kira-proxy-librechat 172.30.20.0/24 172.30.20.128/25   # Caddy -> LibreChat (Caddy has the fixed address .2)
 create_net kira-proxy-bifrost   172.30.34.0/24                    # Caddy -> Bifrost (LLM API, web interface)
