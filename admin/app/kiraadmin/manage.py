@@ -125,6 +125,7 @@ def flag_hidden(key, env, settings):
             and not (env.get("INTRANET") == "true" and env.get("DOCS") != "true"))
 
 
+FLAG_WHEN = {"DOCS_READ": "DOCS", "DOCS_UNCHECKED": "DOCS"}      # switches that only show while another one is ticked
 FLAG_DEFAULT_ON = {"DOCS_UNCHECKED"}        # switches that count as on while the agent file does not say otherwise
 
 
@@ -472,7 +473,9 @@ def agent_form(ctx, cfg, agent, values=None):
     # a hidden switch keeps its value: it applies again when the server changes (flag_hidden)
     flags = "".join(f'<input type="hidden" name="{key}" value="{e(env.get(key, "true" if key in FLAG_DEFAULT_ON else ""))}">'
                     if flag_hidden(key, env, settings) else
-                    f'<div class="flag"><label class="radio"><input type="checkbox" name="{key}" value="true" aria-describedby="h_{key}"'
+                    f'<div class="flag{" field-off" if key in FLAG_WHEN and env.get(FLAG_WHEN[key]) != "true" else ""}"'
+                    f'{" data-when=" + chr(34) + FLAG_WHEN[key] + chr(34) if key in FLAG_WHEN else ""}>'
+                    f'<label class="radio"><input type="checkbox" name="{key}" value="true" aria-describedby="h_{key}"'
                     f'{" checked" if env.get(key, "true" if key in FLAG_DEFAULT_ON else "") == "true" else ""}> {e(tr(*label))}</label>'
                     f'<p class="hint" id="h_{key}">{e(flag_hint(key, hint, settings))}</p></div>' for key, label, hint in FLAGS)
     ident = (_field(tr("Reihenfolge (00–99)", "Order (00–99)"), "_number", number, attrs='inputmode="numeric" pattern="[0-9]{2}" required size="3"')
@@ -580,8 +583,7 @@ def save_agent(ctx, form):
         if len(md.strip()) < 20:
             raise FormError(tr("Die Anweisung fehlt (mindestens 20 Zeichen).", "The instruction is missing (at least 20 characters)."))
         if env.get("DOCS_READ") == "true" and env.get("DOCS") != "true":
-            raise FormError(tr("„Dokumente aus eigenem Ordner ganz lesen“ braucht „Dokumente aus eigenem Ordner durchsuchen“.",
-                               "\"Read documents in its own folder in full\" needs \"Search documents in its own folder\"."))
+            env["DOCS_READ"] = "false"          # its switch is hidden without the folder: it goes with it
         if env.get("CONFIDENTIAL") == "true" and env.get("GUARD_EXEMPT") == "true":
             raise FormError(tr("„Nur lokales Modell (vertraulich)“ und „Privacy Guard für Sondergruppe aus“ schließen sich aus.",
                                "\"Local model only (confidential)\" and \"Privacy guard off for the special group\" exclude each other."))

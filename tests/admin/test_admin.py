@@ -436,6 +436,14 @@ class ManageTests(unittest.TestCase):
         self.assertIn("+DOCS_UNCHECKED=false", page)
         self.assertNotIn("DOCS_UNCHECKED", self.post("/agents/save", dict(fields, DOCS_UNCHECKED="true"))[2])
         self.assertRegex(self.site.request("GET", "/agents/edit?f=20-code", user=self.admin)[2], r'name="DOCS_UNCHECKED" value="true"[^>]* checked')
+        # the two switches about the documents only show while the agent has a folder (the page follows the tick), and
+        # reading whole documents goes with the folder instead of stopping the form
+        form = self.site.request("GET", "/agents/edit?f=20-code", user=self.admin)[2]
+        self.assertEqual(form.count('<div class="flag field-off" data-when="DOCS">'), 2)
+        self.assertIn('<div class="flag" data-when="DOCS">', self.site.request("GET", "/agents/edit?f=50-writing", user=self.admin)[2])
+        page = self.post("/agents/save", dict(fields, DOCS_READ="true"))[2]
+        self.assertIn("Das ändert sich", page)
+        self.assertNotIn("+DOCS_READ=true", page)
         req = self.confirm(page)
         ops = {op["path"]: op for op in req["ops"]}
         self.assertEqual(sorted(ops), ["kira/agents/20-code.env", "kira/agents/20-code.md"])

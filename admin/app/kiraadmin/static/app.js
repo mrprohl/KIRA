@@ -23,10 +23,11 @@
   document.addEventListener('focusout', hide);
 })();
 
-// Settings and installation: a field whose switch is off is hidden (data-when / data-unless on the field). Follow the
+// Settings, installation and the switches of an agent: a field whose switch is off is hidden (data-when / data-unless
+// on the field). Follow the
 // form while it is filled in – conditions on values that are not in this form keep the state the server rendered.
 (function () {
-  var fields = document.querySelectorAll('.field[data-when], .field[data-unless]');
+  var fields = document.querySelectorAll('.field[data-when], .field[data-unless], .flag[data-when]');
   if (!fields.length) { return; }
   function holds(cond, form) {
     var key = cond.replace(/[!=].*$/, ''), el = form.elements[key];
