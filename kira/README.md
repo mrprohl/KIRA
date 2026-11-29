@@ -105,7 +105,7 @@ With Keycloak in the LAN (`KEYCLOAK_INTERNAL_IP`) LibreChat gets no internet at 
 | Network | Subnet | Who | Purpose |
 |---|---|---|---|
 | `kira-proxy` | 172.30.20.0/24, internal | Caddy (.2), LibreChat, Bifrost, Onyx nginx | Caddy → services |
-| `kira-llm` | 172.30.21.0/24, internal | Bifrost, LibreChat, RAG API, Onyx | models/embeddings via Bifrost |
+| `kira-llm` | 172.30.21.0/24, internal | Bifrost, LibreChat, RAG API, Onyx, docs-sync | models/embeddings via Bifrost |
 | `kira-search` | 172.30.22.0/24, internal | LibreChat, SearXNG, Firecrawl | web search |
 | `kira-onyx` | 172.30.23.0/24, internal | LibreChat, Onyx MCP | agent "Intranet" |
 | `kira-code` | 172.30.29.0/24, internal | LibreChat, code interpreter API (`codeapi`) | run code |
@@ -116,8 +116,8 @@ With Keycloak in the LAN (`KEYCLOAK_INTERNAL_IP`) LibreChat gets no internet at 
 | `codeinterpreter_backend` | 172.30.30.0/24, internal | all code interpreter services | sandbox ↔ egress gateway, file server, Redis, MinIO – no internet |
 | `kira-edge` | 172.31.60.0/24 | Caddy | certificates |
 | `bifrost-outbound` | 172.31.61.0/24 | Bifrost | Anthropic, OpenAI, Azure OpenAI; vLLM servers in the LAN (exactly ip:port) |
-| `kira-outbound` | 172.31.62.0/24 | LibreChat | Keycloak (OIDC) – with `KEYCLOAK_INTERNAL_IP` nothing else (no internet) |
-| `websearch-outbound` | 172.31.63.0/24 | SearXNG, Firecrawl | search engines, web pages |
+| `kira-outbound` | 172.31.62.0/24 | LibreChat | Keycloak (OIDC) – with Keycloak in the LAN (`KEYCLOAK_INTERNAL_IP` or a private DNS answer) nothing else (no internet) |
+| `websearch-outbound` | 172.31.63.0/24 | SearXNG, Firecrawl, its browser (Playwright) | search engines, web pages |
 | `onyx-outbound` | 172.31.64.0/24 | Onyx | SharePoint, Hugging Face (models on first start) |
 | `docs-outbound` | 172.31.65.0/24 | docs-sync | only the NAS (ip:445) – no internet |
 | `docs-auth` | 172.31.66.0/24 | docs-login | Keycloak (rules as for LibreChat) |
@@ -129,7 +129,8 @@ MongoDB, Meilisearch, pgvector, the RAG API and all databases have no internet a
 ### KIRA server
 
 The base is always installed; each optional module adds to it. The values are guide values for a few dozen users,
-derived from the memory limits of the containers and the module guides – check them in operation
+derived from the memory limits of the containers (Onyx has none – its value is an estimate) and the module guides –
+`setup.sh` warns when the host has less RAM than the switched-on modules need. Check them in operation
 (`docker stats`, `df -h`).
 
 | Module | vCPU | RAM | Disk | Further requirements |
@@ -175,8 +176,10 @@ bash /opt/kira/setup.sh                  # asks everything, sets permissions, st
 ```
 
 `setup.sh` creates the secrets, generates the configurations, the Docker networks, the LAN block (systemd) and
-`/etc/cron.d/kira` (monitoring, backup, cost report). Running it again is safe. Start order:
-bifrost → websearch → codeinterpreter → kira → onyx → docs → caddy – via CLI from `setup.sh` or in Portainer
+`/etc/cron.d/kira` (monitoring, backup, cost report). Running it again is safe – it pulls images only when they are
+missing (a new tag in `env/versions.env`); `bash /opt/kira/setup.sh --update` also pulls newer images for the same tags.
+Start order: bifrost → websearch → codeinterpreter → onyx → docs → kira → caddy (LibreChat connects the MCP servers of
+Onyx and the document search when it starts) – via CLI from `setup.sh` or in Portainer
 (paste `/opt/<stack>/docker-compose.yml` for each stack, no environment variables). The code interpreter and the
 document services are built on the server and are only started by `setup.sh` (or `codeinterpreter/codeapi.sh`,
 `docker compose -f /opt/docs/docker-compose.yml`), not in Portainer.
@@ -196,7 +199,7 @@ restarts the affected services.
 |---|---|
 | `KIRA_LANGUAGE` | `de` (default) or `en` – one language for everything KIRA itself writes: welcome text, footer, preset interface language, terms template, agent titles/descriptions/instructions (`TITLE_EN`, `DESCRIPTION_EN`, `NN-name.en.md`, otherwise the German ones), the instructions added to the agents (code, documents, templates), the privacy guard's notices, the document search and transcription, and the reports and Slack messages. LibreChat's own interface follows each user's language setting. Already created files (`config/terms-of-use.md`, own texts) are not replaced |
 | `ONYX_ENABLED` | Onyx and agent "Intranet" on/off |
-| `ONYX_ALLOWED_IPS` | IPs that may open the Onyx web interface (admins); only used when `onyx.caddy` is generated |
+| `ONYX_ALLOWED_IPS` | IPs that may open the Onyx web interface (admins) – `sites/onyx.caddy` follows it on every run (section "Caddy site files") |
 | `SEND_USER_HEADERS` | LibreChat sends the user's e-mail, name and ID to Bifrost → costs per user in the Bifrost logs and the monthly report. **Only with the users' knowledge.** |
 | `LOG_CHAT_CONTENT` | Bifrost stores questions and answers (as long as `BIFROST_LOG_RETENTION`). **Only with the users' knowledge.** Both `false` = usage per service only. |
 | `IMAGE_GENERATION`, `IMAGE_MODEL` | image generation (image agent); `IMAGE_MODEL` = `openai/<model>` (e.g. `openai/gpt-image-2`; without prefix also OpenAI) or `azure/<deployment name>` for Azure OpenAI (e.g. `azure/gpt-image-2`; asks for the Azure endpoint, the deployment is added to the Azure models automatically) |
@@ -215,11 +218,13 @@ restarts the affected services.
 | `UPLOAD_MAX_MB`, `UPLOAD_MAX_FILES` | largest file 1–50 MB (empty = 20), files per message 1–50 (empty = 10) |
 | `UPLOAD_OFFICE_ONLY` | only PDF, Word/Excel/PowerPoint, OpenDocument, RTF, text (incl. CSV, Markdown, code) and images; no ZIP, audio, video or program files |
 | `LAN_BLOCK` | LAN block for all containers with internet access |
+| `KIRA_ALLOWED_IPS` | optional, not asked: KIRA only from these IPs or networks (space-separated; empty = everyone) – also covers the downloads of the documents |
+| `KIRA_TIMEZONE` | time zone of the containers (logs, budgets per day, deletion times) – taken from the host on the first run, not asked |
 | `UPTIME_KUMA` | optional monitoring with Uptime Kuma: push monitors "KIRA Container" (every 5 min) and "KIRA Backup"; the push URLs are in `env/monitoring.env`. `false`: container problems go to Slack when they start, change or end, failed backups always go to Slack; without Slack only to syslog (`journalctl -t kira-monitor`, `-t kira-backup`) |
 | `UPSTREAM_PROXY_IP` | upstream reverse proxy: Caddy only trusts it for the client IP, certificates via HTTP-01 only |
 | `UPSTREAM_PROXY_CERTS` | `true` = the upstream proxy gets the certificates (Let's Encrypt there); Caddy uses an internal certificate (`local_certs`), needs no Let's Encrypt and no port 80 from the internet – the proxy connects with HTTPS; to check Caddy's certificate there, trust Caddy's root (`docker exec caddy cat /data/caddy/pki/authorities/local/root.crt`, nginx: `proxy_ssl_verify on; proxy_ssl_trusted_certificate …`) |
 | `KEYCLOAK_INTERNAL_IP` | Keycloak directly in the LAN (extra_hosts + exception in the LAN block); LibreChat then gets no internet, only Keycloak:443 and DNS |
-| `LLM_API_DOMAIN`, `BIFROST_UI_DOMAIN` (+ `…_ALLOWED_IPS`) | LLM API for external applications and Bifrost web interface from outside |
+| `LLM_API_DOMAIN`, `BIFROST_UI_DOMAIN` (+ `…_ALLOWED_IPS`) | LLM API for external applications and Bifrost web interface from outside; empty `LLM_API_DOMAIN` = the LLM API is switched off (`sites/llm.caddy` removed) |
 | `AGENT_BUILDER` | only switch via `scripts/agent-builder.sh on|off` |
 | `CODE_INTERPRETER`, `CODE_PARALLEL` | code interpreter (stack codeinterpreter, needs `/dev/kvm`): analyses, charts and documents in the chat; `CODE_PARALLEL` = runs at the same time (1–16, default 4) – section "Code interpreter" |
 | `AZURE_ENDPOINT`, `AZURE_DEPLOYMENTS`, `MODEL_REPLACEMENTS` | Azure OpenAI as third provider; replacement models for the models of a missing provider (Bifrost routing) – section "Model providers and replacement models" |
@@ -517,12 +522,12 @@ Embeddings, images and speech can stay without replacement
 | Add an external service | add `VK_EXT_<NAME>=sk-bf-…` to `/opt/bifrost/env/bifrost.env` (`openssl rand -hex 24`), create a virtual key `vk-<name>` with budget in `bifrost.json` like the existing ones, `docker restart bifrost`; the service uses the LLM API with this key |
 | Change the terms of use | edit `config/terms-of-use.md`, `bash /opt/kira/setup.sh`, then `scripts/terms-reset.sh` – all users have to accept again (LibreChat does not remember a version) |
 | Costs per user/key | `/opt/kira/scripts/usage-report.sh current` (monthly to Slack automatically; Slack messages in the language of KIRA) |
-| Monitoring | cron every 5 min: container health → Uptime Kuma push "KIRA Container" (with `UPTIME_KUMA=true`, otherwise problems → Slack), budget warnings → Slack |
+| Monitoring | cron every 5 min: health of all containers of the switched-on stacks, incl. the code interpreter → Uptime Kuma push "KIRA Container" (with `UPTIME_KUMA=true`, otherwise problems → Slack), budget warnings → Slack |
 | Own agents (builder and model groups) | cron every 5 min `scripts/builder-sync.py` (only with `builder.…` in `agents/groups.env`); check `python3 /opt/kira/scripts/builder-sync.py --dry-run`, log `journalctl -t kira-builders` |
 | Backup | daily at 02:30 to `/var/backups/kira/<date>/` (Bifrost DB, MongoDB, RAG, Onyx DB, uploads, state of the document sync and download log, `/opt` stacks incl. secrets), 14 days; push "KIRA Backup" (with Uptime Kuma), errors → Slack |
 | Documents per agent | `docker logs -f docs-sync`, `docker exec docs-sync python -m kiradocs.sync --check`; template skills take effect after the nightly LibreChat restart or `scripts/templates-reload.sh` – [docs/README.md](../docs/README.md) |
-| Versions | edit `/opt/<stack>/env/versions.env`, redeploy the stack. Back up first. Pinned versions instead of `latest` where possible. With the privacy guard, Bifrost: change `BIFROST_TAG`, then `setup.sh` (builds the image with the plugin) |
-| Caddy | site blocks `/opt/caddy/config/sites/*.caddy` freely editable, `docker exec caddy caddy reload --config /etc/caddy/Caddyfile` |
+| Versions | edit `/opt/<stack>/env/versions.env`, then `bash /opt/kira/setup.sh` (pulls the new tag); newer images for the same tags (e.g. `latest`): `bash /opt/kira/setup.sh --update`. Variables that are new in a package update are added to `versions.env` automatically, set versions stay. Back up first. Pinned versions instead of `latest` where possible. With the privacy guard, Bifrost: change `BIFROST_TAG`, then `setup.sh` (builds the image with the plugin) |
+| Caddy | site files follow `env/setup.env` (section "Caddy site files"); own sites as further `/opt/caddy/config/sites/*.caddy`, `docker exec caddy caddy reload --config /etc/caddy/Caddyfile` |
 | Code interpreter | `bash /opt/codeinterpreter/codeapi.sh ps` · `… logs --tail 50 sandbox-runner`; end-to-end test: `scripts/self-test.sh` (section "Code interpreter"); update: `CODEAPI_VERSION` and `CODEAPI_COMMIT` in `/opt/codeinterpreter/env/versions.env`, then `setup.sh` |
 | Privacy guard | decisions `docker logs bifrost 2>&1 \| grep 'privacy-guard mode='`, counts `scripts/privacy-report.sh` – [PRIVACY-GUARD.md](PRIVACY-GUARD.md) |
 | Logo and favicon | replace the files in `/opt/kira/branding/`, `bash /opt/kira/setup.sh` (restarts LibreChat) – section "Branding" |
@@ -536,6 +541,25 @@ docs-sync:/data` and `zcat docs-logs.tar.gz | docker cp - docs-download:/` (cont
 fetches the files from the NAS again, the transcriptions come from the restored state. Extract `opt-stacks.tgz` to `/opt` if
 needed (on a new server **before** the package – it holds the secrets). The Meilisearch and OpenSearch indexes are
 rebuilt.
+
+## Caddy site files
+
+`setup.sh` writes the site files in `/opt/caddy/config/sites/` from `env/setup.env` on every run – changes there take
+effect with the next `setup.sh`:
+
+| File | From | Switched off |
+|---|---|---|
+| `kira.caddy` | `KIRA_DOMAIN`, `KIRA_ALLOWED_IPS`, `KIRA_LANGUAGE` | – |
+| `onyx.caddy` | `ONYX_DOMAIN`, `ONYX_ALLOWED_IPS` | `ONYX_ENABLED=false`: removed |
+| `llm.caddy` | `LLM_API_DOMAIN`, `LLM_API_ALLOWED_IPS` | empty `LLM_API_DOMAIN`: removed |
+| `bifrost.caddy` | `BIFROST_UI_DOMAIN`, `BIFROST_UI_ALLOWED_IPS` | – |
+| `kira.d/docs.caddy` | `DOCS_ENABLED` | removed |
+
+A file edited by hand is kept: `setup.sh` notices it (hash of the version it wrote last in `config/caddy-state/`),
+writes its own version next to it as `<name>.new` and warns. To use that version: `mv <name>.new <name>`, then
+`setup.sh` again. A file edited by hand whose switch is turned off is switched off anyway (moved to `<name>.off`) – an
+LLM API or admin interface must not stay reachable. Files from older versions of `setup.sh` count as edited by hand the
+first time. Own additional sites: further files `sites/<name>.caddy`, which `setup.sh` does not touch.
 
 ## Branding
 
@@ -640,8 +664,8 @@ Recommended outside the package (not checkable from here):
   the host) only from the admin network.
 - **Backups** in `/var/backups/kira` contain the secrets from `env/`, all chats and the transcribed document texts unencrypted (folder 700) – copy them
   only encrypted to another system.
-- **Pin image versions:** `SEARXNG_TAG`, `FIRECRAWL_PLAYWRIGHT_TAG` and `FIRECRAWL_NUQ_TAG` are `latest`;
-  if needed pin them by digest (`image@sha256:…`) after a successful start.
+- **Pin image versions:** `SEARXNG_TAG`, `FIRECRAWL_PLAYWRIGHT_TAG` and `FIRECRAWL_NUQ_TAG` are `latest`; they are
+  only updated with `setup.sh --update`, not by a normal run. If needed pin them by digest (`image@sha256:…`).
 - **Budget:** all KIRA users share one virtual key – one user can use up the budget for everyone; the message limit
   per user (`MESSAGE_LIMIT`) slows this down.
 - Updates: check LibreChat/Bifrost/Onyx releases for security fixes regularly and raise the tags in `env/versions.env`.

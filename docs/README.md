@@ -40,6 +40,9 @@ The image `kira/docs:<hash>` (Python, poppler) is built by `setup.sh` from `docs
   missing folder is reported by `setup.sh` and in the self-test.
 - Account: read-only on the share. `_vorlagen`: only admins write, the KIRA account reads.
 - Size: planned for about 1 GB per agent; files above 100 MB are skipped (`MAX_FILE_MB` in `env/docs-sync.env`).
+- An agent that no longer has `DOCS=true` (switched off, renamed or deleted): on its next pass `docs-sync` removes its
+  documents from Onyx and from the copy on the server (log "no longer an agent with documents"); the empty connector
+  and document set `kira-<agent>` can then be deleted in the Onyx admin area. The folder on the NAS stays untouched.
 - Everyone who may see an agent may see **all** documents in its folder – file permissions on the NAS are not taken
   over. Put documents for a smaller circle into the folder of an agent that only this group sees (`agents/groups.env`).
 

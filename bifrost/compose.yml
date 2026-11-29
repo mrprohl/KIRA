@@ -46,7 +46,7 @@ services:
     env_file:
       - /opt/bifrost/env/bifrost.env     # provider keys, virtual keys, admin login, encryption key, DB password
     environment:
-      TZ: "Europe/Berlin"
+      TZ: "${KIRA_TZ:-Europe/Berlin}"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1"]
       interval: 30s

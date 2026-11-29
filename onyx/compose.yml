@@ -41,7 +41,7 @@ x-onyx-env: &onyx-env
   CODE_INTERPRETER_BASE_URL: ""
   ENABLE_CRAFT: "false"
   DISABLE_TELEMETRY: "true"
-  TZ: "Europe/Berlin"
+  TZ: "${KIRA_TZ:-Europe/Berlin}"
 
 x-keycloak-host: &keycloak-host
   # Keycloak directly in the LAN (setup.sh, env/compose.env) – for SSO in the Onyx admin area; otherwise a harmless placeholder
@@ -128,7 +128,7 @@ services:
       - /opt/onyx/env/onyx.env
     environment:
       INTERNAL_URL: "http://api_server:8080"
-      TZ: "Europe/Berlin"
+      TZ: "${KIRA_TZ:-Europe/Berlin}"
     networks: [backend]
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/', (r) => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]

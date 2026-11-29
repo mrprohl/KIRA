@@ -176,7 +176,11 @@ Tested with real traffic (network namespaces, iptables as on the server):
 - Only in `env/` of each stack (folders 700, files 600); generated with `openssl rand`; not in the package, not in
   Portainer, not in the generated configuration (`librechat.yaml` and `bifrost.json` only reference environment
   variables).
-- Slack/Uptime Kuma URLs and the Keycloak service account secret go to curl via stdin (`-K`), not on the command line.
+- Slack/Uptime Kuma URLs and the Keycloak service account secret go to curl via stdin (`-K`), not on the command line;
+  the backup passes the MongoDB password to `mongodump` in a config file inside the container (not as an argument,
+  which would be visible in the host's process list).
+- Caddy site files follow `env/setup.env`: an emptied `LLM_API_DOMAIN` removes the LLM API, changed allowed IPs take
+  effect with the next `setup.sh`; files edited by hand are kept, but switched off when their switch is turned off.
 - The builder sync's state file (Keycloak user IDs) is readable by root only.
 
 ### Containers
@@ -206,7 +210,7 @@ Tested with real traffic (network namespaces, iptables as on the server):
 | No Content-Security-Policy for LibreChat | its artifacts load code from external sandboxes; a strict policy would break them |
 | All KIRA users share one virtual key | one user can use up the budget for everyone; `MESSAGE_LIMIT` slows this down |
 | Builders can add the MCP server "intranet" (Onyx) to their own agents | only make people builders who may see the intranet |
-| `SEARXNG_TAG`, `FIRECRAWL_PLAYWRIGHT_TAG`, `FIRECRAWL_NUQ_TAG` are `latest` | upstream offers no version tags for some of them; pin by digest if needed |
+| `SEARXNG_TAG`, `FIRECRAWL_PLAYWRIGHT_TAG`, `FIRECRAWL_NUQ_TAG` are `latest` | upstream offers no version tags for some of them; updated only with `setup.sh --update` (a normal run pulls only missing images); pin by digest if needed |
 | Code interpreter: a sandbox escape (KVM or guest kernel bug) lands on the KIRA server | defence in depth (microVM + NsJail + seccomp, no network, internal network only); keep the host and `CODEAPI_VERSION` up to date |
 | Code interpreter: MinIO itself publishes no free images any more (Docker Hub deleted, quay.io only with login since 09/2026, the community project is archived) – the package uses `cgr.dev/chainguard/minio:latest` (built from source by Chainguard) | internal network only, own credentials, no capabilities; pin `MINIO_IMAGE` by digest after the first start; in the long run an S3 alternative if the code interpreter project switches |
 | Code interpreter: the Redis password is on the command line of `codeapi-redis` (project default) | visible only on the host (`docker inspect`); Redis is reachable only in its internal network |

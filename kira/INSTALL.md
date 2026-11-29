@@ -123,7 +123,9 @@ Answers for this server:
 | terms of use at first login | as decided in step 1 – **before step 5** fill in the contact line in `/opt/kira/config/terms-of-use.md` and run `setup.sh` again |
 | links to privacy policy / help page | intranet addresses from step 1, otherwise empty |
 | hide expert elements (MCP servers, fork) | `yes` |
+| mode of the privacy guard | empty = `observe` (start with it, later `inform` or `enforce`) |
 | strictness of the privacy check 1–10 (with privacy guard) | `5` (three different details together, e.g. name, address and phone; PRIVACY-GUARD.md) |
+| strictness of the safety check 1–10 (with privacy guard) | `5` (refuses requests aiming at violence, illegal acts, sexual content, self-harm or a jailbreak; sensitive but legitimate questions on politics are only counted; PRIVACY-GUARD.md) |
 | fallback from Azure OpenAI to OpenAI/Claude (only with Azure) | `no` if Azure was chosen for the data region, otherwise `yes` |
 | fallback model for … (only models without a default, e.g. an Azure deployment with its own name) | a model of another provider, e.g. `anthropic/claude-sonnet-5-5`; empty = none |
 | delete chats after / temporary chats | period from step 1 (e.g. `90d`) / empty = `24h` |
@@ -145,7 +147,7 @@ Answers for this server:
 | Uptime Kuma push URLs | from step 1, internal IP of Uptime Kuma |
 | Start the stacks now? | `yes` |
 
-`setup.sh` pulls the images, starts bifrost → websearch → (codeinterpreter) → kira → (onyx) → (docs) → caddy and runs the
+`setup.sh` pulls the images, starts bifrost → websearch → (codeinterpreter) → (onyx) → (docs) → kira → caddy and runs the
 self-test. On first start this takes a few minutes, with Onyx up to 20 minutes. With the privacy guard it first builds
 Bifrost with the plugin (another 5–15 minutes), with the code interpreter it builds that from source (30 minutes or
 more, only the first time and after a version change).

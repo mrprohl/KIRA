@@ -24,6 +24,10 @@ if [ "$ONYX_ENABLED" = "true" ]; then
                onyx-db onyx-opensearch onyx-cache onyx-nginx)
 fi
 if [ "$DOCS_ENABLED" = "true" ]; then CONTAINERS+=(docs-sync docs-search docs-download docs-login); fi
+CODE_INTERPRETER=$(sed -n 's/^CODE_INTERPRETER=//p' "$KIRA_DIR/env/setup.env" | tail -1 | tr -d '"')
+if [ "$CODE_INTERPRETER" = "true" ]; then
+  CONTAINERS+=(codeapi codeapi-worker codeapi-sandbox codeapi-egress codeapi-toolcall codeapi-files codeapi-redis codeapi-minio)
+fi
 export CONTAINERS
 
 # slack <text> – message to the Slack webhook (without webhook: print only); the URL goes via -K, not on the command line

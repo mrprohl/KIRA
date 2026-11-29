@@ -71,7 +71,7 @@ services:
     env_file:
       - /opt/kira/env/librechat.env      # domain, secrets, OIDC, Bifrost key, search, switches
     environment:
-      TZ: "Europe/Berlin"
+      TZ: "${KIRA_TZ:-Europe/Berlin}"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3080/health || exit 1"]
       interval: 30s
@@ -145,7 +145,7 @@ services:
       DB_HOST: "vectordb"
       DB_PORT: "5432"
       RAG_PORT: "8000"
-      TZ: "Europe/Berlin"
+      TZ: "${KIRA_TZ:-Europe/Berlin}"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
       interval: 30s

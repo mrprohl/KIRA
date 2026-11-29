@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 
 from . import extract, templates
-from .common import env, http_json, load_agents, setup_logging, tr
+from .common import AGENTS_FILE, env, http_json, load_agents, setup_logging, tr
 from .onyx import Onyx, OnyxError
 
 log = setup_logging("docs-sync")
@@ -75,6 +75,16 @@ class State:
     def cache(self, sha, pages):
         method = ",".join(sorted({p["method"] for p in pages}))
         self.db.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?,?)", (sha, json.dumps(pages), method, time.time()))
+        self.db.commit()
+
+    def agents_known(self):
+        """agents with files or a connector in the state (also ones that are gone from the configuration)"""
+        cur = self.db.execute("SELECT agent FROM files UNION SELECT agent FROM agents")
+        return {r[0] for r in cur}
+
+    def drop_agent(self, agent):
+        self.db.execute("DELETE FROM files WHERE agent=?", (agent,))
+        self.db.execute("DELETE FROM agents WHERE agent=?", (agent,))
         self.db.commit()
 
     def uncache(self, sha):
@@ -185,6 +195,14 @@ def write_json(path, data):
     os.replace(tmp, path)
 
 
+def agents_file_ok():
+    try:
+        with open(AGENTS_FILE, encoding="utf-8") as fh:
+            return isinstance(json.load(fh).get("agents"), dict)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def index_of(state, agent):
     return {r["doc_id"]: rel for rel, r in state.files(agent).items()}
 
@@ -267,6 +285,26 @@ class Syncer:
         write_json(os.path.join(MIRROR, f"{agent}.index.json"), index_of(self.state, agent))
         stats["files"] += len(remote)
 
+    def retire(self, agent):
+        """An agent without DOCS=true (switched off, renamed or deleted): remove its documents from Onyx, the copy and
+        the state – they must not stay searchable or on disk. Onyx unreachable: kept, tried again on the next pass."""
+        files = self.state.files(agent)
+        if files and not self.onyx.key:
+            raise OnyxError("ONYX_ADMIN_KEY is empty – documents of the removed agent stay until it is set")
+        for rel, old in files.items():
+            self.onyx.delete(old["doc_id"])
+            self.state.drop_file(agent, rel)
+        shutil.rmtree(os.path.join(MIRROR, agent), ignore_errors=True)
+        try:
+            os.unlink(os.path.join(MIRROR, f"{agent}.index.json"))
+        except OSError:
+            pass
+        self.state.drop_agent(agent)
+        log.info("%s: no longer an agent with documents – %d documents removed from Onyx and the copy "
+                 "(the empty connector and document set kira-%s can be deleted in the Onyx admin area)",
+                 agent, len(files), agent)
+        return len(files)
+
     def sync_templates(self, agent):
         """<agent>/_vorlagen → /data/templates/<agent>/ (exact copy; templates.publish() turns it into the skill)."""
         base = os.path.join(TEMPLATES, agent)
@@ -308,6 +346,16 @@ class Syncer:
                 stats["error"] = str(err)[:300]
                 log.error("%s: %s", agent, err)
             status["agents"][agent] = stats
+        # agents that no longer have documents (DOCS=false, renamed, deleted): remove their documents – only with a
+        # readable docs-agents.json (an unreadable file counts as "no agents" and must not delete everything)
+        active = {n for n, a in cfg["agents"].items() if a.get("docs")}
+        gone = sorted(self.state.agents_known() - active) if agents_file_ok() else []
+        for agent in gone:
+            try:
+                status.setdefault("retired", {})[agent] = self.retire(agent)
+            except Exception as err:  # noqa: BLE001 – tried again on the next pass
+                log.error("%s: removing the documents failed: %s", agent, err)
+                status.setdefault("retired", {})[agent] = f"error: {str(err)[:200]}"
         try:
             status["templates"] = templates.publish(
                 {n: a.get("label") or n for n, a in cfg["agents"].items() if a.get("templates")}, TEMPLATES, SKILLS, log)

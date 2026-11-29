@@ -36,10 +36,12 @@ docker exec bifrost-db pg_dump -U postgres -Fc bifrost > "$target/bifrost.dump"
 [ -s "$target/bifrost.dump" ] || fail "Dump Bifrost ist leer"
 
 # --- LibreChat (MongoDB) ---
-MONGO_USER=$(sed -n 's/^MONGO_INITDB_ROOT_USERNAME=//p' "$KIRA_DIR/env/mongodb.env")
-MONGO_PW=$(sed -n 's/^MONGO_INITDB_ROOT_PASSWORD=//p' "$KIRA_DIR/env/mongodb.env")
-docker exec librechat-mongodb mongodump --quiet --archive --gzip --db LibreChat \
-  --username "$MONGO_USER" --password "$MONGO_PW" --authenticationDatabase admin > "$target/librechat-mongo.archive.gz"
+# credentials from the container's environment (env/mongodb.env); the password goes to mongodump in a config file
+# (printf is a shell builtin) – never as an argument, which would show up in the process list of the host
+docker exec librechat-mongodb sh -c 'umask 077; c=/tmp/.mongodump.yaml; trap "rm -f $c" EXIT
+  printf "password: \"%s\"\n" "$MONGO_INITDB_ROOT_PASSWORD" > "$c"
+  mongodump --quiet --archive --gzip --db LibreChat --authenticationDatabase admin \
+    --username "$MONGO_INITDB_ROOT_USERNAME" --config "$c"' > "$target/librechat-mongo.archive.gz"
 [ -s "$target/librechat-mongo.archive.gz" ] || fail "Dump MongoDB ist leer"
 
 # --- RAG (vectors of the uploaded documents) ---

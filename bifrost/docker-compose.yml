@@ -8,4 +8,6 @@ name: bifrost
 
 include:
   - path: /opt/bifrost/compose.yml
-    env_file: /opt/bifrost/env/versions.env
+    env_file:
+      - /opt/bifrost/env/versions.env
+      - /opt/bifrost/env/compose.env      # time zone (setup.sh)

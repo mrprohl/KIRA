@@ -4,7 +4,7 @@
 #   caddy (reverse proxy) · bifrost (LLM gateway) · kira (LibreChat) · websearch (SearXNG, Firecrawl) · onyx (optional)
 #   · codeinterpreter (optional, needs /dev/kvm) · docs (optional: documents per agent from the NAS, needs Onyx)
 #
-#   Usage:  bash /opt/kira/setup.sh
+#   Usage:  bash /opt/kira/setup.sh [--update]   (--update: also pull newer images for the tags in env/versions.env)
 #
 # Switches and answers are stored in /opt/kira/env/setup.env. Running it again is safe:
 #   - Secrets (env/*.env) are generated once and never overwritten.
@@ -13,6 +13,17 @@
 # ============================================================================
 set -Eeuo pipefail
 trap 'echo "Error: setup.sh line $LINENO – command: $BASH_COMMAND" >&2' ERR
+
+# --update: pull newer images for the tags in env/versions.env (also the ones without a fixed version, e.g. latest).
+# Without it, images are only pulled when they are missing (a changed tag) – a run never updates anything by the way.
+UPDATE=false
+for arg in "$@"; do
+  case $arg in
+    --update) UPDATE=true ;;
+    -h|--help) echo "Usage: bash /opt/kira/setup.sh [--update]   (--update: pull newer images for the tags in env/versions.env)"; exit 0 ;;
+    *) echo "Error: unknown option $arg (bash /opt/kira/setup.sh --help)" >&2; exit 2 ;;
+  esac
+done
 
 KIRA=/opt/kira
 CADDY=/opt/caddy
@@ -270,6 +281,17 @@ section "Basic settings (stored in env/setup.env)"
 ensure_text KIRA_DOMAIN "Domain for KIRA (e.g. kira.example.com)" "$DOMAIN_RE" "Host name only, without https://."
 ensure_optional KIRA_LANGUAGE "Language of KIRA – texts for users (welcome, terms, agents, notices), instructions to the models and admin messages: de or en (empty = de)" '^(de|en)$' "de or en."
 KIRA_LANG=$(setup_get KIRA_LANGUAGE); KIRA_LANG=${KIRA_LANG:-de}
+# time zone of the containers (logs, budgets per day, deletion times) – taken from the host once, not asked
+if ! setup_has KIRA_TIMEZONE || [ -z "$(setup_get KIRA_TIMEZONE)" ]; then
+  tz=$(timedatectl show -p Timezone --value 2>/dev/null || true)
+  [ -n "$tz" ] || tz=$(readlink /etc/localtime 2>/dev/null | sed -n 's#.*/zoneinfo/##p')
+  { [ -n "$tz" ] && [ "$tz" != UTC ] && [ "$tz" != Etc/UTC ]; } || tz=Europe/Berlin
+  setup_set KIRA_TIMEZONE "$tz"
+  info "Time zone of the containers: $tz (KIRA_TIMEZONE in env/setup.env)."
+fi
+KIRA_TZ=$(setup_get KIRA_TIMEZONE)
+[[ $KIRA_TZ =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] && { [ ! -d /usr/share/zoneinfo ] || [ -f "/usr/share/zoneinfo/$KIRA_TZ" ]; } \
+  || die "KIRA_TIMEZONE=$KIRA_TZ in $SETUP_ENV is not a time zone (e.g. Europe/Berlin)."
 ensure_optional UPSTREAM_PROXY_IP "IP of an upstream reverse proxy that forwards 80/443 to this host (empty = none)" "$IPV4_RE"
 if [ -n "$(setup_get UPSTREAM_PROXY_IP)" ]; then
   ensure_yesno UPSTREAM_PROXY_CERTS "Does the upstream proxy get the certificates (Let's Encrypt there; Caddy here then uses an internal certificate and needs no port 80 from the internet)?"
@@ -281,7 +303,7 @@ is_true UPSTREAM_PROXY_CERTS \
 ensure_optional KEYCLOAK_INTERNAL_IP "Internal IP of the Keycloak server, if KIRA should reach it directly in the LAN (empty = normal DNS)" "$IPV4_RE"
 
 section "Features"
-ensure_yesno ONYX_ENABLED "Set up Onyx (intranet search, needs about 12–16 GB of additional RAM)?"
+ensure_yesno ONYX_ENABLED "Set up Onyx (intranet search, needs about 16 GB of additional RAM)?"
 if is_true ONYX_ENABLED; then
   ensure_text ONYX_DOMAIN "Domain for the Onyx web interface (admin area, e.g. onyx.example.com)" "$DOMAIN_RE"
   # Onyx has its own accounts with open sign-up (the first account becomes admin) – only admins may reach it
@@ -480,6 +502,21 @@ if is_true CODE_INTERPRETER; then
     || die "Docker Compose $compose_version is too old for the code interpreter – at least 2.24 is required."
 fi
 
+# RAM for the switched-on modules (README, section "System requirements": base 8 GB, Onyx + 16, documents + 1,
+# code interpreter + 2 per parallel run + 2) – only a warning, the values are guide values
+need_gb=8; need_what="base 8"
+is_true ONYX_ENABLED && { need_gb=$((need_gb + 16)); need_what="$need_what + Onyx 16"; }
+is_true DOCS_ENABLED && { need_gb=$((need_gb + 1)); need_what="$need_what + documents 1"; }
+if is_true CODE_INTERPRETER; then
+  par=$(setup_get CODE_PARALLEL); par=${par:-4}
+  need_gb=$((need_gb + 2 * par + 2)); need_what="$need_what + code interpreter $((2 * par + 2))"
+fi
+mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+# MemTotal is a bit below the nominal size (kernel, firmware): 90 % of the need counts as enough
+if [ "${mem_kb:-0}" -lt $((need_gb * 1024 * 1024 * 9 / 10)) ]; then
+  warn "The host has $((mem_kb / 1024 / 1024)) GB of RAM, the switched-on modules need about $need_gb GB ($need_what; fewer parallel code runs: CODE_PARALLEL) – README, section \"System requirements\"."
+fi
+
 DOMAIN=$(setup_get KIRA_DOMAIN)
 UPSTREAM_IP=$(setup_get UPSTREAM_PROXY_IP)
 KC_IP=$(setup_get KEYCLOAK_INTERNAL_IP)
@@ -488,7 +525,14 @@ KC_IP=$(setup_get KEYCLOAK_INTERNAL_IP)
 section "Versions"
 for d in "${STACK_DIRS[@]}"; do
   if [ -f "$d/env/versions.env" ]; then
-    info "$d/env/versions.env exists – unchanged."
+    # versions set here stay; only variables that are new in the template (package update) are added
+    added=""
+    while IFS= read -r line; do
+      key=${line%%=*}
+      grep -q "^$key=" "$d/env/versions.env" || { printf '%s\n' "$line" >> "$d/env/versions.env"; added="$added $key"; }
+    done < <(grep -E '^[A-Z][A-Z0-9_]*=' "$d/versions.env.example")
+    if [ -n "$added" ]; then info "$d/env/versions.env: added from the template:$added"
+    else info "$d/env/versions.env exists – unchanged."; fi
   else
     cp "$d/versions.env.example" "$d/env/versions.env"; info "$d/env/versions.env created (template)."
   fi
@@ -1322,6 +1366,14 @@ EOF
   info "kira/env/librechat.env, mongodb.env, meilisearch.env, vectordb.env, rag.env created."
 fi
 # (setup) update derived values on every run
+# domain (KIRA_DOMAIN) – a changed domain also needs DNS, the Keycloak redirect URIs and a new certificate
+env_set "$LC_ENV" DOMAIN_CLIENT "https://$DOMAIN"
+env_set "$LC_ENV" DOMAIN_SERVER "https://$DOMAIN"
+# label of the login button in the language of KIRA (an own label in librechat.env is kept)
+btn=$(env_get "$LC_ENV" OPENID_BUTTON_LABEL)
+if [ -z "$btn" ] || [ "$btn" = Anmelden ] || [ "$btn" = "Log in" ]; then
+  if [ "$KIRA_LANG" = en ]; then env_set "$LC_ENV" OPENID_BUTTON_LABEL "Log in"; else env_set "$LC_ENV" OPENID_BUTTON_LABEL "Anmelden"; fi
+fi
 # Login duration: the LibreChat session (refresh token) is valid this long from login, then SSO again
 env_set "$LC_ENV" REFRESH_TOKEN_EXPIRY "$login_ms"
 if [ -n "$UPSTREAM_IP" ]; then env_set "$LC_ENV" TRUST_PROXY 2; else env_set "$LC_ENV" TRUST_PROXY 1; fi
@@ -1385,10 +1437,12 @@ compose_env() {   # compose_env <file> – Keycloak address for extra_hosts (emp
     echo "# generated by /opt/kira/setup.sh on every run – Keycloak directly in the LAN (extra_hosts), empty = DNS"
     if [ -n "$KC_IP" ]; then echo "KEYCLOAK_HOST=$KC_HOST"; echo "KEYCLOAK_IP=$KC_IP"
     else echo "KEYCLOAK_HOST="; echo "KEYCLOAK_IP="; fi
+    echo "KIRA_TZ=$KIRA_TZ"
   } > "$1"
   chmod 600 "$1"
 }
 compose_env "$KIRA/env/compose.env"
+compose_env "$BIFROST/env/compose.env"     # time zone
 
 # ---------------------------------------------------------------- 4b. Code interpreter (optional, stack codeinterpreter)
 section "Code interpreter"
@@ -1462,11 +1516,6 @@ if is_true CODE_INTERPRETER; then
   printf '%s\n' "CODEAPI_JWT_JWKS_JSON='{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"$x\",\"kid\":\"kira-1\",\"alg\":\"EdDSA\",\"use\":\"sig\"}]}'" >> "$CODE_ENV"
   n=$(setup_get CODE_PARALLEL); echo "CODE_PARALLEL=${n:-4}" >> "$CODE_ENV"
   echo "CODE_SANDBOX_MEM=$(( 2 * ${n:-4} + 1 ))g" >> "$CODE_ENV"   # memory limit of the sandbox container (all VMs)
-  # RAM: KIRA about 8 GB (+16 GB with Onyx), the code interpreter 2 GB for its services + 2 GB per parallel run
-  need=$(( 8 + 2 + 2 * ${n:-4} )); is_true ONYX_ENABLED && need=$((need + 16))
-  mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-  [ "${mem_kb:-0}" -ge $((need * 1000000)) ] \
-    || warn "The host has $((mem_kb / 1024 / 1024)) GB of RAM; about $need GB are recommended with the code interpreter (fewer parallel runs: CODE_PARALLEL)."
   info "Code interpreter $CODE_VERSION prepared (LibreChat -> http://codeapi:3112, network kira-code)."
 else
   info "Code interpreter is off (CODE_INTERPRETER=false)."
@@ -1572,9 +1621,6 @@ EOF
     info "onyx/env/onyx.env and opensearch.env created."
   fi
   compose_env "$ONYX/env/compose.env"
-  mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-  [ "${mem_kb:-0}" -ge 25000000 ] \
-    || warn "The host has $((mem_kb / 1024 / 1024)) GB of RAM. 24 GB or more is recommended for Onyx plus everything else."
   mmc=$(cat /proc/sys/vm/max_map_count 2>/dev/null || echo 0)
   [ "$mmc" -ge 262144 ] \
     || warn "vm.max_map_count is $mmc – OpenSearch needs 262144. Set it on the host (in a container: on its host):
@@ -1761,33 +1807,58 @@ import /etc/caddy/sites/*.caddy
 EOF
 } > "$CADDY/config/Caddyfile"
 
-SEC_HEADERS='	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		Referrer-Policy "strict-origin-when-cross-origin"
-		-Server
-	}'
+# Site files of KIRA, Onyx, the LLM API and the Bifrost interface follow env/setup.env: setup.sh rewrites them on every
+# run as long as nobody edited them (hash of the last written version in config/caddy-state/), removes them when the
+# switch is off, and leaves a file edited by hand alone (the current version goes to <name>.new, with a warning).
+SITE_STATE=$KIRA/config/caddy-state
+mkdir -p "$SITE_STATE"
+site_hash() { sha256sum < "$1" | cut -d' ' -f1; }
+managed_site() {   # managed_site <name.caddy> <content; empty = switched off> – return 2 if an edited file is kept
+  local name=$1 content=$2 f="$SITES/$1" state="$SITE_STATE/$1.sha256" tmp
+  if [ -z "$content" ]; then
+    rm -f "$f.new"
+    [ -f "$f" ] || { rm -f "$state"; return 0; }
+    if [ -f "$state" ] && [ "$(site_hash "$f")" = "$(cat "$state")" ]; then
+      rm -f "$f" "$state"; info "sites/$name removed (switched off in env/setup.env)."
+    else   # edited by hand: switched off anyway (an open LLM API or admin interface must not stay reachable)
+      mv -f "$f" "$f.off"; rm -f "$state"
+      warn "sites/$name was edited by hand – switched off anyway and moved to $name.off."
+    fi
+    return 0
+  fi
+  tmp=$(mktemp "$SITE_STATE/.new.XXXXXX"); printf '%s\n' "$content" > "$tmp"; chmod 644 "$tmp"
+  if [ ! -f "$f" ]; then
+    mv -f "$tmp" "$f"; site_hash "$f" > "$state"; rm -f "$f.new"; info "sites/$name created."
+  elif [ "$(site_hash "$f")" = "$(site_hash "$tmp")" ]; then
+    rm -f "$tmp" "$f.new"; site_hash "$f" > "$state"
+  elif [ -f "$state" ] && [ "$(site_hash "$f")" = "$(cat "$state")" ]; then
+    mv -f "$tmp" "$f"; site_hash "$f" > "$state"; rm -f "$f.new"; info "sites/$name updated (env/setup.env)."
+  else
+    mv -f "$tmp" "$f.new"; rm -f "$state"
+    warn "sites/$name differs from what setup.sh writes (edited by hand or from an older version) – kept as it is."
+    warn "  The current version from env/setup.env is in sites/$name.new – to use it: mv $f.new $f, then run setup.sh again."
+    return 2
+  fi
+  return 0
+}
+allow_block() {    # allow_block <IPs> <status> [indent] – Caddy lines for "allowed IPs only" (empty IPs = everyone)
+  [ -n "$1" ] || return 0
+  printf '%s@blocked not client_ip %s\n%srespond @blocked %s\n' "${3:-	}" "$1" "${3:-	}" "$2"
+}
+redirect_block() { printf 'http://%s {\n\tredir https://%s{uri} permanent\n}\n' "$1" "$1"; }
 
 UI_LANG=de-DE; [ "$KIRA_LANG" = en ] && UI_LANG=en-US
-if [ -f "$SITES/kira.caddy" ]; then
-  # only the interface language follows KIRA_LANGUAGE, everything else in the file stays as it is
-  if grep -q '+Set-Cookie "lang=' "$SITES/kira.caddy" && ! grep -q "lang=$UI_LANG;" "$SITES/kira.caddy"; then
-    sed -i "s/+Set-Cookie \"lang=[A-Za-z-]*;/+Set-Cookie \"lang=$UI_LANG;/" "$SITES/kira.caddy"
-    info "sites/kira.caddy: interface language $UI_LANG."
-  else
-    info "sites/kira.caddy exists – unchanged."
-  fi
-else
-  cat > "$SITES/kira.caddy" <<EOF
-# KIRA (LibreChat) – generated by setup.sh, freely editable afterwards. Reload: docker exec caddy caddy reload --config /etc/caddy/Caddyfile
-http://$DOMAIN {
-	redir https://$DOMAIN{uri} permanent
-}
+# KIRA (LibreChat); KIRA_ALLOWED_IPS (optional, not asked) restricts it to fixed IPs
+ensure_optional_silent() { setup_has "$1" || setup_set "$1" ""; }
+ensure_optional_silent KIRA_ALLOWED_IPS
+KA=$(setup_get KIRA_ALLOWED_IPS)
+[ -z "$KA" ] || [[ $KA =~ $IPLIST_RE ]] || die "KIRA_ALLOWED_IPS=$KA in $SETUP_ENV – IPs or networks separated by spaces, or empty."
+kira_site=$(cat <<EOF
+# KIRA (LibreChat) – generated by /opt/kira/setup.sh from env/setup.env (KIRA_DOMAIN, KIRA_ALLOWED_IPS, KIRA_LANGUAGE).
+# Edited by hand, setup.sh keeps the file and writes its own version to kira.caddy.new. Optional routes: kira.d/*.caddy
+$(redirect_block "$DOMAIN")
 
 https://$DOMAIN {
-	# Access from fixed IPs only: enable both lines and enter the IPs
-	#@blocked not client_ip 192.0.2.10 198.51.100.0/24
-	#respond @blocked 404
 	encode zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -1800,16 +1871,27 @@ https://$DOMAIN {
 	request_body {
 		max_size 50MB
 	}
-	# interface language = KIRA_LANGUAGE (LibreChat otherwise follows the browser language): the cookie "lang" is
-	# only set while the browser has none – users can still switch the language in the settings
-	@nolang not header_regexp Cookie (^|;\s*)lang=
-	header @nolang +Set-Cookie "lang=$UI_LANG; Path=/; Max-Age=31536000; SameSite=Lax; Secure"
-	# additional routes of optional components (setup.sh): sites/kira.d/*.caddy
-	import /etc/caddy/sites/kira.d/*.caddy
-	reverse_proxy librechat:3080
+	# route: the lines below run in this order – the IP check (KIRA_ALLOWED_IPS) also covers the optional routes
+	# (Caddy would otherwise run their "handle" blocks before a "respond")
+	route {
+$(allow_block "$KA" 404 "		")
+		# interface language = KIRA_LANGUAGE (LibreChat otherwise follows the browser language): the cookie "lang"
+		# is only set while the browser has none – users can still switch the language in the settings
+		@nolang not header_regexp Cookie (^|;\s*)lang=
+		header @nolang +Set-Cookie "lang=$UI_LANG; Path=/; Max-Age=31536000; SameSite=Lax; Secure"
+		# additional routes of optional components (setup.sh): sites/kira.d/*.caddy
+		import /etc/caddy/sites/kira.d/*.caddy
+		reverse_proxy librechat:3080
+	}
 }
 EOF
-  info "sites/kira.caddy created for $DOMAIN."
+)
+if ! managed_site kira.caddy "$(printf '%s\n' "$kira_site" | sed '/route {$/{n;/^$/d;}')"; then
+  # kept because edited by hand: at least the interface language follows KIRA_LANGUAGE
+  if grep -q '+Set-Cookie "lang=' "$SITES/kira.caddy" && ! grep -q "lang=$UI_LANG;" "$SITES/kira.caddy"; then
+    sed -i "s/+Set-Cookie \"lang=[A-Za-z-]*;/+Set-Cookie \"lang=$UI_LANG;/" "$SITES/kira.caddy"
+    info "sites/kira.caddy: interface language $UI_LANG."
+  fi
 fi
 # routes of optional components inside the KIRA site (imported by kira.caddy)
 mkdir -p "$SITES/kira.d"
@@ -1846,39 +1928,42 @@ EOF
 else
   rm -f "$SITES/kira.d/docs.caddy"
 fi
+
+# Onyx (admin interface of the intranet search) – admins only: Onyx has open sign-up, the first account becomes admin
+onyx_site=""
 if is_true ONYX_ENABLED; then
   OD=$(setup_get ONYX_DOMAIN)
+  # earlier versions moved the file to onyx.caddy.off when Onyx was switched off – take it back over
   if [ -f "$SITES/onyx.caddy.off" ] && [ ! -f "$SITES/onyx.caddy" ]; then mv "$SITES/onyx.caddy.off" "$SITES/onyx.caddy"; fi
-  if [ -f "$SITES/onyx.caddy" ]; then info "sites/onyx.caddy exists – unchanged."; else
-    cat > "$SITES/onyx.caddy" <<EOF
-# Onyx (admin interface of the intranet search) – generated by setup.sh, freely editable afterwards
-http://$OD {
-	redir https://$OD{uri} permanent
-}
+  onyx_site=$(cat <<EOF
+# Onyx (admin interface of the intranet search) – generated by /opt/kira/setup.sh from env/setup.env
+# (ONYX_DOMAIN, ONYX_ALLOWED_IPS). Edited by hand, setup.sh keeps the file and writes its own version to onyx.caddy.new.
+$(redirect_block "$OD")
 
 https://$OD {
-	# admins only (ONYX_ALLOWED_IPS): Onyx has open sign-up, the first account becomes admin
-	@blocked not client_ip $(setup_get ONYX_ALLOWED_IPS)
-	respond @blocked 404
-$SEC_HEADERS
+$(allow_block "$(setup_get ONYX_ALLOWED_IPS)" 404)
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
 	reverse_proxy onyx-nginx:80
 }
 EOF
-    info "sites/onyx.caddy created for $OD."
-  fi
-elif [ -f "$SITES/onyx.caddy" ]; then
-  mv "$SITES/onyx.caddy" "$SITES/onyx.caddy.off"; info "Onyx off – sites/onyx.caddy moved to onyx.caddy.off."
+)
 fi
+managed_site onyx.caddy "$onyx_site" || true
 
+# LLM API (OpenAI-compatible access for external applications): allowed IPs only, OpenAI-compatible endpoints only
 LD=$(setup_get LLM_API_DOMAIN)
-if [ -n "$LD" ] && [ ! -f "$SITES/llm.caddy" ]; then
-  cat > "$SITES/llm.caddy" <<EOF
-# LLM API (OpenAI-compatible access for external applications) – generated by setup.sh, freely editable afterwards.
-# Allowed IPs only, OpenAI-compatible endpoints only; management (/api/*), web interface and /health are blocked.
-# Access additionally requires the service's own virtual key (VK_EXT_<NAME> from /opt/bifrost/env/bifrost.env).
-http://$LD {
-	redir https://$LD{uri} permanent
-}
+llm_site=""
+if [ -n "$LD" ]; then
+  llm_site=$(cat <<EOF
+# LLM API (OpenAI-compatible access for external applications) – generated by /opt/kira/setup.sh from env/setup.env
+# (LLM_API_DOMAIN, LLM_API_ALLOWED_IPS; empty domain = file removed). Management (/api/*), web interface and /health
+# are blocked. Access additionally requires the service's own virtual key (VK_EXT_<NAME> in /opt/bifrost/env/bifrost.env).
+$(redirect_block "$LD")
 
 https://$LD {
 	header {
@@ -1900,16 +1985,18 @@ https://$LD {
 	}
 }
 EOF
-  info "sites/llm.caddy created for $LD."
+)
 fi
+managed_site llm.caddy "$llm_site" || true
 
+# Bifrost web interface from outside – 1. allowed IPs only  2. Bifrost login
 BD=$(setup_get BIFROST_UI_DOMAIN)
-if [ -n "$BD" ] && [ ! -f "$SITES/bifrost.caddy" ]; then
-  cat > "$SITES/bifrost.caddy" <<EOF
-# Bifrost web interface from outside – generated by setup.sh. Protection: 1. allowed IPs only  2. Bifrost login
-http://$BD {
-	redir https://$BD{uri} permanent
-}
+bifrost_site=""
+if [ -n "$BD" ]; then
+  bifrost_site=$(cat <<EOF
+# Bifrost web interface from outside – generated by /opt/kira/setup.sh from env/setup.env (BIFROST_UI_DOMAIN,
+# BIFROST_UI_ALLOWED_IPS). Protection: 1. allowed IPs only  2. Bifrost login
+$(redirect_block "$BD")
 
 https://$BD {
 	header {
@@ -1927,8 +2014,9 @@ https://$BD {
 	}
 }
 EOF
-  info "sites/bifrost.caddy created for $BD."
+)
 fi
+managed_site bifrost.caddy "$bifrost_site" || true
 
 if [ ! -f "$SITES/bifrost-ui-local.caddy" ]; then
   cat > "$SITES/bifrost-ui-local.caddy" <<'EOF'
@@ -2223,12 +2311,12 @@ fi
 
 # ---------------------------------------------------------------- 12. Start
 section "Start"
+# LibreChat connects its MCP servers (intranet, document search) when it starts – those stacks start before it
 STACKS=(bifrost websearch)
 is_true CODE_INTERPRETER && STACKS+=(codeinterpreter)
-STACKS+=(kira)
 is_true ONYX_ENABLED && STACKS+=(onyx)
 is_true DOCS_ENABLED && STACKS+=(docs)
-STACKS+=(caddy)
+STACKS+=(kira caddy)
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = "true" ]; }
 groups_pending() {   # agents per group: plan differs from the last applied state
   local plan=$KIRA/config/agent-groups.json state=$KIRA/config/agent-groups.state.json
@@ -2241,7 +2329,11 @@ groups_pending() {   # agents per group: plan differs from the last applied stat
 }
 
 info "Order: ${STACKS[*]}. Alternatively paste /opt/<stack>/docker-compose.yml into Portainer for each stack."
-ask_yesno START "Pull and start (or update) the stacks now with docker compose?"
+if [ "$UPDATE" = true ]; then
+  ask_yesno START "Pull newer images and start the stacks now with docker compose (--update)?"
+else
+  ask_yesno START "Start (or update) the stacks now with docker compose? (images only if missing; newer ones: setup.sh --update)"
+fi
 if [ "$START" = true ]; then
   for s in "${STACKS[@]}"; do
     if [ "$s" = codeinterpreter ]; then
@@ -2254,9 +2346,11 @@ if [ "$START" = true ]; then
         bash "$CA" build || die "build of the code interpreter failed – details above (codeinterpreter/README.md)."
         echo "$CODE_VERSION" > "$stamp"
       fi
-      info "--- codeinterpreter: pulling images"
-      bash "$CA" pull redis minio \
-        || die "images of the code interpreter could not be pulled (REDIS_IMAGE/MINIO_IMAGE in $CODEI/env/versions.env)."
+      if [ "$UPDATE" = true ]; then
+        info "--- codeinterpreter: pulling images (--update)"
+        bash "$CA" pull redis minio \
+          || die "images of the code interpreter could not be pulled (REDIS_IMAGE/MINIO_IMAGE in $CODEI/env/versions.env)."
+      fi
       info "--- codeinterpreter: starting"
       bash "$CA" up -d --no-build --remove-orphans || die "starting the code interpreter failed – bash $CA logs"
       # delete files in its storage after 2 days (it only uses them for 24 h; the results are stored in LibreChat)
@@ -2266,17 +2360,21 @@ if [ "$START" = true ]; then
       continue
     fi
     f=/opt/$s/docker-compose.yml
-    info "--- $s: pulling images"
-    if [ "$s" = bifrost ] && is_true PRIVACY_GUARD; then
-      docker compose -f "$f" pull db || die "images for $s could not be pulled – check the tag in /opt/$s/env/versions.env."
-    elif [ "$s" = docs ]; then
-      # kira/docs is built locally (11c) – only the login service comes from a registry
-      docker compose -f "$f" pull docs-login || die "image of the login service could not be pulled – OAUTH2_PROXY_TAG in /opt/docs/env/versions.env."
-    else
-      docker compose -f "$f" pull || die "images for $s could not be pulled – check the tag in /opt/$s/env/versions.env."
+    # without --update, "up" pulls only missing images (a new tag in versions.env); with it, newer ones as well
+    if [ "$UPDATE" = true ]; then
+      info "--- $s: pulling images (--update)"
+      if [ "$s" = bifrost ] && is_true PRIVACY_GUARD; then
+        docker compose -f "$f" pull db || die "images for $s could not be pulled – check the tag in /opt/$s/env/versions.env."
+      elif [ "$s" = docs ]; then
+        # kira/docs is built locally (11c) – only the login service comes from a registry
+        docker compose -f "$f" pull docs-login || die "image of the login service could not be pulled – OAUTH2_PROXY_TAG in /opt/docs/env/versions.env."
+      else
+        docker compose -f "$f" pull || die "images for $s could not be pulled – check the tag in /opt/$s/env/versions.env."
+      fi
     fi
     info "--- $s: starting"
-    docker compose -f "$f" up -d --remove-orphans || die "starting $s failed – docker compose -f $f logs"
+    docker compose -f "$f" up -d --remove-orphans \
+      || die "starting $s failed (image missing? check the tag in /opt/$s/env/versions.env) – docker compose -f $f logs"
   done
   # Configuration files change without the container being recreated – reload them explicitly
   if [ "$HASH_BIFROST_BEFORE" != "$HASH_BIFROST_AFTER" ] && running bifrost; then
@@ -2294,7 +2392,8 @@ if [ "$START" = true ]; then
   done
   if [ "$HASH_CADDY_BEFORE" != "$HASH_CADDY_AFTER" ] && running caddy; then
     info "Caddy configuration changed – reloading."
-    docker exec caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null || warn "caddy reload failed – docker logs caddy"
+    docker exec caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null \
+      || warn "Caddy refused the new configuration and keeps the old one – it would not start with it after a restart. Details: docker exec caddy caddy validate --config /etc/caddy/Caddyfile (files in $SITES)"
   fi
   if ! is_true ONYX_ENABLED && running onyx-api; then
     info "Note: Onyx is off but still running – stop it with: docker compose -f /opt/onyx/docker-compose.yml down"
