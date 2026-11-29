@@ -24,6 +24,7 @@ def tr(de, en):
     return en if EN else de
 dec = collections.Counter(); cats = collections.defaultdict(collections.Counter); mode = set(); failed = 0
 below = collections.Counter()   # single weak privacy indicators (e.g. a name alone) – not acted on
+sbelow = collections.Counter()  # safety findings below the strictness (GUARD_SAFETY_LEVEL) – only counted
 for line in sys.stdin:
     f = dict(re.findall(r"(\w+)=(\S+)", line))
     if "decision" not in f:
@@ -35,19 +36,21 @@ for line in sys.stdin:
     for c in f.get("below", "-").split(","):
         if c and c != "-":
             below[c] += 1
-    src = f.get("categories", "-")
-    if d == "refuse" and f.get("safety") == "unsafe":
-        src = f.get("safety_categories", "-")
-    elif d == "local":   # light or medium safety findings are answered locally as well
-        src += "," + f.get("safety_categories", "-")
+    for c in f.get("safety_below", "-").split(","):
+        if c and c != "-":
+            sbelow[c] += 1
+    src = f.get("categories", "-")   # a refusal lists the refused safety categories here
+    if d == "local":   # safety findings answered locally by the strictness
+        src += "," + ",".join(c for c in f.get("safety_categories", "-").split(",")
+                              if c not in f.get("safety_below", "-").split(","))
     for c in sorted(set(src.split(","))):
         if c and c != "-":
             cats[d][c] += 1
-names = {"external": tr("Nach außen (sauber)", "Sent out (clean)"),
-         "local": tr("Lokal beantwortet (Datenschutz, leichte/mittlere Sicherheitsbefunde)",
-                     "Answered locally (privacy, light/medium safety findings)"),
-         "refuse": tr("Abgelehnt (schwere Sicherheitsbefunde, Bilder/Sprache mit Daten)",
-                      "Refused (severe safety findings, images/speech with data)")}
+names = {"external": tr("Nach außen (kein Treffer)", "Sent out (no hit)"),
+         "local": tr("Lokal beantwortet (Datenschutz, Sicherheitsbefunde nach Strenge)",
+                     "Answered locally (privacy, safety findings by strictness)"),
+         "refuse": tr("Abgelehnt (Sicherheitsbefunde nach Strenge, Bilder/Sprache mit Daten)",
+                      "Refused (safety findings by strictness, images/speech with data)")}
 total = sum(dec.values())
 if not total:
     print(tr("Keine Anfragen im Zeitraum.", "No requests in this period.")); sys.exit()
@@ -56,9 +59,9 @@ if any(m.startswith("observe") for m in mode):
     out.append(tr("Modus: beobachten – es wurde nichts umgeleitet, nur gezählt, was passiert wäre.",
                   "Mode: observe – nothing was redirected, only counted what would have happened."))
 if any(m.startswith("inform") for m in mode):
-    out.append(tr("Modus: informieren – schwere Befunde wurden abgelehnt, sonst hat das Modell des Agenten geantwortet "
+    out.append(tr("Modus: informieren – was die Strenge ablehnt, wurde abgelehnt, sonst hat das Modell des Agenten geantwortet "
                   "und die Nutzer bekamen einen Hinweis; die Zahlen zu \"lokal\" zeigen, was im Modus enforce passiert wäre.",
-                  "Mode: inform – severe findings were refused, otherwise the agent model answered and the users got a "
+                  "Mode: inform – what the strictness refuses was refused, otherwise the agent model answered and the users got a "
                   "notice; the \"local\" counts show what mode enforce would have done."))
 if any(m.endswith("-test") for m in mode):
     out.append(tr("Testbetrieb: \"lokal beantwortet\" hat das Modell des Agenten statt eines lokalen Modells.",
@@ -69,6 +72,9 @@ for d in ("external", "local", "refuse"):
 if below:
     out.append(tr("Nur ein Indiz, kein Treffer", "Only one indicator, no hit") + ": " +
                ", ".join(f"{c} {n}" for c, n in below.most_common()))
+if sbelow:
+    out.append(tr("Sicherheitsbefund unter der Strenge, nur gezählt", "Safety finding below the strictness, only counted") + ": " +
+               ", ".join(f"{c} {n}" for c, n in sbelow.most_common()))
 out.append(tr("Prüfung fehlgeschlagen (lokal beantwortet)", "Check failed (answered locally)") + f": {failed}")
 out.append(tr("Gesamt", "Total") + f": {total}")
 print("\n".join(out))

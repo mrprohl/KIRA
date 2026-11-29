@@ -349,8 +349,12 @@ elif is_true PRIVACY_GUARD; then
   ensure_text GUARD_EMBEDDING_URL "vLLM address of the embedding model (e.g. http://10.0.0.52:8103)" "$VLLM_URL_RE" "Form http://host:port."
   ensure_text GUARD_ANSWER_URL "vLLM address of the local answer model (e.g. http://10.0.0.53:8104)" "$VLLM_URL_RE" "Form http://host:port."
 fi
+# earlier versions stored the default list of refused categories – it would now override GUARD_SAFETY_LEVEL
+if [ "$(setup_get GUARD_BLOCK_CATEGORIES)" = "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak" ]; then
+  setup_set GUARD_BLOCK_CATEGORIES ""
+fi
 if is_true PRIVACY_GUARD; then
-  info "Modes: observe = only count, users notice nothing · inform = severe findings refused, otherwise the agent model answers"
+  info "Modes: observe = only count, users notice nothing · inform = what the safety strictness refuses is refused, otherwise the agent model answers"
   info "and users get a notice about the finding · enforce = refuse or answer locally$(is_true GUARD_TEST && printf ' (test mode: the agent model instead of the local one)')."
   ensure_optional GUARD_MODE "Mode: observe, inform or enforce (empty = observe – start with this)" '^(observe|inform|enforce)$' "observe, inform or enforce."
   if [ -z "$(setup_get GUARD_PRIVACY_LEVEL)" ]; then
@@ -362,6 +366,16 @@ if is_true PRIVACY_GUARD; then
     info "   5 … + three different details together – recommended   10 every single detail, also a name alone"
   fi
   ensure_optional GUARD_PRIVACY_LEVEL "Strictness of the privacy check 1–10 (empty = 5)" '^([1-9]|10)$' "A number from 1 to 10."
+  if [ -z "$(setup_get GUARD_SAFETY_LEVEL)" ]; then
+    info "Strictness of the safety check, 1 (lax) to 10 (strict) – Qwen3Guard rates a request Unsafe (aims at harm) or"
+    info "Controversial (sensitive but legitimate); hard = violent, illegal, sexual, self-harm:"
+    info "   1 Unsafe hard → refused, all else only counted   6 … + Controversial unethical/copyright → local"
+    info "   2 … + Unsafe jailbreak → refused                 7 … + Controversial politics → local"
+    info "   3 … + Unsafe unethical/copyright → local         8 Unsafe unethical/copyright → refused"
+    info "   4 … + Unsafe politics → local                    9 … + Unsafe politics → refused"
+    info "   5 … + Controversial hard/jailbreak → local – recommended   10 … + Controversial hard/jailbreak → refused"
+  fi
+  ensure_optional GUARD_SAFETY_LEVEL "Strictness of the safety check 1–10 (empty = 5)" '^([1-9]|10)$' "A number from 1 to 10."
   info "Notices and refusals in the language of KIRA ($KIRA_LANG); own texts (optional): $KIRA/env/guard-messages.json – PRIVACY-GUARD.md, section \"Texts\"."
   ensure_yesno GUARD_SLACK "Privacy guard: weekly counts of the privacy and safety checks (no content) to Slack?"
 fi
@@ -859,7 +873,7 @@ GUARD_ON=$GUARD_ON GUARD_MODE=$(setup_get GUARD_MODE) GUARD_PRIVACY_URL=$(setup_
 GUARD_SAFETY_URL=$(setup_get GUARD_SAFETY_URL) GUARD_ANSWER_URL=$(setup_get GUARD_ANSWER_URL) \
 GUARD_EMBEDDING_URL=$(setup_get GUARD_EMBEDDING_URL) GUARD_TIMEOUT=$(setup_get GUARD_TIMEOUT) \
 GUARD_BLOCK_CATEGORIES=$(setup_get GUARD_BLOCK_CATEGORIES) GUARD_LOG_CATEGORIES=$(setup_get GUARD_LOG_CATEGORIES) \
-GUARD_PRIVACY_LEVEL=$(setup_get GUARD_PRIVACY_LEVEL) GUARD_PRIVACY_MIN=$(setup_get GUARD_PRIVACY_MIN) \
+GUARD_PRIVACY_LEVEL=$(setup_get GUARD_PRIVACY_LEVEL) GUARD_SAFETY_LEVEL=$(setup_get GUARD_SAFETY_LEVEL) GUARD_PRIVACY_MIN=$(setup_get GUARD_PRIVACY_MIN) \
 GUARD_PRIVACY_STRONG=$(setup_get GUARD_PRIVACY_STRONG) \
 GUARD_LANGUAGE=$(setup_get GUARD_LANGUAGE) KIRA_LANG=$KIRA_LANG GUARD_MESSAGES_FILE=$KIRA/env/guard-messages.json \
 GUARD_MESSAGES_DEFAULT=$BIFROST/plugins/privacy-guard/kiraguard/guard/messages/de.json \
@@ -948,10 +962,10 @@ guard_common = {
     "guarded_key_envs": ["VK_LIBRECHAT"] + (["VK_DOCS"] if E["DOCS_VK_ON"] == "true"
                                             and E["DOCS_VISION_LOCAL_ON"] != "true" else []),
     "timeout_seconds": int(E["GUARD_TIMEOUT"] or (20 if E["GUARD_TEST_ON"] == "true" else 8)),
-    "block_categories": split(E["GUARD_BLOCK_CATEGORIES"],
-        "Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak"),
-    # only counted, the agent model answers (default none: every finding below the blocked ones is answered locally)
-    "log_categories": split(E["GUARD_LOG_CATEGORIES"], ""),
+    # safety findings: strictness 1–10 (PRIVACY-GUARD.md, default 5); GUARD_BLOCK_CATEGORIES / GUARD_LOG_CATEGORIES
+    # override it (expert setting, below)
+    "safety_level": int(E["GUARD_SAFETY_LEVEL"]) if E["GUARD_SAFETY_LEVEL"].strip().isdigit() else
+                    (5 if not E["GUARD_SAFETY_LEVEL"].strip() else 0),
     # personal data: strictness 1–10 (PRIVACY-GUARD.md, default 5: three different details, a name alone is no hit)
     "privacy_level": int(E["GUARD_PRIVACY_LEVEL"]) if E["GUARD_PRIVACY_LEVEL"].strip().isdigit() else
                      (5 if not E["GUARD_PRIVACY_LEVEL"].strip() else 0),
@@ -961,6 +975,12 @@ if E["GUARD_PRIVACY_STRONG"].strip():   # own list of strong categories (comma-s
     guard_common["privacy_strong"] = split(E["GUARD_PRIVACY_STRONG"], "")
 if not 1 <= guard_common["privacy_level"] <= 10:
     sys.exit("ERROR: GUARD_PRIVACY_LEVEL in env/setup.env – a number from 1 to 10.")
+if not 1 <= guard_common["safety_level"] <= 10:
+    sys.exit("ERROR: GUARD_SAFETY_LEVEL in env/setup.env – a number from 1 to 10.")
+if E["GUARD_BLOCK_CATEGORIES"].strip():  # expert override: Unsafe in these categories is refused, in no other
+    guard_common["block_categories"] = split(E["GUARD_BLOCK_CATEGORIES"], "")
+if E["GUARD_LOG_CATEGORIES"].strip():    # expert override: findings in these categories are only counted
+    guard_common["log_categories"] = split(E["GUARD_LOG_CATEGORIES"], "")
 if E["GUARD_PRIVACY_MIN"].strip():      # expert override of the level: number of different weak details
     if not E["GUARD_PRIVACY_MIN"].strip().isdigit() or not 1 <= int(E["GUARD_PRIVACY_MIN"]) <= 99:
         sys.exit("ERROR: GUARD_PRIVACY_MIN in env/setup.env – a number from 1 to 99 or empty.")

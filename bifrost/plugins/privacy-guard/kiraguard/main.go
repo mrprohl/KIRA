@@ -44,8 +44,8 @@ func Init(config any) error {
 	if lang == "" {
 		lang = "de"
 	}
-	fmt.Fprintf(os.Stderr, "privacy-guard: active, mode=%s, language=%s, privacy=%s %s, safety=%s %s, %s\n",
-		cfg.Mode, lang, cfg.PrivacyBackend, cfg.PrivacyModel, cfg.SafetyBackend, cfg.SafetyModel, answers)
+	fmt.Fprintf(os.Stderr, "privacy-guard: active, mode=%s, language=%s, privacy=%s %s level %d, safety=%s %s level %d, %s\n",
+		cfg.Mode, lang, cfg.PrivacyBackend, cfg.PrivacyModel, cfg.PrivacyLevel, cfg.SafetyBackend, cfg.SafetyModel, cfg.SafetyLevel, answers)
 	return nil
 }
 

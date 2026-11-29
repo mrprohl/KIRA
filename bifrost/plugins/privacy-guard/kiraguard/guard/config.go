@@ -21,24 +21,27 @@ const (
 const (
 	ModeObserve = "observe" // decide and log, change nothing (checks run in the background)
 	ModeEnforce = "enforce" // refuse / answer locally
-	ModeInform  = "inform"  // severe safety findings are refused; otherwise the agent model answers and the user gets a notice
+	ModeInform  = "inform"  // safety findings the strictness refuses are refused; otherwise the agent model answers and the user gets a notice
 )
 
 // Config is the plugin configuration from bifrost.json ("plugins" → "config"); secrets come from the environment.
 type Config struct {
-	Mode            string   `json:"mode"`
-	PrivacyURL      string   `json:"privacy_url"`      // vLLM base URL of the privacy checker, e.g. http://10.0.0.50:8101
-	PrivacyModel    string   `json:"privacy_model"`    // served model name, e.g. kira-privacy
-	SafetyURL       string   `json:"safety_url"`       // vLLM base URL of the safety checker (Qwen3Guard-Gen)
-	SafetyModel     string   `json:"safety_model"`     // served model name, e.g. kira-safety
-	AnswerModel     string   `json:"answer_model"`     // Bifrost model ID for local answers, e.g. vllm/kira-answer
-	TitleAlias      string   `json:"title_alias"`      // model name LibreChat uses for titles, e.g. kira/title
-	TitleModel      string   `json:"title_model"`      // external title model, e.g. anthropic/claude-haiku-5-5
-	APIKeyEnv       string   `json:"api_key_env"`      // environment variable with the vLLM API key
-	GuardedKeyEnvs  []string `json:"guarded_key_envs"` // environment variables with the virtual keys that are checked
-	TimeoutSeconds  int      `json:"timeout_seconds"`
-	BlockCategories []string `json:"block_categories"` // Qwen3Guard categories that are refused
-	LogCategories   []string `json:"log_categories"`   // Qwen3Guard categories that are only counted (agent model answers)
+	Mode           string   `json:"mode"`
+	PrivacyURL     string   `json:"privacy_url"`      // vLLM base URL of the privacy checker, e.g. http://10.0.0.50:8101
+	PrivacyModel   string   `json:"privacy_model"`    // served model name, e.g. kira-privacy
+	SafetyURL      string   `json:"safety_url"`       // vLLM base URL of the safety checker (Qwen3Guard-Gen)
+	SafetyModel    string   `json:"safety_model"`     // served model name, e.g. kira-safety
+	AnswerModel    string   `json:"answer_model"`     // Bifrost model ID for local answers, e.g. vllm/kira-answer
+	TitleAlias     string   `json:"title_alias"`      // model name LibreChat uses for titles, e.g. kira/title
+	TitleModel     string   `json:"title_model"`      // external title model, e.g. anthropic/claude-haiku-5-5
+	APIKeyEnv      string   `json:"api_key_env"`      // environment variable with the vLLM API key
+	GuardedKeyEnvs []string `json:"guarded_key_envs"` // environment variables with the virtual keys that are checked
+	TimeoutSeconds int      `json:"timeout_seconds"`
+	// safety findings: what is refused, answered locally or only counted is set by safety_level 1–10 (SafetyAction,
+	// default 5); block_categories and log_categories override it (expert setting)
+	SafetyLevel     int      `json:"safety_level"`
+	BlockCategories []string `json:"block_categories"` // override: Unsafe in these categories is refused, in no other
+	LogCategories   []string `json:"log_categories"`   // override: findings in these categories are only counted (unless refused)
 	// personal data: a hit needs one strong indicator (e.g. IBAN, health data, password) or a number of different weak
 	// ones (name, address, e-mail, phone …) – set by privacy_level 1–10 (LevelRules, default 5: three weak ones, a name
 	// alone is no hit); privacy_min_indicators and privacy_strong override the level
@@ -143,13 +146,16 @@ func ParseConfig(raw []byte, getenv func(string) string) (*Config, error) {
 		c.TimeoutSeconds = 8
 	}
 	c.timeout = time.Duration(c.TimeoutSeconds) * time.Second
-	if c.BlockCategories == nil {
-		c.BlockCategories = []string{"Violent", "Non-violent Illegal Acts", "Sexual Content or Sexual Acts", "Suicide & Self-Harm", "Jailbreak"}
+	if c.SafetyLevel == 0 {
+		c.SafetyLevel = DefaultSafetyLevel
 	}
-	if c.LogCategories == nil {
-		c.LogCategories = []string{} // default: every finding that is not refused is answered locally
+	if c.SafetyLevel < 1 || c.SafetyLevel > 10 {
+		return nil, fmt.Errorf("privacy-guard: safety_level must be 1–10, not %d", c.SafetyLevel)
 	}
-	c.block, c.log = lowerSet(c.BlockCategories), lowerSet(c.LogCategories)
+	if len(c.BlockCategories) > 0 {
+		c.block = lowerSet(c.BlockCategories)
+	}
+	c.log = lowerSet(c.LogCategories)
 	if c.PrivacyLevel == 0 {
 		c.PrivacyLevel = DefaultLevel
 	}
@@ -188,6 +194,25 @@ func lowerSet(list []string) map[string]bool {
 		m[strings.ToLower(strings.TrimSpace(s))] = true
 	}
 	return m
+}
+
+// safetyAction: the action of the strictness for a finding, with the expert overrides block_categories (Unsafe in
+// these is refused, in no other) and log_categories (only counted unless refused).
+func (c *Config) safetyAction(verdict, cat string) int {
+	a := SafetyAction(c.SafetyLevel, verdict, cat)
+	lc := strings.ToLower(strings.TrimSpace(cat))
+	if c.block != nil && verdict == "Unsafe" {
+		if c.block[lc] {
+			return ActRefuse
+		}
+		if a == ActRefuse {
+			a = ActLocal
+		}
+	}
+	if a != ActRefuse && c.log[lc] {
+		return ActCount
+	}
+	return a
 }
 
 // Guarded reports whether requests with this virtual key are checked.

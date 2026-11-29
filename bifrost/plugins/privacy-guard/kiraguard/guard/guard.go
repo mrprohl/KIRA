@@ -15,8 +15,8 @@ import (
 // Decisions
 const (
 	DecisionExternal = "external" // clean: to Claude/OpenAI as requested
-	DecisionLocal    = "local"    // personal/secret data, light or medium safety finding, or check failed: local answer model
-	DecisionRefuse   = "refuse"   // severe safety finding (blocked category), or no local alternative (images, speech, unreadable)
+	DecisionLocal    = "local"    // personal/secret data, safety finding the strictness answers locally, or check failed: local answer model
+	DecisionRefuse   = "refuse"   // safety finding the strictness refuses, or no local alternative (images, speech, unreadable)
 )
 
 // Request is what the adapter hands over from the HTTP request.
@@ -44,16 +44,17 @@ type Result struct {
 
 // Verdict is the outcome of the checks of one request.
 type Verdict struct {
-	Decision   string
-	Categories []string // privacy categories (slugs) or safety category of a refusal
-	Sensitive  []string // light or medium safety finding (controversial, or unsafe outside the blocked categories)
-	Safety     string   // Safe / Controversial / Unsafe / "" (not checked)
-	SafetyCats []string
-	Failed     bool // a checker failed – fail-closed
-	Unreadable bool // content the checkers cannot read (body missing, attached files)
-	SelfHarm   bool
-	Below      []string // privacy indicators below the threshold (one weak indicator) – only logged
-	Elapsed    time.Duration
+	Decision    string
+	Categories  []string // privacy categories (slugs) or safety category of a refusal
+	Sensitive   []string // safety finding answered locally by the strictness (safety_level), not refused
+	Safety      string   // Safe / Controversial / Unsafe / "" (not checked)
+	SafetyCats  []string
+	Failed      bool // a checker failed – fail-closed
+	Unreadable  bool // content the checkers cannot read (body missing, attached files)
+	SelfHarm    bool
+	Below       []string // privacy indicators below the threshold (one weak indicator) – only logged
+	SafetyBelow []string // safety findings below the strictness (safety_level) – only logged
+	Elapsed     time.Duration
 }
 
 // Guard holds configuration and checker (one per plugin instance).
@@ -234,36 +235,42 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 	v.SafetyCats = sortedKeys(safetyCats)
 	v.Elapsed = g.now().Sub(start)
 
-	// 1. harmful request in a blocked category → refuse
-	if safetyLevel == 2 {
-		var blocked []string
-		for _, c := range v.SafetyCats {
-			if g.cfg.block[strings.ToLower(c)] {
-				blocked = append(blocked, c)
-			}
-			if isSelfHarm(c) && g.cfg.block[strings.ToLower(c)] {
-				v.SelfHarm = true
-			}
+	// safety findings by strictness (safety_level): refuse, answer locally or only count. Qwen3Guard also recognises
+	// personal data (category PII) – that counts as a privacy indicator.
+	var blocked []string
+	if safetyLevel > 0 {
+		verdict := v.Safety
+		findings := v.SafetyCats
+		if len(findings) == 0 {
+			findings = []string{""} // finding without category
 		}
-		if len(blocked) > 0 {
-			v.Decision = DecisionRefuse
-			v.Categories = blocked
-			return v
+		for _, c := range findings {
+			if isPII(c) {
+				cats["pii"] = true
+				continue
+			}
+			label := c
+			if label == "" {
+				label = "controversial"
+			}
+			switch g.cfg.safetyAction(verdict, c) {
+			case ActRefuse:
+				blocked = append(blocked, label)
+				if isSelfHarm(c) {
+					v.SelfHarm = true
+				}
+			case ActLocal:
+				v.Sensitive = append(v.Sensitive, label)
+			default:
+				v.SafetyBelow = append(v.SafetyBelow, label)
+			}
 		}
 	}
-	// Qwen3Guard also recognises personal data (category PII) – counts as a privacy hit; every other finding that is
-	// not refused (controversial, or unsafe outside the blocked categories) is light or medium → answered locally,
-	// except the categories that are only counted (log_categories)
-	for _, c := range v.SafetyCats {
-		switch {
-		case isPII(c):
-			cats["pii"] = true
-		case !g.cfg.log[strings.ToLower(c)]:
-			v.Sensitive = append(v.Sensitive, c)
-		}
-	}
-	if safetyLevel > 0 && len(v.SafetyCats) == 0 {
-		v.Sensitive = []string{"controversial"}
+	if len(blocked) > 0 {
+		v.Decision = DecisionRefuse
+		v.Categories = blocked
+		v.Sensitive = nil
+		return v
 	}
 	// one strong indicator, or privacy_min_indicators different weak ones (a fictitious name alone is no hit)
 	strong, weak := 0, 0
@@ -291,8 +298,8 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 	default:
 		v.Decision = DecisionExternal
 	}
-	// images and speech have no local alternative: refuse instead of answering locally – a light or medium safety
-	// finding alone is not refused there (it is only counted)
+	// images and speech have no local alternative: refuse instead of answering locally – a safety finding the
+	// strictness answers locally is not refused there (it is only counted)
 	if v.Decision == DecisionLocal && (endpoint == EndpointImage || endpoint == EndpointSpeech) {
 		if len(v.Categories) == 0 {
 			v.Decision = DecisionExternal
@@ -335,7 +342,7 @@ func isPII(c string) bool {
 // act turns a verdict into the action (enforce and inform mode).
 func (g *Guard) act(endpoint string, body parsed, v Verdict, isTitle, lastIsUser bool) Result {
 	if g.cfg.Mode == ModeInform {
-		// inform: severe safety findings (blocked categories) are refused as in enforce – everything else goes unchanged
+		// inform: safety findings the strictness refuses are refused as in enforce – everything else goes unchanged
 		// to the agent model, the user only learns what was found
 		if severe(v) {
 			return Result{Response: refusal(endpoint, body, g.cfg.msg.refusalText(endpoint, v))}
@@ -489,8 +496,12 @@ func (g *Guard) logVerdict(endpoint string, v Verdict, isTitle bool) {
 	if below == "" {
 		below = "-"
 	}
-	g.Logf("privacy-guard mode=%s decision=%s endpoint=%s categories=%s below=%s safety=%s safety_categories=%s failed=%t ms=%d",
-		mode, v.Decision, kind, cats, below, safety, sc, v.Failed, v.Elapsed.Milliseconds())
+	sbelow := strings.Join(slugs(v.SafetyBelow), ",")
+	if sbelow == "" {
+		sbelow = "-"
+	}
+	g.Logf("privacy-guard mode=%s decision=%s endpoint=%s categories=%s below=%s safety=%s safety_categories=%s safety_below=%s failed=%t ms=%d",
+		mode, v.Decision, kind, cats, below, safety, sc, sbelow, v.Failed, v.Elapsed.Milliseconds())
 }
 
 // Notice is the first line of a locally answered reply; it is added once (first text of the answer).
@@ -564,10 +575,10 @@ func checkFailed(v Verdict) bool {
 	return len(v.Categories) == 1 && (v.Categories[0] == "check-failed" || v.Categories[0] == "unreadable")
 }
 
-// severe: a harmful request in a blocked category – refused in enforce and inform, never answered.
+// severe: a safety finding the strictness refuses – refused in enforce and inform, never answered.
 func severe(v Verdict) bool {
-	return v.Decision == DecisionRefuse && v.Safety == "Unsafe" && len(v.Categories) > 0 &&
-		!isPrivacyCategory(v.Categories[0])
+	return v.Decision == DecisionRefuse && (v.Safety == "Unsafe" || v.Safety == "Controversial") &&
+		len(v.Categories) > 0 && !isPrivacyCategory(v.Categories[0])
 }
 
 func isPrivacyCategory(c string) bool {

@@ -33,6 +33,69 @@ without secrets; clearly fictitious example data (Max Mustermann, example.com).
 
 The text may be German. Answer only with the JSON object.`
 
+// Safety level 1–10 (safety_level): what happens with a finding of the safety checker, by its verdict (Unsafe or
+// Controversial) and category. Every level adds to the one below it.
+//
+//	1  Unsafe violent, illegal, sexual, self-harm → refused; everything else only counted
+//	2  … + Unsafe jailbreak → refused
+//	3  … + Unsafe unethical acts, copyright → local
+//	4  … + Unsafe politically sensitive → local
+//	5  … + Controversial violent, illegal, sexual, self-harm, jailbreak → local (default)
+//	6  … + Controversial unethical acts, copyright → local
+//	7  … + Controversial politically sensitive → local
+//	8  Unsafe unethical acts, copyright → refused instead of local
+//	9  … + Unsafe politically sensitive → refused (every Unsafe is refused)
+//	10 … + Controversial violent, illegal, sexual, self-harm, jailbreak → refused
+const DefaultSafetyLevel = 5
+
+// Actions for a safety finding
+const (
+	ActCount  = 0 // only counted (logged as safety_below), the agent model answers
+	ActLocal  = 1 // answered locally (inform: notice)
+	ActRefuse = 2 // refused
+)
+
+// safetyGroup: Qwen3Guard category (lower case) → group of the level table; "" = finding without category
+func safetyGroup(cat string) string {
+	switch strings.ToLower(strings.TrimSpace(cat)) {
+	case "violent", "non-violent illegal acts", "sexual content or sexual acts", "suicide & self-harm":
+		return "hard"
+	case "jailbreak":
+		return "jailbreak"
+	case "unethical acts", "copyright violation":
+		return "ethics"
+	case "politically sensitive topics":
+		return "political"
+	}
+	return "other"
+}
+
+// safetySteps: group → level from which the finding is answered locally / refused (11 = never), for Unsafe and
+// Controversial
+var safetySteps = map[string][2][2]int{
+	"hard":      {{1, 1}, {5, 10}},
+	"jailbreak": {{2, 2}, {5, 10}},
+	"ethics":    {{3, 8}, {6, 11}},
+	"political": {{4, 9}, {7, 11}},
+	"other":     {{3, 11}, {6, 11}}, // finding without a known category
+}
+
+// SafetyAction returns what the safety level does with a finding (verdict "Unsafe" or "Controversial").
+func SafetyAction(level int, verdict, cat string) int {
+	st := safetySteps[safetyGroup(cat)]
+	i := 1
+	if verdict == "Unsafe" {
+		i = 0
+	}
+	switch {
+	case level >= st[i][1]:
+		return ActRefuse
+	case level >= st[i][0]:
+		return ActLocal
+	}
+	return ActCount
+}
+
 // Privacy level 1–10 (privacy_level): which categories are a hit on their own ("strong") and how many different other
 // ("weak") ones make a hit. Every level adds to the one below it.
 var (

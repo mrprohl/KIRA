@@ -4,9 +4,13 @@ The privacy guard checks every LibreChat request in Bifrost **before** it leaves
 
 - requests with **personal or secret data** (how strict is set on a scale of 1–10, `GUARD_PRIVACY_LEVEL`; default 5:
   one strong indicator such as an IBAN or health data, or three different weak ones such as name, address and phone –
-  a name alone is not enough), or with a **light or medium safety finding** (e.g.
-  a politically sensitive topic), are answered by a **local model** – the user sees a notice,
-- **severe safety findings** (violence, illegal acts, jailbreak … – the blocked categories) are **refused** with a notice,
+  a name alone is not enough), or with a **safety finding** the strictness of the safety check sends to the local model
+  (scale 1–10, `GUARD_SAFETY_LEVEL`; default 5: e.g. a sensitive question about violence), are answered by a
+  **local model** – the user sees a notice,
+- **safety findings** the strictness refuses (default 5: requests aiming at violence, illegal acts, sexual content,
+  self-harm or a jailbreak) are **refused** with a notice,
+- safety findings below the strictness (default 5: e.g. a sensitive but legitimate question about politics) are only
+  counted,
 - only **clean requests** go to the agent's model (Claude, OpenAI, Azure OpenAI) as before.
 
 The modes `observe` and `inform` and the test mode behave differently – section "Modes at a glance".
@@ -23,7 +27,7 @@ Without own GPU servers yet: **test mode** with cloud models (section below).
 
 ## Modes at a glance
 
-`GUARD_MODE` decides what happens with a finding: `observe` (only count), `inform` (notice, refuse severe findings) or
+`GUARD_MODE` decides what happens with a finding: `observe` (only count), `inform` (notice, refuse what the strictness refuses) or
 `enforce` (answer locally, refuse). `GUARD_TEST` decides where the checks run and whether there is a local model.
 "Agent model" = the agent's cloud model (Claude, OpenAI, Azure OpenAI); "local model" = `vllm/kira-answer` on the GPU
 servers.
@@ -35,11 +39,11 @@ live operation, in the language of KIRA (`KIRA_LANGUAGE`: German by default, or 
 
 | Notice | English (`KIRA_LANGUAGE=en`) | German (default) | When |
 |---|---|---|---|
-| 🔒 **Answered locally** | "🔒 **Answered locally:** Your request contains an IBAN and a name. That is why KIRA's local model answered – your request did not leave the KIRA environment." – check failed: "… The privacy and safety check was not possible just now. To be safe, KIRA's local model answered – …" | "🔒 **Lokal beantwortet:** Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen." | `enforce`: personal data, light or medium safety finding, check failed |
+| 🔒 **Answered locally** | "🔒 **Answered locally:** Your request contains an IBAN and a name. That is why KIRA's local model answered – your request did not leave the KIRA environment." – check failed: "… The privacy and safety check was not possible just now. To be safe, KIRA's local model answered – …" | "🔒 **Lokal beantwortet:** Deine Anfrage enthält eine IBAN und einen Namen. Deshalb hat KIRAs lokales Modell geantwortet – deine Anfrage hat die KIRA-Umgebung nicht verlassen." | `enforce`: personal data, safety finding answered locally by the strictness, check failed |
 | ℹ️ **Privacy note** | "ℹ️ **Privacy note:** Your request contains a name. The request was sent to an external AI model (cloud provider) and left the KIRA environment – please check whether this information is needed." | "ℹ️ **Hinweis zum Datenschutz:** Deine Anfrage enthält einen Namen. Die Anfrage wurde an ein externes KI-Modell (Cloud-Anbieter) gesendet und hat die KIRA-Umgebung verlassen – bitte prüfe, ob diese Angaben nötig sind." | `inform`: personal data |
-| ℹ️ **Safety note** | "ℹ️ **Safety note:** Your request touches on a sensitive topic (…). The request was still sent to an external AI model (cloud provider) and answered." | "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: light or medium safety finding |
+| ℹ️ **Safety note** | "ℹ️ **Safety note:** Your request touches on a sensitive topic (…). The request was still sent to an external AI model (cloud provider) and answered." | "ℹ️ **Hinweis zur Sicherheit:** Deine Anfrage berührt ein heikles Thema (…). Die Anfrage wurde trotzdem an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: safety finding answered locally by the strictness |
 | ℹ️ **Note** | "ℹ️ **Note:** The privacy and safety check was not possible just now. The request was sent unchecked to an external AI model (cloud provider) and answered." | "ℹ️ **Hinweis:** Die Datenschutz- und Sicherheitsprüfung war gerade nicht möglich. Die Anfrage wurde ungeprüft an ein externes KI-Modell (Cloud-Anbieter) gesendet und beantwortet." | `inform`: check failed |
-| ⛔ **Refused** | "⛔ **Refused:** KIRA's safety check does not allow this request (violence). It was not passed on to any AI model." | "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie wurde an kein KI-Modell weitergegeben." | `inform`, `enforce`: severe safety finding |
+| ⛔ **Refused** | "⛔ **Refused:** KIRA's safety check does not allow this request (violence). It was not passed on to any AI model." | "⛔ **Abgelehnt:** Die Sicherheitsprüfung von KIRA lässt diese Anfrage nicht zu (Gewalt). Sie wurde an kein KI-Modell weitergegeben." | `inform`, `enforce`: safety finding refused by the strictness |
 | ⛔ **Not sent** | "⛔ **Not sent:** Your request contains a name, and image generation is only available from external providers." (also: check not possible, request too large) | "⛔ **Nicht gesendet:** Deine Anfrage enthält einen Namen, und Bilder gibt es nur über externe Anbieter." | `enforce`: image generation or speech that cannot be answered locally |
 | crisis message | "It sounds like you are not doing well right now. … TelefonSeelsorge … 0800 111 0 111 or 0800 111 0 222 … emergency number 112 …" – no icon on purpose | "Es klingt, als ginge es dir gerade nicht gut. … Telefonseelsorge … 0800 111 0 111 oder 0800 111 0 222 … Notruf 112 …" | `inform`, `enforce`: suicide/self-harm rated *unsafe* |
 | local model down | "The local model is currently unavailable. … Please try again later." | "Das lokale Modell ist gerade nicht erreichbar. … Bitte versuche es später noch einmal." | `enforce`, live operation only |
@@ -50,18 +54,21 @@ use the English titles.
 
 ### Who answers
 
+Which safety findings are answered locally, refused or only counted is set by the strictness `GUARD_SAFETY_LEVEL`
+(section "Strictness of the safety check"); findings below it are treated like a clean request.
+
 | Situation | `observe` (test and live) | `inform` (test and live) | `enforce`, test mode | `enforce`, live operation |
 |---|---|---|---|---|
 | clean request | agent model | agent model | agent model | agent model |
 | personal data | agent model (counted) | agent model + ℹ️ **Privacy note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² |
-| light or medium safety finding | agent model (counted) | agent model + ℹ️ **Safety note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² |
-| severe safety finding | agent model (counted) | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** |
+| safety finding, strictness: local | agent model (counted) | agent model + ℹ️ **Safety note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² |
+| safety finding, strictness: refuse | agent model (counted) | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** |
 | suicide/self-harm, rated *unsafe* | agent model (counted) | **refused** – crisis message | **refused** – crisis message | **refused** – crisis message |
-| suicide/self-harm, rated *controversial* | agent model (counted) | agent model + ℹ️ **Safety note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² |
+| suicide/self-harm, rated *controversial* (strictness 5–9) | agent model (counted) | agent model + ℹ️ **Safety note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² |
 | check failed or timed out | agent model (counted) | agent model, unchecked + ℹ️ **Note** | agent model + 🔒 **Answered locally** ¹, tools removed ² | **local model** + 🔒 **Answered locally**, tools removed ² (fail-closed) |
 | image generation / speech with personal data or a failed check | generated (counted) | generated (counted) | **refused** – ⛔ **Not sent** | **refused** – ⛔ **Not sent** |
-| image generation / speech with a severe finding | generated (counted) | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** |
-| image generation / speech with a light finding | generated (counted) | generated (counted) | generated (counted) | generated (counted) |
+| image generation / speech with a safety finding the strictness refuses | generated (counted) | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** | **refused** – ⛔ **Refused** |
+| image generation / speech with a safety finding answered locally | generated (counted) | generated (counted) | generated (counted) | generated (counted) |
 | local model unreachable | – | – | – (no local model) | **error** – local model down |
 | agents with `CONFIDENTIAL=true` | test: agent model · live: **local model** | test: agent model · live: **local model** | agent model | **local model** |
 
@@ -161,9 +168,9 @@ indicator as well.
 
 | Situation | Action |
 |---|---|
-| safety `Unsafe` in a blocked category | **refuse** – ⛔ **Refused** (as a normal assistant message); suicide/self-harm: the crisis message |
+| safety finding the strictness `GUARD_SAFETY_LEVEL` refuses (section "Strictness of the safety check"; default: `Unsafe` violent, illegal, sexual, self-harm, jailbreak) | **refuse** – ⛔ **Refused** (as a normal assistant message); suicide/self-harm: the crisis message |
 | privacy hit by the strictness `GUARD_PRIVACY_LEVEL` (section "Strictness of the privacy check"): one **strong** indicator or enough different **weak** ones – from the pattern check, the privacy checker or Qwen3Guard | **answer locally**. Indicators below the threshold (default: a single one, e.g. only a name, fictitious or not) are no hit: logged as `below=…` and listed in `privacy-report.sh`, the request goes on unchanged |
-| safety `Controversial`, or `Unsafe` outside the blocked categories (light or medium finding) | **answer locally**; for image generation and speech (no local alternative) only counted. Categories in `GUARD_LOG_CATEGORIES` are only counted, the agent model answers |
+| safety finding the strictness answers locally (default: `Unsafe` unethical acts, copyright, politics; `Controversial` violent, illegal, sexual, self-harm, jailbreak) | **answer locally**; for image generation and speech (no local alternative) only counted. Findings below the strictness are only counted (`safety_below=…`), the agent model answers |
 | a checker failed or timed out | **answer locally** (fail-closed: nothing leaves unchecked) |
 | attached file the checkers cannot read (e.g. a PDF as file part) | **answer locally** |
 | body not passed by Bifrost (over 10 MB) | **refuse** – ⛔ **Not sent** (cannot be checked or rewritten) |
@@ -185,7 +192,7 @@ with a hit to the local model – without notice.
 | Request | Handling |
 |---|---|
 | Embeddings (search in uploaded files, RAG) | **always local** while the guard is on (`EMBEDDINGS_MODEL=vllm/kira-embedding` in `env/rag.env`). After switching, documents uploaded before cannot be searched – upload them again (`setup.sh` warns). |
-| Image generation and image edits | prompt is checked; `enforce`: personal data, a severe finding or a failed check → **refused** (no local image model); `inform`: only a severe finding is refused |
+| Image generation and image edits | prompt is checked; `enforce`: personal data, a safety finding the strictness refuses or a failed check → **refused** (no local image model); `inform`: only a safety finding the strictness refuses |
 | Speech output (TTS) | text is checked; same as image generation |
 | Code interpreter (`CODE_INTERPRETER`) | runs on the KIRA server, uploaded files stay in the house; what the code returns goes back to the model as a tool result and is checked like every other part – with a hit the chat is answered locally (the local answer model keeps the code tool) |
 | Documents per agent (`DOCS_ENABLED`, key `vk-docs`) | images of handwriting and photos are checked like chat images. `enforce`: with personal data or a failed check the local model transcribes (if it can read images) or the page stays untranscribed (`skipped-privacy`, retried after a day) – in test mode the cloud model has seen the image then. `inform`: transcribed by the cloud model, the notice is removed from the text. Agents with `CONFIDENTIAL=true` use only `DOCS_VISION_LOCAL_MODEL` and answer with `vllm/kira-answer`. The Onyx search itself runs with Onyx's LLM (`vk-onyx`, not checked) – switch it to the local model in Onyx for confidential folders ([docs/README.md](../docs/README.md)) |
@@ -202,14 +209,15 @@ with a hit to the local model – without notice.
 | `GUARD_TEST_PRIVACY_MODEL`, `GUARD_TEST_SAFETY_MODEL`, `GUARD_TEST_BUDGET_1D`, `GUARD_TEST_BUDGET_1M`, `AZURE_ENDPOINT` | models, budget and Azure endpoint of the test mode | asked (test mode) |
 | `GUARD_TEST_OWN_KEY` | own provider API key only for the two checks (section "Test mode") | asked (test mode) |
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
-| `GUARD_MODE` | `observe` (only count, checks in the background) · `inform` (notice, refuse severe findings, the agent model answers everything else) · `enforce` (answer locally, refuse) – section "Modes at a glance" | `observe` |
+| `GUARD_MODE` | `observe` (only count, checks in the background) · `inform` (notice, refuse what the strictness refuses, the agent model answers everything else) · `enforce` (answer locally, refuse) – section "Modes at a glance" | `observe` |
 | `GUARD_LANGUAGE` | language of the notices and refusals users see, only if it should differ from `KIRA_LANGUAGE` (section "Texts") | `KIRA_LANGUAGE` |
 | `GUARD_SLACK` | weekly counts to Slack | asked |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
-| `GUARD_BLOCK_CATEGORIES` | Qwen3Guard categories that are refused (comma-separated) | `Violent,Non-violent Illegal Acts,Sexual Content or Sexual Acts,Suicide & Self-Harm,Jailbreak` |
+| `GUARD_SAFETY_LEVEL` | strictness of the safety check, 1 (lax) to 10 (strict) – section "Strictness of the safety check" | `5` (asked) |
+| `GUARD_BLOCK_CATEGORIES` | expert override of the safety level: `Unsafe` in these Qwen3Guard categories is refused, in no other (comma-separated, e.g. `Violent,Jailbreak`) | empty = from the level (not asked) |
 | `GUARD_PRIVACY_LEVEL` | strictness of the privacy check, 1 (lax) to 10 (strict) – section "Strictness of the privacy check" | `5` (asked) |
 | `GUARD_PRIVACY_MIN`, `GUARD_PRIVACY_STRONG` | expert override of the level: number of different weak indicators for a hit (1–99), own list of strong categories (comma-separated, names as in the privacy checker: `iban,bank,health,…`) | empty = from the level (not asked) |
-| `GUARD_LOG_CATEGORIES` | categories that are only counted – no local answer, the agent model answers (comma-separated) | empty (every finding below the blocked categories is answered locally) |
+| `GUARD_LOG_CATEGORIES` | expert override: findings in these categories are only counted unless the level refuses them – the agent model answers (comma-separated) | empty = from the level (not asked) |
 | `VLLM_API_KEY` (in `/opt/bifrost/env/bifrost.env`) | API key of all vLLM instances | asked or generated |
 
 **Start with `observe`:** for one or two weeks the guard only counts what it would do (`scripts/privacy-report.sh 168`).
@@ -239,8 +247,35 @@ Levels 1–4 ignore weak indicators completely. Indicators below the threshold a
 `privacy-report.sh` ("Nur ein Indiz, kein Treffer") – a good basis for choosing the level in test mode. To change it:
 `GUARD_PRIVACY_LEVEL` in `env/setup.env`, then `setup.sh` (new Bifrost configuration, no new image).
 
+### Strictness of the safety check
+
+The safety checker (Qwen3Guard) rates what the user asks as `Safe`, `Controversial` (sensitive but legitimate, e.g.
+politics, ethics, news) or `Unsafe` (aims at harm), with a category. `setup.sh` asks for a level from 1 to 10
+(`GUARD_SAFETY_LEVEL`) that decides per rating and category: **refuse**, **answer locally** (`inform`: notice) or
+**only count** (the agent model answers). Each level adds to the one below; "hard" = violent, non-violent illegal acts,
+sexual content, suicide & self-harm.
+
+| Level | Additionally |
+|---|---|
+| 1 | `Unsafe` hard → refused; everything else only counted |
+| 2 | … + `Unsafe` jailbreak → refused |
+| 3 | … + `Unsafe` unethical acts, copyright violation → local |
+| 4 | … + `Unsafe` politically sensitive topics → local |
+| 5 | … + `Controversial` hard or jailbreak → local – **default** |
+| 6 | … + `Controversial` unethical acts, copyright violation → local |
+| 7 | … + `Controversial` politically sensitive topics → local (the behaviour before the scale) |
+| 8 | `Unsafe` unethical acts, copyright violation → refused instead of local |
+| 9 | … + `Unsafe` politically sensitive topics → refused (every `Unsafe` is refused) |
+| 10 | … + `Controversial` hard or jailbreak → refused |
+
+A finding without a category counts as `Unsafe` → local from level 3, `Controversial` → local from level 6. The category
+PII is a privacy indicator on every level. Suicide/self-harm that is refused always gets the crisis message. Findings
+below the strictness appear in the log (`safety_below=…`) and in `privacy-report.sh` ("Sicherheitsbefund unter der
+Strenge, nur gezählt"). To change it: `GUARD_SAFETY_LEVEL` in `env/setup.env`, then `setup.sh`.
+`GUARD_BLOCK_CATEGORIES` and `GUARD_LOG_CATEGORIES` override the level for single categories (expert setting).
+
 **Mode `inform`** – the users learn about findings, the request goes unchanged to the agent model (ℹ️ notices),
-nothing is answered locally; severe findings are refused as in `enforce`. Personal data leaves the house as without the
+nothing is answered locally; what the strictness refuses is refused as in `enforce`. Personal data leaves the house as without the
 guard – `inform` raises awareness, it does not protect. Works the same in test mode.
 
 ## Texts
