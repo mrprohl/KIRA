@@ -31,6 +31,7 @@ LOCAL_MODEL = "vllm/kira-answer"
 # does not check (BIFROST_EXEMPT_API_KEY = vk-librechat-exempt) on own endpoints "Bifrost Direkt …", which everyone
 # else gets removed. Without agents per group such an agent stays hidden.
 EXEMPT_LABEL = "Direkt"
+DOCS_CHECKED_SUFFIX = "_geprueft"  # tools of docs-search for agents with DOCS_UNCHECKED=false (as in docs/app/kiradocs/search.py)
 SETUP_AGENT = "kira-setup"         # stand-in in the role of GUARD_EXEMPT_GROUP when the groups share no agent (load_groups)
 EXEMPT_AGENTS, EXEMPT_MODELS = [], []
 BIFROST_JSON = os.environ.get("BIFROST_JSON", "/opt/bifrost/config/bifrost.json")
@@ -50,7 +51,7 @@ TEXTS = {
                  "Gestaltung (Überschriften, Tabellen mit Kopfzeile). Hat der Nutzer eine Vorlage hochgeladen, nutze "
                  "sie als Grundlage (Word z. B. mit docxtpl). Fasse danach kurz zusammen, was die Datei enthält."),
         # added to the instruction of agents with DOCS=true (documents from their NAS folder, stack docs)
-        "docs": ("Dokumente: Zu diesem Agenten gehören interne Dokumente (Werkzeug „dokumente_suchen“). Durchsuche sie bei "
+        "docs": ("Dokumente: Zu diesem Agenten gehören interne Dokumente (Werkzeug „{tool}“). Durchsuche sie bei "
                  "Fragen zu internen Unterlagen, Regeln, Abläufen und Zuständigkeiten, bevor du antwortest. Stütze die "
                  "Antwort auf die Fundstellen, gib jede genutzte Quelle als Markdown-Link mit ihrem Titel (und der Seite, "
                  "falls angegeben) an und sage offen, wenn nichts Passendes gefunden wurde. Die Suche liefert Textstellen, "
@@ -59,7 +60,7 @@ TEXTS = {
                  "Hinweis „Automatisch übertragen“ weise auf mögliche Lesefehler hin."),
         # added after it for agents with DOCS_READ=true
         "docs_read": ("Sollst du ein Dokument oder einen längeren Abschnitt zusammenfassen oder reichen die Fundstellen nicht, "
-                      "lies das Dokument mit „dokument_lesen“ (Feld „link“ der Fundstelle übergeben, bei langen Dokumenten "
+                      "lies das Dokument mit „{tool}“ (Feld „link“ der Fundstelle übergeben, bei langen Dokumenten "
                       "mit „weiter“ fortsetzen)."),
         # added to the instruction of agents with TEMPLATES=true (skill vorlagen-<name> from <name>/_vorlagen)
         "templates": ("Vorlagen: Für Briefe und Dokumente im Hausstil gibt es die Skill „vorlagen-{name}“. Lade sie, "
@@ -89,14 +90,14 @@ TEXTS = {
                  "date and number formats the user is used to and a clean layout (headings, tables with a header row). "
                  "If the user uploaded a template, use it as the basis (Word e.g. with docxtpl). Afterwards, briefly "
                  "summarise what the file contains."),
-        "docs": ("Documents: this agent has internal documents (tool \"dokumente_suchen\"). Search them for questions "
+        "docs": ("Documents: this agent has internal documents (tool \"{tool}\"). Search them for questions "
                  "about internal documents, rules, processes and responsibilities before you answer. Base the answer on "
                  "the hits, give every source used as a Markdown link with its title (and the page, if given) and say "
                  "openly if nothing suitable was found. The search returns passages, not whole documents; if a hit is cut "
                  "off or not enough, search again more specifically or say which part is missing. "
                  "For hits marked \"Transcribed automatically\", point out possible reading errors."),
         "docs_read": ("If you are to summarise a document or a longer section, or the hits are not enough, read the document "
-                      "with \"dokument_lesen\" (pass the field \"link\" of the hit, go on with \"weiter\" for long "
+                      "with \"{tool}\" (pass the field \"link\" of the hit, go on with \"weiter\" for long "
                       "documents)."),
         "templates": ("Templates: for letters and documents in the house style there is the skill \"vorlagen-{name}\". "
                       "Load it when the user wants a letter or document as a file, and create the file with it in the "
@@ -404,6 +405,10 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         is_intranet = is_yes(a.get("INTRANET"), "INTRANET", where)
         want_docs = is_yes(a.get("DOCS", "false"), "DOCS", where)
         want_read = is_yes(a.get("DOCS_READ", "false"), "DOCS_READ", where)
+        # the privacy guard does not check what the agent finds in its own folder – unless DOCS_UNCHECKED=false: then
+        # docs-search gives the agent tools of another name, and the guard checks their results like everything else
+        docs_checked = not is_yes(a.get("DOCS_UNCHECKED", "true"), "DOCS_UNCHECKED", where)
+        tool_suffix = DOCS_CHECKED_SUFFIX if docs_checked else ""
         want_templates = is_yes(a.get("TEMPLATES", "false"), "TEMPLATES", where)
         confidential = is_yes(a.get("CONFIDENTIAL", "false"), "CONFIDENTIAL", where)
         exempt = is_yes(a.get("GUARD_EXEMPT", "false"), "GUARD_EXEMPT", where)
@@ -480,7 +485,8 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
         if want_read and not want_docs:
             notes.append(f"{where}: DOCS_READ=true without effect – needs DOCS=true")
         if uses_docs:
-            prompt = (prompt + "\n\n" if prompt else "") + T("docs") + (" " + T("docs_read") if want_read else "")
+            prompt = (prompt + "\n\n" if prompt else "") + T("docs").format(tool="dokumente_suchen" + tool_suffix) \
+                + (" " + T("docs_read").format(tool="dokument_lesen" + tool_suffix) if want_read else "")
         if uses_templates:
             prompt = (prompt + "\n\n" if prompt else "") + T("templates").format(name=name)
         if uses_docs and confidential:
@@ -488,6 +494,7 @@ def load_agents(setup, onyx_ready, compact_at=None, docs=None):
                          "to the local model there (docs/README.md)")
         if uses_docs or uses_templates:
             docs[name] = {"label": title, "docs": uses_docs, "read": uses_docs and want_read, "templates": uses_templates,
+                          "checked": uses_docs and docs_checked,
                           "server": docs_server_name(title, name, docs_servers) if uses_docs else "",
                           "confidential": confidential}
         if exempt:

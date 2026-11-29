@@ -154,8 +154,8 @@ type Piece struct {
 	Images []string // image URLs (data: or https:)
 	Files  int      // attached files the checkers cannot read
 	Tool   string   // role tool: the name of the tool that returned this
-	// Quiet: checked and counted, but no reason to act (results of an agent's own document search with quiet_tools, and
-	// what the model wrote after them) – not part of the hash
+	// Quiet: not sent to the checkers and no reason to act (results of an agent's own document search with quiet_tools,
+	// and what the model wrote after them); only the pattern check counts what it sees
 	Quiet bool
 }
 

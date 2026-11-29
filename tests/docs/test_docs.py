@@ -26,6 +26,7 @@ sys.path.insert(0, APP)
 
 CFG = {"agents": {"writing": {"label": "Textwerkstatt", "docs": True, "read": True, "templates": True, "confidential": False},
                   "intranet": {"label": "Intranet", "docs": True, "read": False, "templates": False, "confidential": True},
+                  "members": {"label": "Mitglieder", "docs": True, "read": True, "checked": True, "templates": False, "confidential": False},
                   "code": {"label": "Code", "docs": False, "templates": True, "confidential": False}},
        "access": {"agent_groups": True, "admin_group": "kira-admins",
                   "groups": {"kira-users-it": ["kira", "code", "writing"], "kira-users-default": ["kira", "intranet"]},
@@ -333,7 +334,9 @@ class SearchTests(unittest.TestCase):
         st, _ = post(self.url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, self.auth)
         self.assertEqual(st, 202)
         # the list of tools per agent: dokument_lesen only where DOCS_READ=true
-        for agent, tools in (("writing", ["dokumente_suchen", "dokument_lesen"]), ("intranet", ["dokumente_suchen"]), ("", ["dokumente_suchen"])):
+        # … and other names for an agent whose documents the privacy guard is to check (DOCS_UNCHECKED=false)
+        for agent, tools in (("writing", ["dokumente_suchen", "dokument_lesen"]), ("intranet", ["dokumente_suchen"]), ("", ["dokumente_suchen"]),
+                             ("members", ["dokumente_suchen_geprueft", "dokument_lesen_geprueft"])):
             st, r = post(self.url, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, {**self.auth, "X-Kira-Agent": agent})
             self.assertEqual([t["name"] for t in r["result"]["tools"]], tools, agent)
         st, r = post(self.url, {"jsonrpc": "2.0", "id": 3, "method": "x"}, self.auth)
@@ -363,6 +366,17 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(call[2]["skip_query_expansion"])
         self.assertEqual(call[3], "Bearer search-key")
 
+
+    def test_checked_agent_only_by_its_own_tool_names(self):
+        """An agent with checked documents answers to …_geprueft only – by the plain name the guard would not check."""
+        head = {"X-Kira-Agent": "members", "X-Kira-Role": "ADMIN", "X-Agent-Id": ""}
+
+        def call(name, agent_head):
+            return post(self.url, {"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                                   "params": {"name": name, "arguments": {"frage": "Satzung"}}}, {**self.auth, **agent_head})[1]
+        self.assertEqual(call("dokumente_suchen", head)["error"]["code"], -32602)
+        self.assertFalse(call("dokumente_suchen_geprueft", head)["result"]["isError"])
+        self.assertEqual(call("dokumente_suchen_geprueft", dict(head, **{"X-Kira-Agent": "writing"}))["error"]["code"], -32602)
 
     def test_read_a_document(self):
         """dokument_lesen: the text docs-sync extracted, in parts, only for documents of the calling agent."""
@@ -405,10 +419,11 @@ class SearchTests(unittest.TestCase):
             self.assertNotIn("nur Intranet", text)
         self.assertTrue(read({"dokument": long_id}, dict(head, **{"X-Kira-Role": "kira-users-default"}))[0])
         self.assertTrue(read({"dokument": long_id}, dict(head, **{"X-Agent-Id": "agent_abc"}))[0])
-        # an agent without DOCS_READ: also its own documents stay closed, even if the model calls the tool
-        err, text = read({"dokument": other}, {"X-Kira-Agent": "intranet", "X-Kira-Role": "kira-users-default", "X-Agent-Id": ""})
-        self.assertTrue(err)
-        self.assertNotIn("nur Intranet", text)
+        # an agent without DOCS_READ does not have the tool: also its own documents stay closed if the model calls it
+        answer = post(self.url, {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "dokument_lesen", "arguments": {"dokument": other}}},
+                      {**self.auth, "X-Kira-Agent": "intranet", "X-Kira-Role": "kira-users-default", "X-Agent-Id": ""})[1]
+        self.assertEqual(answer["error"]["code"], -32602)
+        self.assertNotIn("nur Intranet", json.dumps(answer))
 
 
 class DownloadTests(unittest.TestCase):

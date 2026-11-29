@@ -52,6 +52,15 @@ FLAGS = [
       "Besides searching, the agent may read a document it found in one piece – for summaries and long sections where "
       "passages are not enough. Much more text goes to the model for that: higher costs, and with a cloud model more "
       "content at the provider. Needs \"Search documents in its own folder\".")),
+    ("DOCS_UNCHECKED", ("Dokumente aus eigenem Ordner nicht prüfen", "Do not check documents in its own folder"),
+     ("An (Vorgabe) = was der Agent in seinem Ordner findet, prüft der Privacy Guard nicht: kein Hinweis, keine lokale "
+      "Antwort, auch wenn ein Dokument z. B. eine IBAN oder Namen enthält – Sie haben die Dokumente bewusst dort "
+      "abgelegt. Was Nutzer schreiben oder hochladen, wird geprüft wie immer. Aus = auch die Fundstellen aus dem Ordner "
+      "werden geprüft; sinnvoll für Ordner mit Personendaten, wenn der Agent ein Cloud-Modell nutzt.",
+      "On (default) = the privacy guard does not check what the agent finds in its folder: no notice, no local answer, "
+      "even if a document contains e.g. an IBAN or names – you put the documents there on purpose. What users write or "
+      "upload is checked as always. Off = the hits from the folder are checked as well; sensible for folders with "
+      "personal data when the agent uses a cloud model.")),
     ("TEMPLATES", ("Dateien nach Vorlagen erstellen", "Create files from templates"),
      ("Der Agent schreibt Briefe und Dokumente als Datei nach den Vorlagen im Unterordner _vorlagen seines Ordners (Word, "
       "Excel, PowerPoint). Braucht „Code ausführen und Dateien erstellen“ und „Dokumente je Agent“.",
@@ -110,12 +119,17 @@ def flag_hidden(key, env, settings):
     """A switch that has no effect on this server is not shown (its value stays in the agent file): with documents
     per agent the search across all of Onyx. Kept visible where it alone would keep the agent out of KIRA – an agent
     with that search and no folder of its own."""
+    if key == "DOCS_UNCHECKED":                 # only means something with the privacy guard
+        return settings.get("PRIVACY_GUARD") != "true"
     return (key == "INTRANET" and settings.get("DOCS_ENABLED") == "true"
             and not (env.get("INTRANET") == "true" and env.get("DOCS") != "true"))
 
 
+FLAG_DEFAULT_ON = {"DOCS_UNCHECKED"}        # switches that count as on while the agent file does not say otherwise
+
+
 AGENT_ORDER = ["NAME", "TITLE", "DESCRIPTION", "TITLE_EN", "DESCRIPTION_EN", "MODEL", "ICON", "TEMPERATURE", "DEFAULT",
-               "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "IMAGES", "DOCS", "DOCS_READ", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT",
+               "WEB_SEARCH", "FILE_SEARCH", "INTRANET", "IMAGES", "DOCS", "DOCS_READ", "DOCS_UNCHECKED", "TEMPLATES", "CONFIDENTIAL", "GUARD_EXEMPT",
                "CODE", "AGENT_ID", "ENABLED"]
 MODEL_LISTS = [("ANTHROPIC_MODELS", ("Modelle von Anthropic", "Models of Anthropic")), ("OPENAI_MODELS", ("Modelle von OpenAI", "Models of OpenAI"))]
 MODEL_PAIRS = [("DEFAULT_FALLBACKS", ("Standard-Fallbacks (Modell=Ersatz bei Ausfall)", "Default fallbacks (model=replacement on failure)")),
@@ -398,7 +412,7 @@ def page_agents(ctx):
     for a in cfg.get("agents", []):
         env = a["env"]
         name = env.get("NAME", "")
-        on = [tr(*label) for key, label, _ in FLAGS if env.get(key) == "true" and key not in ("ENABLED", "DEFAULT")
+        on = [tr(*label) for key, label, _ in FLAGS if env.get(key) == "true" and key not in ("ENABLED", "DEFAULT", "DOCS_UNCHECKED")
               and not flag_hidden(key, env, cfg.get("settings") or {})]
         seen = [g for g, agents in groups["groups"].items() if name in agents]
         hidden = env.get("ENABLED") == "false"
@@ -456,9 +470,10 @@ def agent_form(ctx, cfg, agent, values=None):
                    "Costs one short request. To change the model: Settings → Functions.")
     settings = cfg.get("settings") or {}
     # a hidden switch keeps its value: it applies again when the server changes (flag_hidden)
-    flags = "".join(f'<input type="hidden" name="{key}" value="{e(env.get(key, ""))}">' if flag_hidden(key, env, settings) else
+    flags = "".join(f'<input type="hidden" name="{key}" value="{e(env.get(key, "true" if key in FLAG_DEFAULT_ON else ""))}">'
+                    if flag_hidden(key, env, settings) else
                     f'<div class="flag"><label class="radio"><input type="checkbox" name="{key}" value="true" aria-describedby="h_{key}"'
-                    f'{" checked" if env.get(key) == "true" else ""}> {e(tr(*label))}</label>'
+                    f'{" checked" if env.get(key, "true" if key in FLAG_DEFAULT_ON else "") == "true" else ""}> {e(tr(*label))}</label>'
                     f'<p class="hint" id="h_{key}">{e(flag_hint(key, hint, settings))}</p></div>' for key, label, hint in FLAGS)
     ident = (_field(tr("Reihenfolge (00–99)", "Order (00–99)"), "_number", number, attrs='inputmode="numeric" pattern="[0-9]{2}" required size="3"')
              + _field(tr("Technischer Name", "Technical name"), "NAME", env.get("NAME", ""),
@@ -524,9 +539,10 @@ def save_agent(ctx, form):
         env[key] = " ".join(form.get(key, "").split())
     for key, _, _ in FLAGS:                    # an unticked switch the file never had is left out (a file without changes
         if form.get(key) == "true":         # stays without differences)
-            env[key] = "true"
-        elif key in env or agent is None:
-            env[key] = "false"
+            if key not in FLAG_DEFAULT_ON or key in env or agent is None:
+                env[key] = "true"
+        elif key in env or agent is None or key in FLAG_DEFAULT_ON:
+            env[key] = "false"            # (a switch that is on by default is written when it is switched off)
     md, md_en = form.get("_md", "").replace("\r\n", "\n").strip() + "\n", form.get("_md_en", "").replace("\r\n", "\n").strip()
     try:
         if agent is None:

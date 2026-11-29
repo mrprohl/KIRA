@@ -855,19 +855,6 @@
      }
     },
     {
-     "key": "GUARD_DOCS_QUIET",
-     "type": "bool",
-     "when": "PRIVACY_GUARD",
-     "label": {
-      "de": "Befunde aus den Dokumentenordnern der Agenten nicht melden",
-      "en": "Do not report findings from the agents' document folders"
-     },
-     "help": {
-      "de": "An = was ein Agent in seinem eigenen Dokumentenordner findet, wird weiter geprüft und in der Auswertung gezählt, löst aber keinen Hinweis und keine lokale Antwort mehr aus – auch nicht, wenn der Agent daraus zitiert. Gedacht für Ordner, deren Inhalt Sie bewusst bereitstellen, z. B. eine Satzung mit Spendenkonto. Was Nutzer schreiben oder hochladen, wird geprüft wie bisher. Achtung: Personendaten aus diesen Dokumenten gehen dann ohne Rückfrage an das Modell des Agenten – für Ordner mit Personendaten besser „Nur lokales Modell (vertraulich)“ beim Agenten wählen.",
-      "en": "On = what an agent finds in its own document folder is still checked and counted in the analysis, but no longer causes a notice or a local answer – also not when the agent quotes from it. Meant for folders whose content you provide on purpose, e.g. statutes with a donation account. What users write or upload is checked as before. Note: personal data from these documents then goes to the agent's model without asking – for folders with personal data rather choose \"Local model only (confidential)\" for the agent."
-     }
-    },
-    {
      "key": "GUARD_SLACK",
      "type": "bool",
      "label": {

@@ -697,8 +697,8 @@ func TestAgentInstructionsAreNotChecked(t *testing.T) {
 	}
 }
 
-// quiet_tools: what an agent finds in its own document folder is checked and counted, but no reason for a notice or a
-// local answer – also not once the model has quoted it. What the user writes still is.
+// quiet_tools: what an agent finds in its own document folder is not sent to the checkers and no reason for a notice
+// or a local answer – also not once the model has quoted it. What the user writes still is checked.
 func TestDocumentsOfAnAgentAreQuiet(t *testing.T) {
 	f := newFake(t)
 	call := map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c1", "type": "function",
@@ -714,8 +714,10 @@ func TestDocumentsOfAnAgentAreQuiet(t *testing.T) {
 				t.Fatalf("%s, %s: a document of the agent was acted on: %+v", mode, name, res)
 			}
 		}
-		if !strings.Contains(strings.Join(*logs, "\n"), "decision=external endpoint=chat categories=- below=- safety=safe safety_categories=- safety_below=- docs=address,iban,name,phone") {
-			t.Fatalf("%s: the finding must still be counted: %v", mode, *logs)
+		// the pattern check (no model) still counts the IBAN (its digits also look like a phone number); the name in
+		// the document reaches no checker
+		if !strings.Contains(strings.Join(*logs, "\n"), "decision=external endpoint=chat categories=- below=- safety=safe safety_categories=- safety_below=- docs=iban,phone ") {
+			t.Fatalf("%s: log: %v", mode, *logs)
 		}
 		// the user's own words count as before, with or without documents in the chat
 		res := handle(g, "/v1/chat/completions", chatBody(false, ask, call, result, answer, msg("user", "Schreib einen Brief an Frau Müller.")))
@@ -723,8 +725,22 @@ func TestDocumentsOfAnAgentAreQuiet(t *testing.T) {
 			t.Fatalf("%s: personal data from the user must still be a finding: %+v", mode, res)
 		}
 	}
-	// another tool with the same content (e.g. the web search), or the setting off: a finding as before
-	g, _ := newGuard(t, f, ModeEnforce, map[string]any{"quiet_tools": []string{"dokumente_suchen"}})
+	// the documents themselves are not sent to the privacy checker: only the two user messages and the model's search
+	// query (it comes before the result) were
+	f2 := newFake(t)
+	g2, _ := newGuard(t, f2, ModeEnforce, map[string]any{"quiet_tools": []string{"dokumente_suchen"}})
+	handle(g2, "/v1/chat/completions", chatBody(false, ask, call, result, answer, more))
+	if n := f2.privacyCalls.Load(); n != 3 {
+		t.Fatalf("privacy checker calls = %d, want 3", n)
+	}
+	// an agent whose documents are to be checked uses tools of another name (docs-search): a finding as before; so is
+	// the result of another tool with the same content, and everything with the setting off
+	checked := map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c1", "type": "function",
+		"function": map[string]any{"name": "dokumente_suchen_geprueft_mcp_Dokumentensuche-Stiftung", "arguments": `{}`}}}}
+	g, _ := newGuard(t, f, ModeEnforce, map[string]any{"quiet_tools": []string{"dokumente_suchen", "dokument_lesen"}})
+	if res := handle(g, "/v1/chat/completions", chatBody(false, ask, checked, result, answer, more)); res.Body == nil || decode(t, res.Body)["model"] != "vllm/kira-answer" {
+		t.Fatalf("documents that are to be checked: %+v", res)
+	}
 	web := map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c1", "type": "function",
 		"function": map[string]any{"name": "web_search", "arguments": `{}`}}}}
 	if res := handle(g, "/v1/chat/completions", chatBody(false, ask, web, result, answer, more)); res.Body == nil || decode(t, res.Body)["model"] != "vllm/kira-answer" {

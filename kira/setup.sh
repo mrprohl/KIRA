@@ -1082,7 +1082,7 @@ GUARD_BLOCK_CATEGORIES=$(setup_get GUARD_BLOCK_CATEGORIES) GUARD_LOG_CATEGORIES=
 GUARD_PRIVACY_LEVEL=$(setup_get GUARD_PRIVACY_LEVEL) GUARD_SAFETY_LEVEL=$(setup_get GUARD_SAFETY_LEVEL) GUARD_PRIVACY_MIN=$(setup_get GUARD_PRIVACY_MIN) \
 GUARD_PRIVACY_STRONG=$(setup_get GUARD_PRIVACY_STRONG) \
 GUARD_LANGUAGE=$(setup_get GUARD_LANGUAGE) KIRA_LANG=$KIRA_LANG GUARD_MESSAGES_FILE=$KIRA/env/guard-messages.json \
-AGENTS_DIR=$KIRA/agents GUARD_DOCS_QUIET=$(setup_get GUARD_DOCS_QUIET) \
+AGENTS_DIR=$KIRA/agents \
 GUARD_MESSAGES_DEFAULT=$BIFROST/plugins/privacy-guard/kiraguard/guard/messages/de.json \
 SEND_HEADERS=$(setup_get SEND_USER_HEADERS) LOG_CONTENT=$(setup_get LOG_CHAT_CONTENT) LOG_DAYS=${log_days:-90} \
 ANTHROPIC_MODELS=$(model_get ANTHROPIC_MODELS) OPENAI_MODELS=$(model_get OPENAI_MODELS) ONYX_MODELS=$(model_get ONYX_MODELS) \
@@ -1227,9 +1227,9 @@ if E["GUARD_ON"] == "true" and os.path.isdir(E["AGENTS_DIR"]):
                 prompts.append(text)
     if prompts:
         guard_common["trusted_prompts"] = prompts
-# GUARD_DOCS_QUIET: what an agent finds in its own document folder (docs-search: dokumente_suchen, dokument_lesen) is
-# checked and counted, but no reason for a notice or a local answer – the documents were put there on purpose
-if E["GUARD_ON"] == "true" and E["GUARD_DOCS_QUIET"].strip().lower() == "true":
+# what an agent finds in its own document folder is not checked (the documents were put there on purpose) – unless the
+# agent says DOCS_UNCHECKED=false: then docs-search gives it tools of another name (…_geprueft), which are checked
+if E["GUARD_ON"] == "true":
     guard_common["quiet_tools"] = ["dokumente_suchen", "dokument_lesen"]
 # Test mode (GUARD_TEST): checks and answers by cloud models via Bifrost itself; own key vk-guard with budget, Azure
 # OpenAI as provider if a model is azure/<deployment>. Switched off: key, budgets and the Azure provider are removed.

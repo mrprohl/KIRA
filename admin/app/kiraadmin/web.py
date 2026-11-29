@@ -443,7 +443,7 @@ def page_findings(ctx):
                                    tr("Befunde", "Findings"),
                                    [(tr(*DECISIONS["local"]), "local", fmt_num), (tr(*DECISIONS["refuse"]), "refuse", fmt_num)]))
     kinds = {"chat": tr("Nachricht", "Message"), "title": tr("Chat-Titel (automatisch)", "Chat title (automatic)")}
-    # also listed: what the guard found only in an agent's own documents (GUARD_DOCS_QUIET) – counted, not acted on
+    # also listed: what the guard found only in an agent's own documents (not checked, agents/README.md: DOCS_UNCHECKED) – patterns such as an IBAN are still counted
     found = [ev for ev in every if ev.get("decision") in ("local", "refuse") or ev.get("failed") or ev.get("docs")]
     # filter of the list: category, decision, kind – offered are the values that occur in the period
     all_cats = sorted({c for ev in found for c in (ev.get("categories") or []) + (ev.get("docs") or [])}, key=str.lower)

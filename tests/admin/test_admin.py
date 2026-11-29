@@ -166,7 +166,7 @@ class WebTests(unittest.TestCase):
             self.assertIn('<option value="illegal" selected>', page)
             self.assertIn("Filter aufheben", page)
             self.assertNotIn("<script>", page)
-            # a finding only in an agent's own documents (GUARD_DOCS_QUIET): listed as sent out, with where it was found
+            # a finding only in an agent's own documents (not checked): listed as sent out, with where it was found
             demo.events.append(dict(base, decision="external", endpoint="chat", categories=[], docs=["iban", "name"]))
             self.assertEqual(len(rows("")), 4)
             self.assertIn("in Dokumenten des Agenten: iban, name", rows("&cat=name")[0])
@@ -450,6 +450,11 @@ class ManageTests(unittest.TestCase):
         self.assertIn("Das ändert sich", page)
         self.assertIn("+MODEL=anthropic/claude-sonnet-5-5", page)
         self.assertIn("-MODEL=anthropic/claude-opus-5-5", page)
+        # "do not check documents in its own folder" is on unless the file says otherwise: the form shows it ticked,
+        # leaving it ticked changes nothing, switching it off is written down
+        self.assertIn("+DOCS_UNCHECKED=false", page)
+        self.assertNotIn("DOCS_UNCHECKED", self.post("/agents/save", dict(fields, DOCS_UNCHECKED="true"))[2])
+        self.assertRegex(self.site.request("GET", "/agents/edit?f=20-code", user=self.admin)[2], r'name="DOCS_UNCHECKED" value="true"[^>]* checked')
         req = self.confirm(page)
         ops = {op["path"]: op for op in req["ops"]}
         self.assertEqual(sorted(ops), ["kira/agents/20-code.env", "kira/agents/20-code.md"])

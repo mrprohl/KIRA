@@ -173,7 +173,12 @@ indicator as well.
    ages in them are there on purpose and would otherwise make every chat of that agent a finding. `setup.sh` hands
    these texts to the plugin (`trusted_prompts` in `bifrost.json`); it takes exactly them out of the system prompt and
    checks the rest – additions by LibreChat, attached files, the instructions of own agents (builders), and everything
-   the user writes. Changed instructions count once `setup.sh` has run. So what an agent's instructions contain goes
+   the user writes. Changed instructions count once `setup.sh` has run.
+   **Not checked either: what an agent finds in its own document folder** (stack docs, tools `dokumente_suchen` and
+   `dokument_lesen`) – and what the model writes once it has it. The documents were put there on purpose; a page with
+   a bank account would otherwise mark every chat. These results are not sent to the checkers; the pattern check
+   still counts what it sees (`docs=…` in the log line, listed in the admin interface as "in the agent's documents").
+   Per agent `DOCS_UNCHECKED=false` switches the check on again (agents/README.md). So what an agent's instructions contain goes
    to its model unchecked: put nothing there that must not reach that provider.
 3. **Pattern check** (no model): IBAN (checksum), card numbers (Luhn), e-mail addresses (except example domains), phone
    numbers, private keys, API keys/tokens, `Passwort: …`. Each hit is an indicator (see "privacy hit" below).
@@ -278,7 +283,6 @@ How it works:
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | address of each vLLM instance (`http://ip:port`) | asked (without test mode) |
 | `GUARD_MODE` | `observe` (only count, checks in the background) · `inform` (notice, refuse what the strictness refuses, the agent model answers everything else) · `enforce` (answer locally, refuse) – section "Modes at a glance" | `observe` |
 | `GUARD_LANGUAGE` | language of the notices and refusals users see, only if it should differ from `KIRA_LANGUAGE` (section "Texts") | `KIRA_LANGUAGE` |
-| `GUARD_DOCS_QUIET` | `true` = what an agent finds in its own document folder (`dokumente_suchen`, `dokument_lesen`) is still checked and counted (`docs=…` in the log line, listed in the admin interface), but causes no notice and no local answer – also not when the model quotes from it. For folders whose content is provided on purpose (e.g. statutes with a bank account). What users write or upload is checked as before. Personal data from these documents then goes to the agent's model without asking – for folders with personal data use `CONFIDENTIAL=true` instead | `false` |
 | `GUARD_SLACK` | weekly counts to Slack (only with `SLACK=true`) | asked (with Slack) |
 | `GUARD_TIMEOUT` | seconds for the checks of one request | `8` (test mode `20`) |
 | `GUARD_SAFETY_LEVEL` | strictness of the safety check, 1 (lax) to 10 (strict) – section "Strictness of the safety check" | `5` (asked) |

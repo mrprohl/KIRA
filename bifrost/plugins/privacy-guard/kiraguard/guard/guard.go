@@ -53,7 +53,7 @@ type Verdict struct {
 	Unreadable  bool // content the checkers cannot read (body missing, attached files)
 	SelfHarm    bool
 	Below       []string // privacy indicators below the threshold (one weak indicator) – only logged
-	Docs        []string // privacy indicators in quiet pieces (an agent's own documents) – only logged
+	Docs        []string // patterns found in quiet pieces (an agent's own documents) – only logged
 	SafetyBelow []string // safety findings below the strictness (safety_level) – only logged
 	Elapsed     time.Duration
 }
@@ -125,8 +125,9 @@ func (g *Guard) Handle(ctx context.Context, req Request) Result {
 					kept = append(kept, p)
 				}
 				pieces = kept
-				// results of the agents' document search (quiet_tools), and what the model wrote once it had them:
-				// checked and counted, no reason to act – the model's text adds nothing that was not checked before
+				// results of an agent's document search that is not to be checked (quiet_tools), and what the model
+				// wrote once it had them: not sent to the checkers, no reason to act – the model's text adds nothing
+				// that was not checked before or is exempt
 				seen := false
 				for i := range pieces {
 					switch p := &pieces[i]; {
@@ -181,7 +182,7 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 	start := g.now()
 	v := Verdict{Unreadable: unreadable}
 	cats := map[string]bool{}
-	quiet := map[string]bool{} // found in quiet pieces: counted, not acted on
+	quiet := map[string]bool{} // patterns (IBAN, e-mail …) in quiet pieces: counted, not acted on
 	var all []Piece
 	for _, p := range pieces {
 		if p.Files > 0 {
@@ -193,6 +194,9 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 			} else {
 				cats[c] = true
 			}
+		}
+		if p.Quiet {
+			continue // not sent to the checkers; the pattern check above (no model) still counts what it sees
 		}
 		all = append(all, chunks(p, g.cfg.MaxChunkChars)...)
 	}
@@ -223,9 +227,7 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 				defer func() { <-sem }()
 			case <-ctx.Done():
 				mu.Lock()
-				if !j.piece.Quiet {
-					v.Failed = true
-				}
+				v.Failed = true
 				mu.Unlock()
 				return
 			}
@@ -253,18 +255,12 @@ func (g *Guard) check(ctx context.Context, endpoint string, pieces []Piece, unre
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				if !j.piece.Quiet { // a quiet piece is no reason to act, checked or not
-					v.Failed = true
-				}
+				v.Failed = true
 				g.Logf("privacy-guard: privacy checker failed: %v", err)
 				return
 			}
 			for _, c := range r.Categories { // every indicator counts – whether it is enough is decided below
-				if j.piece.Quiet {
-					quiet[c] = true
-				} else {
-					cats[c] = true
-				}
+				cats[c] = true
 			}
 		}(j)
 	}

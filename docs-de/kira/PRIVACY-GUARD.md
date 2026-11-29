@@ -183,6 +183,12 @@ ebenfalls als schwaches Datenschutz-Indiz.
    `setup.sh` gibt diese Texte an das Plugin (`trusted_prompts` in `bifrost.json`); es nimmt genau sie aus dem
    Systemprompt heraus und prüft den Rest – Ergänzungen von LibreChat, angehängte Dateien, die Anweisungen eigener
    Agenten (Builder) und alles, was der Nutzer schreibt. Geänderte Anweisungen gelten, sobald `setup.sh` gelaufen ist.
+   **Ebenfalls nicht geprüft: was ein Agent in seinem eigenen Dokumentenordner findet** (Stack docs, Werkzeuge
+   `dokumente_suchen` und `dokument_lesen`) – und was das Modell schreibt, sobald es das hat. Die Dokumente wurden
+   bewusst dort abgelegt; eine Seite mit Bankverbindung würde sonst jeden Chat markieren. Diese Ergebnisse gehen nicht
+   an die Prüfmodelle; die Musterprüfung zählt weiter, was sie sieht (`docs=…` in der Protokollzeile, in der
+   Admin-Oberfläche als „in Dokumenten des Agenten“). Je Agent schaltet `DOCS_UNCHECKED=false` die Prüfung wieder ein
+   (Kapitel „Agenten“).
    Was in den Anweisungen eines Agenten steht, geht also ungeprüft an sein Modell: nichts hineinschreiben, was diesen
    Anbieter nicht erreichen darf.
 3. **Musterprüfung** (ohne Modell): IBAN (Prüfsumme), Kartennummern (Luhn), E-Mail-Adressen (außer Beispiel-Domains),
@@ -296,7 +302,6 @@ ausführen).
 | `GUARD_PRIVACY_URL`, `GUARD_SAFETY_URL`, `GUARD_EMBEDDING_URL`, `GUARD_ANSWER_URL` | Adresse jeder vLLM-Instanz (`http://ip:port`) | wird gefragt (ohne Testbetrieb) |
 | `GUARD_MODE` | `observe` (nur zählen, Prüfungen im Hintergrund) · `inform` (Hinweis, ablehnen, was die Strenge ablehnt, alles andere beantwortet das Agent-Modell) · `enforce` (lokal antworten, ablehnen) – Abschnitt „Die Modi im Überblick“ | `observe` |
 | `GUARD_LANGUAGE` | Sprache der Hinweise und Ablehnungen für die Nutzer, nur wenn sie von `KIRA_LANGUAGE` abweichen soll (Abschnitt „Texte“) | `KIRA_LANGUAGE` |
-| `GUARD_DOCS_QUIET` | `true` = was ein Agent in seinem eigenen Dokumentenordner findet (`dokumente_suchen`, `dokument_lesen`), wird weiter geprüft und gezählt (`docs=…` in der Protokollzeile, in der Admin-Oberfläche aufgeführt), löst aber keinen Hinweis und keine lokale Antwort aus – auch nicht, wenn das Modell daraus zitiert. Für Ordner, deren Inhalt bewusst bereitgestellt wird (z. B. eine Satzung mit Bankverbindung). Was Nutzer schreiben oder hochladen, wird geprüft wie bisher. Personendaten aus diesen Dokumenten gehen dann ohne Rückfrage an das Modell des Agenten – für Ordner mit Personendaten stattdessen `CONFIDENTIAL=true` | `false` |
 | `GUARD_SLACK` | wöchentliche Zahlen an Slack (nur mit `SLACK=true`) | wird gefragt (mit Slack) |
 | `GUARD_TIMEOUT` | Sekunden für die Prüfungen einer Anfrage | `8` (Testbetrieb `20`) |
 | `GUARD_SAFETY_LEVEL` | Strenge der Sicherheitsprüfung, 1 (locker) bis 10 (streng) – Abschnitt „Strenge der Sicherheitsprüfung“ | `5` (wird gefragt) |

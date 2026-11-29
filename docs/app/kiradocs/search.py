@@ -32,6 +32,10 @@ MAX_CHARS = 2500
 READ_CHARS = 40000                     # dokument_lesen: text per call (about 10 pages); the answer says where to go on
 STATE_DB = os.path.join(env("DATA_DIR", "/data"), "state.db")      # written by docs-sync, mounted read-only here
 DOC_RE = re.compile(r"kira-[a-z0-9-]+-[0-9a-f]{24}")
+# The privacy guard does not check what dokumente_suchen and dokument_lesen return (quiet_tools in bifrost.json): the
+# documents were put into the agent's folder on purpose. An agent with DOCS_UNCHECKED=false gets the same tools under
+# these names instead, which the guard checks like every other tool result.
+CHECKED_SUFFIX = "_geprueft"
 TOOL = {
     "name": "dokumente_suchen",
     "description": tr("Durchsucht die Dokumente dieses Agenten (Ordner auf dem Dateiserver). Nutze das Werkzeug bei "
@@ -120,6 +124,16 @@ def stored_pages(agent, did):
         return os.path.basename(row[0]), json.loads(cached[0]) if cached else None
     finally:
         db.close()
+
+
+def tools_of(agent):
+    """The tools of this agent as {name: (definition, function)} – the names say whether the guard checks the results."""
+    a = config()["agents"].get(agent) or {}
+    suffix = CHECKED_SUFFIX if a.get("checked") else ""
+    out = {TOOL["name"] + suffix: (dict(TOOL, name=TOOL["name"] + suffix), search)}
+    if a.get("read"):
+        out[READ_TOOL["name"] + suffix] = (dict(READ_TOOL, name=READ_TOOL["name"] + suffix), read)
+    return out
 
 
 def may_read(agent):
@@ -222,11 +236,13 @@ def handle(msg, headers):
     if method == "ping":
         return rpc_result(rid, {})
     if method == "tools/list":
-        # each agent has its own MCP entry, so the list can differ: dokument_lesen only with DOCS_READ=true
-        return rpc_result(rid, {"tools": [TOOL] + ([READ_TOOL] if may_read((headers.get("X-Kira-Agent") or "").strip()) else [])})
+        # each agent has its own MCP entry, so the list can differ: dokument_lesen only with DOCS_READ=true, other
+        # names with DOCS_UNCHECKED=false
+        return rpc_result(rid, {"tools": [t for t, _ in tools_of((headers.get("X-Kira-Agent") or "").strip()).values()]})
     if method == "tools/call":
         params = msg.get("params") or {}
-        tool = {TOOL["name"]: search, READ_TOOL["name"]: read}.get(params.get("name"))
+        # only under the names this agent has: a checked agent cannot be called by the unchecked name
+        tool = tools_of((headers.get("X-Kira-Agent") or "").strip()).get(params.get("name"), (None, None))[1]
         if not tool:
             return rpc_error(rid, -32602, "unknown tool")
         args = params.get("arguments")

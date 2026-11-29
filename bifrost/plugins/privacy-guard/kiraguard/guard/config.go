@@ -61,9 +61,10 @@ type Config struct {
 	// instructions of the fixed agents, written by the administrator (agents/NN-name.md): not checked where they appear
 	// in the system prompt of a request – names in them are there on purpose. Everything else in the request is.
 	TrustedPrompts []string `json:"trusted_prompts"`
-	// tools whose results are checked and counted but never a reason for a notice or a local answer: the document search
-	// of the agents ("dokumente_suchen" also matches "dokumente_suchen_mcp_<server>") – the administrator put the
-	// documents into the agent's folder on purpose. Empty: tool results count like everything else.
+	// tools whose results are not checked: the document search of the agents whose documents are not to be checked
+	// ("dokumente_suchen" also matches "dokumente_suchen_mcp_<server>") – the administrator put the documents into the
+	// agent's folder on purpose. Agents with checked documents use tools of another name (docs-search). Empty: tool
+	// results count like everything else.
 	QuietTools []string `json:"quiet_tools"`
 	TestMode   bool     `json:"test_mode"` // test mode: checks by external models, answers like live operation – only where live operation answers locally the agent model answers (same notice)
 
